@@ -103,8 +103,8 @@ Le personnage est un petit chat (« Teemo » dans les noms de fichiers de l'inte
 
 | Ressource | Format | Contenu |
 |---|---|---|
-| `Objects/Farming Plants.png` | 80 × 240 = 5 × 15 tuiles | 15 cultures × 5 stades (semis → maturité) |
-| `Objects/Items/Farming Plants items.png` | 32 × 240 | Sachet de graines + récolte pour les 15 cultures |
+| `Objects/Farming Plants.png` | 80 × 240 = 5 × 15 tuiles | **14 cultures** identifiées rangée par rangée (2026-11-30) : maïs, carotte, chou-fleur, tomate, aubergine, fleur bleue, laitue, blé, citrouille, panais, rose, betterave, fruit-étoile, concombre. **4 stades** de 16 px chacune (colonnes 0–3), sauf le maïs : 5 stades, dont les deux derniers font deux tuiles de haut (sommets sur la rangée 0). |
+| `Objects/Items/Farming Plants items.png` | 32 × 240 | Sachet de graines (colonne 0) et récolte (colonne 1) pour chaque culture, dans le même ordre de rangées que les plants |
 | `Early Access/Plant update 2/Farming Plants v2(.png, watered)` | 112 × 528 = 7 × 33 | Génération v2, plus riche, avec une **variante arrosée** |
 | `Early Access/Plant update 2/Farming Plants items v2.png` | 80 × 224 | Icônes v2 |
 | `Objects/Items/All items.png` / `items-spritesheet.png` | 128 × 240 | Graines, récoltes, outils, bois, planches, pierre, bocaux (lait, confitures), œufs de couleur |
@@ -237,6 +237,7 @@ Après découpe, conversion en mono, normalisation et compression (Ogg/Opus), l'
 | Météo (pluie, vent, ombres de nuages) | Flocons et icônes uniquement | Particules et superpositions originales |
 | Particules de *game feel* (poussière, feuilles, éclats, éclaboussures) | Partiel (gouttes d'arrosoir, feuilles de chute d'arbre, éclaboussures de pêche) | Petit jeu de particules original |
 | Minerais, gemmes, machines de transformation | Pierre seulement ; ruche et bocaux | Créations originales selon les besoins de la phase 7 |
+| Icône de pioche | **Absente** (les icônes d'outils se limitent à l'arrosoir, la hache et la houe) | Création originale avant que le minage n'entre dans le contenu |
 | Sons (outils, pas, ambiance, musique, météo, animaux) | Quasi aucun | Production originale ou banques sous licence vérifiée (lacune majeure) |
 | Glyphes clavier/manette, carte, quêtes, compétences | Non | Icônes originales sur les 9-slices existants |
 | Visuels d'extension d'île (chantier, marqueurs de module) | Non | Créations originales (phase 4) |

@@ -23,6 +23,7 @@ pnpm check            # garde du dépôt + typage + lint + format + tests : à f
 | `pnpm lint` | ESLint avec règles typées (aucun avertissement toléré) |
 | `pnpm format` / `pnpm format:check` | Prettier (code, JSON, YAML ; le Markdown est exclu, car rédigé à la main) |
 | `pnpm guard` | Refuse tout fichier image, audio, police ou source d'art suivi par Git hors des dossiers d'assets possédés |
+| `pnpm content:check` / `pnpm content:lock` | Valide le contenu et ses références d'assets ; enregistre la version après un incrément ([ADR 0010](architecture/adr/0010-data-driven-content-format-and-versioning.md)) |
 | `pnpm assets:audit` | Régénère l'inventaire des packs (`docs/assets/generated/`) ; nécessite `assets/` en local |
 | `pnpm assets:build [--mode release]` | Construit l'atlas de jeu dans `build/assets/` ([ADR 0006](architecture/adr/0006-asset-pipeline-and-atlas-format.md)) ; nécessite `assets/` et Aseprite |
 
@@ -56,6 +57,12 @@ pnpm --filter @cozy/spike-island-room load -- --islands 10 --seconds 30 [--crash
 Les scripts de compilation natifs des dépendances sont refusés par défaut : toute exception passe par une revue et la table `allowBuilds` de `pnpm-workspace.yaml`.
 
 Sans `DATABASE_URL`, les tests qui ont besoin de la base se désactivent d'eux-mêmes. En CI, un service PostgreSQL les exécute.
+
+### Modifier le contenu du jeu
+
+1. Éditer les fichiers de `packages/content/data/` et les noms dans `packages/content/locales/fr.json`.
+2. Incrémenter `contentVersion` dans `data/version.json` : correctif pour un réglage, mineure pour un ajout, majeure pour un retrait ou un renommage (qui exige une migration des sauvegardes).
+3. `pnpm content:lock`, puis `pnpm check`. La vérification signale chaque erreur et toute référence à un sprite non déclaré.
 
 ### Configuration locale (`.env`)
 

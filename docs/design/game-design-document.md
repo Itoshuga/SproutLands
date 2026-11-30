@@ -55,7 +55,7 @@ Récolter / cultiver ──► Transformer / fabriquer ──► Utiliser · pla
 | Île | Module de départ 10 × 10 composé à la main : plage de sable, herbe claire et foncée, quelques arbres, rochers, fleurs, champignons ; zone d'arrivée sûre ; **emplacement du futur bateau** avec une barque décorative | `New tiles` (Soil, Grass, Darker_Grass), eau, `Trees, stumps and bushes`, `Mushrooms, Flowers, Stones`, `Boats` |
 | Personnage | Personnage Premium : attente, marche, course, labour, coupe, arrosage, minage (à exporter) | `Premium Charakter Spritesheet`, source Aseprite |
 | Outils | Houe, arrosoir, hache, pioche, mains | `Tools.png`, objets |
-| Cultures | 4 cultures de la génération v1 (licence Premium) ; croissance en temps réel, de quelques minutes à quelques heures (test : quelques minutes) | `Farming Plants`, `Farming Plants items` |
+| Cultures | 4 cultures de la génération v1 (licence Premium) : **carotte, chou-fleur, blé, citrouille** (contenu 0.1.0) ; croissance en temps réel, de quelques minutes à quelques heures (valeurs de départ : 2 à 10 min) | `Farming Plants`, `Farming Plants items` |
 | Ressources | Bois (arbres, chute et repousse), pierre (rochers), cueillette (fleurs, champignons) | Arbres et chute, rochers |
 | Artisanat | Établi et 5 recettes (planches, clôture, chemin, coffre, panneau : à confirmer selon les sprites) | `work station`, `Chest`, `Fences`, `Paths`, `signs` |
 | Inventaire | Inventaire personnel (24 emplacements proposés), barre d'outils (8), un coffre placé | UI Pack (cases, barre) |
