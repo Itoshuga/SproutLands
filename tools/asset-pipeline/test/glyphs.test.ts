@@ -11,7 +11,18 @@ describe('requiredCharacters', () => {
   });
 
   it('draws French no-break spaces as spaces and normalizes decomposed accents', () => {
-    expect(requiredCharacters(['Prêt ?', 'Oui !'])).toEqual([' ', '!', '?', 'O', 'P', 'i', 'r', 't', 'u', 'ê']);
+    expect(requiredCharacters(['Prêt\u202f?', 'Oui\u00a0!'])).toEqual([
+      ' ',
+      '!',
+      '?',
+      'O',
+      'P',
+      'i',
+      'r',
+      't',
+      'u',
+      'ê',
+    ]);
     expect(requiredCharacters(['é'])).toEqual(['é']);
   });
 });
