@@ -1,0 +1,103 @@
+// End-to-end sign-in in a real browser (lot 2.1): the real server and client on free ports, Chromium
+// driving the game like a player. Needs the atlas and PostgreSQL, so it runs locally, not in CI.
+// Usage: pnpm --filter @cozy/client e2e   (screenshots in build/client/)
+import { spawn } from 'node:child_process';
+import { mkdirSync } from 'node:fs';
+import { createServer as createNetServer } from 'node:net';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
+import { createServer } from 'vite';
+
+const root = fileURLToPath(new URL('../../..', import.meta.url));
+const clientRoot = fileURLToPath(new URL('..', import.meta.url));
+const outDir = `${root}build/client`;
+mkdirSync(outDir, { recursive: true });
+
+const freePort = (): Promise<number> =>
+  new Promise((resolve) => {
+    const probe = createNetServer().listen(0, '127.0.0.1', () => {
+      const { port } = probe.address() as { port: number };
+      probe.close(() => resolve(port));
+    });
+  });
+const [apiPort, clientPort] = [await freePort(), await freePort()];
+const origin = `http://127.0.0.1:${clientPort}`;
+
+let serverOutput = '';
+const server = spawn(process.execPath, ['--env-file-if-exists=.env', 'apps/server/src/main.ts'], {
+  cwd: root,
+  env: { ...process.env, PORT: String(apiPort), PUBLIC_ORIGIN: origin },
+  stdio: ['ignore', 'pipe', 'pipe'],
+});
+server.stdout.on('data', (d: Buffer) => (serverOutput += d.toString()));
+server.stderr.on('data', (d: Buffer) => (serverOutput += d.toString()));
+
+const until = async <T>(what: string, probe: () => T | undefined, timeoutMs = 15_000): Promise<T> => {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const value = probe();
+    if (value !== undefined) return value;
+    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${what}\n--- server output ---\n${serverOutput}`);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+};
+
+const vite = await createServer({
+  root: clientRoot,
+  configFile: `${clientRoot}vite.config.ts`,
+  logLevel: 'warn',
+  server: {
+    port: clientPort,
+    strictPort: true,
+    proxy: { '/api': { target: `http://127.0.0.1:${apiPort}`, xfwd: true } },
+  },
+});
+const browser = await chromium.launch();
+const errors: string[] = [];
+try {
+  await until('the API', () => (serverOutput.includes('API on') ? true : undefined));
+  await vite.listen();
+  const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+
+  await page.goto(origin);
+  await page.waitForSelector('input.field');
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: `${outDir}/1-sign-in.png` });
+
+  const email = `e2e-${Date.now()}@example.com`;
+  await page.fill('input.field', 'not-an-email');
+  await page.press('input.field', 'Enter'); // refused locally, with a message
+  await page.fill('input.field', email);
+  await page.press('input.field', 'Enter');
+  await page.waitForSelector('#a11y button:text("Changer d’adresse")');
+  await page.screenshot({ path: `${outDir}/2-link-sent.png` });
+
+  const link = await until(
+    'the magic link',
+    () => /https?:\/\/\S+\/api\/auth\/magic-link\/verify\?\S+/.exec(serverOutput)?.[0],
+  );
+  await page.goto(link);
+  await page.waitForSelector('#a11y button:text("Se déconnecter")');
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: `${outDir}/3-signed-in.png` });
+
+  // Keyboard path through the semantic layer: Tab to the button, Enter to sign out.
+  await page.focus('#a11y button');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('input.field');
+  const session: unknown = await page.evaluate(() =>
+    fetch('/api/auth/get-session').then((r) => r.json() as Promise<unknown>),
+  );
+  if (session !== null) throw new Error('still signed in after sign-out');
+
+  if (errors.length > 0) throw new Error(`Browser errors:\n  - ${errors.join('\n  - ')}`);
+  console.log(
+    `E2E sign-in passed: link requested, followed, session opened, signed out (screenshots in build/client/)`,
+  );
+} finally {
+  await browser.close();
+  await vite.close();
+  server.kill();
+}

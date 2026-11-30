@@ -1,0 +1,15 @@
+import { fileURLToPath } from 'node:url';
+import { defineConfig } from 'vite';
+
+// The game reads the atlas and sounds built by `pnpm assets:build` (licensed: never committed). In
+// development, the API is proxied so that the session cookie belongs to the game's own origin.
+export default defineConfig({
+  publicDir: fileURLToPath(new URL('../../build/assets', import.meta.url)),
+  server: {
+    host: '127.0.0.1',
+    port: 5173,
+    strictPort: true,
+    proxy: { '/api': { target: 'http://127.0.0.1:2567', xfwd: true } },
+  },
+  build: { outDir: 'dist', emptyOutDir: true, target: 'es2023' },
+});

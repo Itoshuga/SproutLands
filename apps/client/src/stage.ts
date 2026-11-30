@@ -1,0 +1,92 @@
+// The game's display. Everything is measured in DEVICE pixels, so that one source pixel always covers a
+// whole number of physical pixels, even on a 125 % or 150 % screen (ADR 0005). The world is rendered at
+// one pixel per source pixel into an offscreen texture, then enlarged once by the integer zoom (ADR 0011);
+// the interface is drawn over it at screen resolution, with its own integer scale (ADR 0008).
+import { Application, Container, RenderTexture, Sprite, UPDATE_PRIORITY } from 'pixi.js';
+import { computeScales } from './scales.ts';
+
+export interface StageMetrics {
+  /** Canvas size in device pixels. */
+  readonly width: number;
+  readonly height: number;
+  /** Device pixels per CSS pixel, to place DOM elements over the canvas. */
+  readonly dpr: number;
+  /** Device pixels per world source pixel. */
+  readonly zoom: number;
+  /** Device pixels per interface source pixel. */
+  readonly uiScale: number;
+  /** Size of the visible world, in source pixels. */
+  readonly worldWidth: number;
+  readonly worldHeight: number;
+}
+
+export class GameStage {
+  readonly app: Application;
+  /** Drawn in source pixels into the low-resolution target. */
+  readonly world = new Container();
+  /** Drawn in device pixels over the enlarged world. */
+  readonly ui = new Container();
+  #target: RenderTexture;
+  readonly #view: Sprite;
+  #metrics!: StageMetrics;
+  readonly #listeners = new Set<(metrics: StageMetrics) => void>();
+
+  private constructor(app: Application) {
+    this.app = app;
+    this.#target = RenderTexture.create({ width: 1, height: 1 });
+    this.#view = new Sprite(this.#target);
+    app.stage.addChild(this.#view, this.ui);
+    // Render the world into its target before the application renders the stage (LOW priority).
+    app.ticker.add(
+      () => app.renderer.render({ container: this.world, target: this.#target, clear: true }),
+      undefined,
+      UPDATE_PRIORITY.HIGH,
+    );
+    window.addEventListener('resize', () => this.#resize());
+    this.#resize();
+  }
+
+  static async create(host: HTMLElement): Promise<GameStage> {
+    const app = new Application();
+    await app.init({
+      width: 1,
+      height: 1,
+      resolution: 1,
+      autoDensity: false,
+      antialias: false,
+      roundPixels: true,
+      background: '#1f2a3a',
+      preference: 'webgl',
+    });
+    host.prepend(app.canvas);
+    return new GameStage(app);
+  }
+
+  get metrics(): StageMetrics {
+    return this.#metrics;
+  }
+
+  /** Called now and after every resize. Returns a function that unsubscribes. */
+  onResize(listener: (metrics: StageMetrics) => void): () => void {
+    this.#listeners.add(listener);
+    listener(this.#metrics);
+    return () => this.#listeners.delete(listener);
+  }
+
+  #resize(): void {
+    const dpr = window.devicePixelRatio || 1;
+    const width = Math.max(1, Math.round(window.innerWidth * dpr));
+    const height = Math.max(1, Math.round(window.innerHeight * dpr));
+    this.app.renderer.resize(width, height);
+    Object.assign(this.app.canvas.style, { width: `${width / dpr}px`, height: `${height / dpr}px` });
+    const { zoom, uiScale } = computeScales(width, height);
+    const worldWidth = Math.ceil(width / zoom);
+    const worldHeight = Math.ceil(height / zoom);
+    this.#target.resize(worldWidth, worldHeight);
+    this.#view.scale.set(zoom);
+    // The enlarged world overflows by less than one source pixel: centre it, the excess is cropped.
+    this.#view.position.set(Math.floor((width - worldWidth * zoom) / 2), Math.floor((height - worldHeight * zoom) / 2));
+    this.#metrics = { width, height, dpr, zoom, uiScale, worldWidth, worldHeight };
+    for (const listener of this.#listeners) listener(this.#metrics);
+  }
+}
