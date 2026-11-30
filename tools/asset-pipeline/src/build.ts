@@ -56,7 +56,7 @@ const sha256 = (data: Uint8Array): string => createHash('sha256').update(data).d
 const sortedRecord = <T>(entries: Iterable<[string, T]>): Record<string, T> =>
   Object.fromEntries([...entries].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
 
-function readAuditedHashes(path: string): Map<string, string> {
+export function readAuditedHashes(path: string): Map<string, string> {
   const manifest = JSON.parse(readFileSync(path, 'utf8')) as { files?: { path: string; sha256: string }[] };
   if (!Array.isArray(manifest.files)) throw new Error(`${path} is not an asset audit manifest`);
   return new Map(manifest.files.map((f) => [f.path, f.sha256]));
