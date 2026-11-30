@@ -56,6 +56,8 @@ Les performances sont validées par des substituts pessimistes, faute de PC bure
 
 ## Phase 2 — Monde, personnage, multijoueur natif
 
+**Objectifs** (inchangés) :
+
 | Objectif | Critères d'acceptation |
 |---|---|
 | Île de départ 10 × 10 composée à la main, océan vivant (écume animée, scintillements), rivages corrects | Revue visuelle ; aucun raccord incohérent (outil d'aperçu) |
@@ -64,6 +66,17 @@ Les performances sont validées par des substituts pessimistes, faute de PC bure
 | Présence multijoueur : prédiction locale, interpolation des distants, réconciliation | Jouable à 150 ms de latence et 2 % de perte (simulateur réseau) ; triche de vitesse rejetée (test) |
 | Déchargement et réveil d'île | Réveil ≤ 1,5 s (p95) ; île vide sans coût processeur (mesure) |
 | 8 joueurs | 60 images par seconde avec 8 joueurs sur la configuration de référence |
+
+**Découpage en lots** (2026-11-30), dans l'ordre des dépendances. Le code des essais sert de référence et n'est pas déplacé tel quel.
+
+| Lot | Contenu | Critères d'acceptation | État |
+|---|---|---|---|
+| 2.1 Applications | `apps/server` (API HTTP avec l'authentification et le ticket, serveur de jeu, santé, configuration, arrêt propre) et `apps/client` (Vite, PixiJS, rendu du monde à la résolution des pixels sources selon l'ADR 0011, interface canvas selon l'ADR 0008, écran de chargement) ; `pnpm dev` | `pnpm dev` lance l'ensemble ; connexion par lien magique de bout en bout dans le navigateur ; aucun secret dans le bundle client (contrôle automatique, en CI) ; le serveur refuse de démarrer si des migrations sont en attente | À faire |
+| 2.2 Île de départ | Document d'île (modèle de données §3) typé et validé dans `shared`, encodage du terrain, gabarit du module de départ composé à la main (rivages, herbe, arbres, rochers, fleurs, zone d'arrivée, ponton et barque), rendu (autotile, eau animée, écume), outil d'aperçu des raccords | Aucune tuile orpheline ni rivage incohérent (contrôle automatique) ; captures de référence ; revue visuelle du porteur du projet | À faire |
+| 2.3 Création de l'île unique | API de création (personnage et île en une transaction), clé d'idempotence, choix du nom ; écran de création côté client | Une seule île par compte malgré double clic, requêtes répétées et requêtes concurrentes (tests) | À faire |
+| 2.4 Salle d'île | Salle Colyseus autour d'un cœur indépendant du transport (ADR 0009) : cycle de vie (froide, chargement, active, vidange, sauvegarde), baux et sauvegardes atomiques (ADR 0004), admission par ticket, 8 places, reconnexion, délai de grâce, arrêt propre, métriques | Réveil ≤ 1,5 s (p95) ; île vide déchargée, sans coût processeur (mesure) ; reprise après crash sans duplication (test) | À faire |
+| 2.5 Déplacement et présence | Simulation de déplacement partagée (pas fixe, vitesse, collisions de tuiles et d'objets), prédiction et réconciliation, interpolation des joueurs distants, validation serveur ; caméra fluide, animations des 4 directions, sélection de case ; entrées abstraites (AZERTY et QWERTY) ; simulateur de conditions réseau | Jouable à 150 ms de latence et 2 % de perte ; triche de vitesse rejetée (test) ; ni flou ni scintillement (captures automatisées) | À faire |
+| 2.6 Charge et budgets | Sondes de `pnpm perf` sur le vrai client et le vrai serveur (plus sur les essais) : 8 joueurs sur une île, plusieurs îles, téléchargement initial | 60 images par seconde avec 8 joueurs (substituts de D-11) ; les 9 budgets de l'architecture mesurés | À faire |
 
 ## Phase 3 — Boucle fondamentale (*vertical slice*)
 
