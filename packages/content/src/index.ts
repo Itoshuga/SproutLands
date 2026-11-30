@@ -13,6 +13,7 @@ import fr from '../locales/fr.json' with { type: 'json' };
 import { type Content, validateContent } from './validate.ts';
 
 export type { Crop, Decor, Item, ModuleTemplate, RawContent, Recipe, Resource, Station, Tool } from './schema.ts';
+export { placementCatalog } from './placement.ts';
 export { type Content, nameKey, spriteReferences, validateContent, type ValidationResult } from './validate.ts';
 
 /** Content files as stored, before validation. */

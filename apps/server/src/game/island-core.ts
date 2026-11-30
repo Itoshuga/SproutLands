@@ -5,7 +5,7 @@
 // - Checkpoints copy the state synchronously (a consistent cut) and persist it in one fenced transaction,
 //   serialized; a failed save keeps the changes pending for the next one.
 // - It never runs while nobody is there: the transport closes it after the grace period (lot 2.4).
-import type { Content } from '@cozy/content';
+import { type Content, placementCatalog } from '@cozy/content';
 import {
   acquireCharacterSession,
   acquireIslandLease,
@@ -21,7 +21,6 @@ import {
   renewIslandLease,
 } from '@cozy/persistence';
 import { type IslandDocument, TILE, validateIslandDocument } from '@cozy/shared';
-import { catalogOf } from '../content-catalog.ts';
 
 export const MAX_PLAYERS = 8;
 
@@ -89,7 +88,7 @@ export class IslandCore {
       const state = await loadIslandState(db, islandId);
       const document = state.document as IslandDocument;
       // A saved island that breaks the rules is never served: it would spread the damage (data model §3).
-      const problems = validateIslandDocument(document, catalogOf(options.content));
+      const problems = validateIslandDocument(document, placementCatalog(options.content));
       if (state.schemaVersion !== 1 || problems.length > 0) {
         throw new Error(
           `island ${islandId} failed validation: ${problems.join('; ') || `schema ${state.schemaVersion}`}`,
