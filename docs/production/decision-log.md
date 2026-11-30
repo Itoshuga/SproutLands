@@ -10,19 +10,20 @@
 | D-02 | Feu vert pour les spikes de la phase 1 sur la stack proposée (ADR 0003) | 2026-11-30 | [Roadmap, phase 1](roadmap.md#phase-1--fondations-et-spikes) |
 | D-03 | Cible de performance : **60 images par seconde stables en 1080p sur un PC bureautique** (GPU intégré). Le poste de développement, très puissant, n'est pas représentatif. | 2026-11-30 | [Architecture cible §15](../architecture/target-architecture.md#15-budgets-de-performance) |
 | D-04 | Aseprite est disponible (licence possédée ; version 1.3.18.6 détectée, utilisable en ligne de commande) | 2026-11-30 | [ADR 0006](../architecture/adr/0006-asset-pipeline-and-atlas-format.md) |
+| D-05 | **Police française** : compléter les polices Sprout Lands en pixel art. Les lettres du pack sont conservées et les caractères accentués sont composés à partir d'elles et de diacritiques originaux dessinés dans le même style ; le porteur du projet valide le rendu. Pas de police tierce. | 2026-11-30 | [ADR 0006](../architecture/adr/0006-asset-pipeline-and-atlas-format.md), lot 1.4 |
+| D-06 | **Audio** : demander d'abord à Cup Nooble une licence écrite pour l'audio Early Access (question L3), puis décider selon sa réponse. D'ici là, cet audio reste réservé au prototypage local (statut `prototype-only`). | 2026-11-30 | [Demande de licence](../legal/licence-request-cup-nooble.md) |
+| D-07 | **Hébergement** : une VM chez un hébergeur de l'Union européenne, PostgreSQL managé (sauvegardes et restauration à un instant donné fournies) et un CDN. Coûts chiffrés avant tout engagement, à la fin de la phase 2. | 2026-11-30 | [Architecture cible §3](../architecture/target-architecture.md#3-stack-proposée) |
+| D-08 | **Authentification** : bibliothèque auto-hébergée, données dans notre base (UE). Connexion par lien magique envoyé par e-mail uniquement au lancement ; Discord et Google viendront plus tard. | 2026-11-30 | Lot 1.7 |
+| D-10 | **Questions de design G1 à G8** : les recommandations du GDD §7 sont adoptées comme hypothèses de travail, à confirmer par les *playtests* des phases 3 à 6. | 2026-11-30 | [GDD §7](../design/game-design-document.md#7-questions-de-design-ouvertes) |
+| D-11 | **Validation des performances** : pas de PC bureautique disponible ; on s'appuie sur le poste du porteur du projet avec deux substituts pessimistes, le CPU ralenti ×4 et le **rendu GPU logiciel** (SwiftShader), plus lent qu'un GPU intégré. Risque résiduel suivi (R21), à couvrir plus tard par des testeurs équipés de PC modestes. | 2026-11-30 | [Architecture cible §15](../architecture/target-architecture.md#15-budgets-de-performance) |
 | D-12 | L'historique Git déjà publié est conservé tel quel, sans réécriture. Le porteur du projet pousse lui-même à la fin de chaque étape. | 2026-11-30 | — |
+| D-13 | **ffmpeg** est installé sur le poste de développement (winget) pour le traitement audio du pipeline. | 2026-11-30 | Lot 1.4 |
 
 ## Décisions attendues du porteur du projet
 
 | # | Sujet | Proposition | Bloque | Statut |
 |---|---|---|---|---|
-| D-05 | Solution de police française | Étendre les polices Sprout Lands (modification autorisée) pour la cohérence ; police OFL en repli | Phase 3 | **En attente** |
-| D-06 | Source de l'audio (composition, sound design originaux ou banques sous licence) | Sons d'action et d'interface originaux ou sous licence commerciale vérifiée ; musique originale à terme | Phase 3 | **En attente** |
-| D-07 | Hébergement (région UE) et budget mensuel d'infrastructure | Une VM en UE + PostgreSQL + CDN, chiffrée en phase 2 | Phase 2 (fin) | **En attente** |
-| D-08 | Solution d'authentification (auto-hébergée ou managée), fournisseurs de connexion | Bibliothèque éprouvée auto-hébergée ; e-mail par lien magique + Discord/Google | Lot 1.7 | **En attente** |
 | D-09 | Nom définitif du jeu | Recherche d'antériorité avant toute communication publique ; « Sprout Lands » est exclu (nom du pack) | Communication publique | **En attente** |
-| D-10 | Questions de design G1 à G8 (temps de jeu, saisons, arrosage, récolte coopérative, trésorerie d'île, personnage, rivages, repousse) | Recommandations dans le [GDD §7](../design/game-design-document.md#7-questions-de-design-ouvertes) | Phases 3 à 6 | **En attente** |
-| D-11 | Machine de validation réelle de classe bureautique (prêt, achat d'occasion ou poste tiers) | Indispensable : le ralentissement CPU simulé ne reproduit pas un GPU intégré. Validation sur machine réelle à la fin des phases 2 et 3. | Fin de la phase 2 | **En attente** |
 ## Confirmations externes (licences, juridique)
 
 Voir les questions L1 à L6 du [registre des licences](../legal/third-party-register.md#3-questions-nécessitant-une-validation-externe). L1 (dépôt public) et L2 (preuves d'achat) sont réglées. Restent ouvertes : licence écrite des contenus Early Access et de l'audio, usage web free-to-play, cosmétiques dérivés, crédits. S'y ajoutent les obligations RGPD, de protection des mineurs et de protection des consommateurs, à faire valider avant le lancement.
