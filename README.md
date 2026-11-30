@@ -30,7 +30,8 @@ Prérequis : Node.js ≥ 24 et pnpm 12. Guide complet : [docs/development.md](do
 
 ```sh
 pnpm install
-pnpm check          # garde du dépôt, typage, lint, format, tests
+pnpm check          # garde du dépôt, typage, lint, format, tests, bundle client
+pnpm dev            # lance le jeu en local (prérequis : docs/development.md)
 pnpm assets:audit   # régénère l'inventaire des packs (nécessite assets/ en local)
 ```
 

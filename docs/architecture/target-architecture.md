@@ -87,11 +87,11 @@ Règles de dépendance : `shared` ne dépend de rien. `content` ne dépend que d
 | Module | Responsabilité | Notes |
 |---|---|---|
 | `boot` | Chargement progressif, écran de chargement, déverrouillage audio au premier geste | Respect des règles d'autoplay |
-| `render` | Scènes, caméra, couches (terrain, objets triés en Y, effets, HUD de monde) | Conventions de l'ADR 0005 |
+| `render` | Scènes, caméra, couches (terrain, objets triés en Y, effets, HUD de monde) | Conventions de l'ADR 0005 ; mesures en pixels physiques ; monde rendu à la résolution des pixels sources ([ADR 0011](adr/0011-render-the-world-at-source-pixel-resolution.md)) |
 | `world-view` | Projection visuelle de l'état reçu : entités, tuiles, animations | Ne modifie jamais l'état de jeu |
 | `sim` (de `shared`) | Prédiction du déplacement local, validation préalable pour un retour immédiat | Mêmes fonctions que le serveur |
 | `input` | Actions abstraites (`move`, `use_tool`, `interact`…) liées à des touches remappables | `KeyboardEvent.code` pour AZERTY/QWERTY ; libellés selon la disposition via `navigator.keyboard.getLayoutMap()` lorsque disponible ; manette prévue par la même abstraction |
-| `ui` | Fenêtres et menus en DOM, HUD | Design system `ui-kit`, tailles d'interface, réduction des effets |
+| `ui` | Fenêtres, menus et HUD dessinés dans le canvas, doublés d'une couche sémantique DOM (focus, clavier, lecteurs d'écran) ; champs de saisie natifs | [ADR 0008](adr/0008-game-ui-rendered-in-canvas.md) ; tailles d'interface entières, réduction des effets |
 | `audio` | Bus maître, musique, effets, ambiance ; variations aléatoires | Volumes séparés persistés |
 | `net` | Connexion, ticket, file des requêtes (identifiant unique par requête), resynchronisation | Gère la perte de focus et la suspension d'onglet (§8) |
 | `i18n` | Catalogues de chaînes, pluriels, formats | Contrôle de couverture des glyphes par langue au build |

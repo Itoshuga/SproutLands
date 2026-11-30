@@ -14,8 +14,34 @@
 
 ```sh
 pnpm install          # dépendances (lockfile figé en CI)
-pnpm check            # garde du dépôt + typage + lint + format + tests : à faire passer avant chaque commit
+pnpm check            # garde du dépôt + typage + lint + format + tests + bundle client : à faire passer avant chaque commit
 ```
+
+### Lancer le jeu en local
+
+Une fois pour toutes :
+1. copier `.env.example` en `.env`, puis y mettre un `AUTH_SECRET` aléatoire (la commande pour en générer un est indiquée dans le fichier) ;
+2. restaurer les packs dans `assets/` (voir « Assets sous licence »).
+
+Ensuite, à chaque session :
+
+```sh
+docker compose up -d --wait   # PostgreSQL local
+pnpm db:migrate               # applique les migrations en attente
+pnpm assets:build             # atlas, polices et sons, après une modification des assets
+pnpm dev                      # serveur et client : http://127.0.0.1:5173
+```
+
+`pnpm dev` vérifie ces prérequis et indique l'étape manquante. Pour se connecter :
+- saisir une adresse e-mail dans le jeu ;
+- en développement, aucun e-mail n'est envoyé : le lien de connexion s'affiche dans la console, préfixé par `[server]` ;
+- l'ouvrir dans le même navigateur.
+
+`Ctrl+C` arrête le serveur et le client.
+
+Le serveur refuse de démarrer si des migrations sont en attente, ou en production tant qu'aucun service d'envoi d'e-mails n'est choisi (décision D-14).
+
+`pnpm --filter @cozy/client e2e` rejoue la connexion de bout en bout dans Chromium (captures dans `build/client/`). Ce test a besoin des packs et de PostgreSQL : il ne tourne pas en CI.
 
 | Commande | Effet |
 |---|---|
@@ -27,6 +53,8 @@ pnpm check            # garde du dépôt + typage + lint + format + tests : à f
 | `pnpm content:check` / `pnpm content:lock` | Valide le contenu, ses références d'assets et la couverture des glyphes des polices du jeu ; enregistre la version après un incrément ([ADR 0010](architecture/adr/0010-data-driven-content-format-and-versioning.md)) |
 | `pnpm assets:audit` | Régénère l'inventaire des packs (`docs/assets/generated/`) ; nécessite `assets/` en local |
 | `pnpm assets:build [--mode release]` | Construit l'atlas de jeu, puis les sons (`build/assets/audio.json`), dans `build/assets/` ([ADR 0006](architecture/adr/0006-asset-pipeline-and-atlas-format.md)) ; nécessite `assets/` et Aseprite |
+| `pnpm dev` | Serveur et client du jeu, avec vérification des prérequis ([ci-dessus](#lancer-le-jeu-en-local)) |
+| `pnpm client:verify` | Construit le client et vérifie qu'aucun secret ni code serveur n'est dans le bundle (inclus dans `pnpm check`) |
 | `pnpm devtools` | Visualiseur de sprites et d'animations sur http://127.0.0.1:5190 ; nécessite l'atlas construit |
 | `pnpm perf [--only client,server,network]` | Mesure les budgets de performance et écrit `build/perf/report.md` ; nécessite l'atlas et PostgreSQL |
 | `pnpm db:migrate` / `pnpm db:drill` | Applique les migrations ; exécute l'exercice de reprise ([procédures](operations/backup-and-restore.md)) |
@@ -129,6 +157,8 @@ Voir l'[architecture cible §4](architecture/target-architecture.md#4-organisati
 | `tools/perf` (`@cozy/perf`) | Mesure automatique des budgets de performance (jamais livré) |
 | `packages/telemetry` (`@cozy/telemetry`) | Moniteur de frames, registre de métriques (Prometheus), budgets ; sans dépendance |
 | `packages/content` (`@cozy/content`) | Contenu data-driven : schémas, validation, version ([ADR 0010](architecture/adr/0010-data-driven-content-format-and-versioning.md)) |
+| `apps/server` (`@cozy/server`) | API HTTP (santé, authentification, tickets) et, à partir du lot 2.4, serveur de jeu |
+| `apps/client` (`@cozy/client`) | Le jeu dans le navigateur : rendu PixiJS, interface canvas, menus de connexion |
 | `packages/auth` (`@cozy/auth`) | Connexion par lien magique, sessions, tickets de connexion au jeu (Better Auth, serveur uniquement) |
 | `packages/persistence` (`@cozy/persistence`) | Migrations, baux, sauvegardes atomiques, restauration ([ADR 0004](architecture/adr/0004-authoritative-island-rooms-and-durable-checkpoints.md)) |
 
