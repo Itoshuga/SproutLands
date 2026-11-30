@@ -1,7 +1,7 @@
 # Inventaire des assets — analyse
 
 > Statut : audit initial (phase de préproduction), relevé le 2026-11-30.
-> Données brutes : [`generated/asset-catalog.md`](generated/asset-catalog.md) et [`generated/asset-manifest.json`](generated/asset-manifest.json), régénérables avec `node tools/asset-audit/audit-assets.mjs`.
+> Données brutes : [`generated/asset-catalog.md`](generated/asset-catalog.md) et [`generated/asset-manifest.json`](generated/asset-manifest.json), régénérables avec `pnpm assets:audit`. Les commandes du §2 sont celles exécutées pendant l'audit ; l'outil a depuis été porté en TypeScript, et ses tests tournent avec `pnpm test`.
 > Licences et provenance : [`../legal/third-party-register.md`](../legal/third-party-register.md).
 
 Ce document distingue trois niveaux de preuve :

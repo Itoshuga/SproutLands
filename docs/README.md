@@ -3,6 +3,7 @@
 | Domaine | Document | Contenu |
 |---|---|---|
 | Vision | [CLAUDE.md](../CLAUDE.md) | Vision, exigences, règles de monétisation éthique, méthode : **document de référence** |
+| Développement | [development.md](development.md) | Prérequis, commandes, conventions TypeScript, dépendances, CI |
 | Audit | [audit/initial-audit.md](audit/initial-audit.md) | État du projet, vérifications exécutées, forces et faiblesses, priorités |
 | Assets | [assets/asset-inventory.md](assets/asset-inventory.md) | Inventaire analysé, conventions, lacunes, recommandations |
 | | [assets/generated/asset-catalog.md](assets/generated/asset-catalog.md) | Catalogue généré (métadonnées de chaque fichier) |

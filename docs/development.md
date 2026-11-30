@@ -1,0 +1,63 @@
+# Guide de développement
+
+## Prérequis
+
+| Outil | Version | Rôle |
+|---|---|---|
+| Node.js | ≥ 24 (testé avec 24.21) | Exécute directement le TypeScript (*type stripping*) |
+| pnpm | 12.14.0, fixée par `packageManager` dans `package.json` | Workspaces et dépendances |
+| Aseprite | 1.3.x, en ligne de commande | Exports du pipeline d'assets (lot 1.4) ; chemin à configurer, voir ce lot |
+| Docker | récent | PostgreSQL local (lot 1.6) |
+
+## Démarrage
+
+```sh
+pnpm install          # dépendances (lockfile figé en CI)
+pnpm check            # garde du dépôt + typage + lint + format + tests : à faire passer avant chaque commit
+```
+
+| Commande | Effet |
+|---|---|
+| `pnpm test` / `pnpm test:watch` | Tests Vitest de tout le monorepo |
+| `pnpm typecheck` | `tsc --noEmit` à la racine et dans chaque paquet |
+| `pnpm lint` | ESLint avec règles typées (aucun avertissement toléré) |
+| `pnpm format` / `pnpm format:check` | Prettier (code, JSON, YAML ; le Markdown est exclu, car rédigé à la main) |
+| `pnpm guard` | Refuse tout fichier image, audio, police ou source d'art suivi par Git hors des dossiers d'assets possédés |
+| `pnpm assets:audit` | Régénère l'inventaire des packs (`docs/assets/generated/`) ; nécessite `assets/` en local |
+
+## Organisation du workspace
+
+Voir l'[architecture cible §4](architecture/target-architecture.md#4-organisation-du-dépôt-cible). Paquets actuels :
+
+| Paquet | Rôle |
+|---|---|
+| `tools/asset-audit` (`@cozy/asset-audit`) | Inventaire déterministe des packs sous licence |
+| `tools/repo-guard` (`@cozy/repo-guard`) | Garde exécutée en CI contre la publication d'assets sous licence |
+
+## Conventions TypeScript
+
+- **Exécution sans build** : Node.js exécute les sources `.ts` directement, et Vite les compilera pour le client. `tsc` ne sert qu'au typage (`noEmit`).
+- Conséquences, vérifiées par le compilateur :
+  - imports relatifs **avec l'extension `.ts`** ;
+  - uniquement de la syntaxe effaçable (`erasableSyntaxOnly`) : pas d'`enum`, de `namespace` ni de propriétés de paramètres. Utiliser des objets `as const` et des unions.
+- **Strict maximal** (`tsconfig.base.json`) : `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `noImplicitOverride`. Seule exception documentée : les décodeurs binaires de `tools/asset-audit` relâchent `noUncheckedIndexedAccess`.
+- **TypeScript 6.0** : TypeScript 7 (portage natif) n'est pas encore pris en charge par typescript-eslint, qui exige `<6.1.0`. Migration dès que cette prise en charge sera publiée.
+- Promesses : toute promesse doit être attendue ou gérée (`no-floating-promises`). Une erreur réseau ou de persistance ne doit jamais disparaître silencieusement.
+
+## Dépendances
+
+- **Âge minimal de 7 jours** avant d'installer une version publiée (`minimumReleaseAge` dans `pnpm-workspace.yaml`), comme protection contre les paquets compromis publiés récemment.
+- Toute nouvelle dépendance est ajoutée au [registre des ressources tierces](legal/third-party-register.md#r-05--dépendances-logicielles) avec sa licence. Les outils partagés (TypeScript, ESLint, Vitest…) sont déclarés à la racine ; un paquet ne déclare que ses dépendances propres.
+- Licences acceptées sans revue : MIT, ISC, BSD, Apache-2.0, BlueOak-1.0.0, OFL (polices). Toute autre licence passe par une revue consignée.
+
+## Assets sous licence et dépôt public
+
+Le dépôt est **public**. Les packs ne doivent jamais être commités : la garde `pnpm guard` et la CI le vérifient ([ADR 0002](architecture/adr/0002-licensed-raw-assets-out-of-version-control.md)). Aucune commande de la CI ne dépend de `assets/`. Un test qui aurait besoin d'un asset réel doit utiliser une **fixture synthétique** générée dans le test.
+
+## Intégration continue
+
+`.github/workflows/ci.yml` exécute `pnpm check` sur chaque push vers `main` et sur chaque pull request, avec des permissions en lecture seule.
+
+## Commits
+
+Commits atomiques au format Conventional Commits, en anglais : `feat`, `fix`, `docs`, `test`, `refactor`, `build`, `ci`, `chore`, avec une portée facultative (`tools`, `client`, `server`, `shared`…). `pnpm check` doit passer avant chaque commit.

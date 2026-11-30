@@ -83,7 +83,24 @@ Actions requises (validation externe) :
 
 ### R-05 — Dépendances logicielles
 
-Aucune pour l'instant : l'outil d'audit n'utilise que la bibliothèque standard de Node.js. Ce registre sera complété à chaque ajout de dépendance (nom, version, licence SPDX, usage). Seules les licences permissives compatibles avec un usage commercial fermé seront acceptées sans revue (MIT, BSD, Apache-2.0, ISC, OFL pour les polices) ; toute autre licence passe par une revue.
+Licences acceptées sans revue : MIT, ISC, BSD, Apache-2.0, BlueOak-1.0.0, OFL (polices). Toute autre licence passe par une revue consignée ici. Les versions exactes sont fixées par `pnpm-lock.yaml`.
+
+**Outillage de développement** (jamais livré aux joueurs ; relevé du 2026-11-30) :
+
+| Paquet | Version | Licence | Usage |
+|---|---|---|---|
+| typescript | 6.0.3 | Apache-2.0 | Typage |
+| eslint, @eslint/js | 10.15.0, 10.0.1 | MIT | Lint |
+| typescript-eslint | 8.74.0 | MIT | Lint typé |
+| prettier, eslint-config-prettier | 3.10.1, 10.1.8 | MIT | Formatage |
+| vitest | 5.1.1 | MIT | Tests |
+| @types/node | 24.19.2 | MIT | Types Node.js |
+
+Dépendances transitives (`pnpm licenses list`) : 97 MIT, 14 Apache-2.0, 6 BSD-2-Clause, 2 BSD-3-Clause, 6 ISC, 2 BlueOak-1.0.0, **2 MPL-2.0** (`lightningcss` et son binaire Windows, tirés par l'outillage de Vitest).
+
+Revue MPL-2.0 : copyleft faible au niveau du fichier, qui ne s'applique qu'en cas de distribution du composant. Il est utilisé uniquement comme outil de développement, sans modification ni distribution : **accepté**. À réexaminer si `lightningcss` se retrouvait dans le bundle livré au navigateur.
+
+**Dépendances d'exécution** (livrées aux joueurs ou au serveur) : aucune pour l'instant.
 
 ## 3. Questions nécessitant une validation externe
 

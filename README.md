@@ -2,7 +2,7 @@
 
 Jeu multijoueur cozy en pixel art 2D, jouable dans le navigateur. Chaque joueur fait grandir son île persistante au milieu de l'océan, seul ou avec jusqu'à 7 amis. Vision complète : [CLAUDE.md](CLAUDE.md).
 
-> **Statut : préproduction (phase 0 terminée).** Aucune fonctionnalité de jeu n'est encore implémentée. Le dépôt contient l'audit initial, l'architecture proposée et l'outillage d'inventaire des assets. Prochaine étape : [phase 1 — fondations et spikes](docs/production/roadmap.md#phase-1--fondations-et-spikes), après les décisions listées dans le [registre](docs/production/decision-log.md).
+> **Statut : phase 1 en cours** ([fondations et spikes](docs/production/roadmap.md#phase-1--fondations-et-spikes)). Aucune fonctionnalité de jeu n'est encore implémentée. Le dépôt contient l'audit initial, l'architecture proposée, le socle du monorepo (TypeScript strict, lint, tests, CI) et l'outillage d'inventaire des assets.
 
 ## Contenu du dépôt
 
@@ -10,6 +10,7 @@ Jeu multijoueur cozy en pixel art 2D, jouable dans le navigateur. Chaque joueur 
 |---|---|
 | [`docs/`](docs/README.md) | Audit, inventaire des assets, licences, architecture et ADR, GDD, roadmap, risques |
 | [`tools/asset-audit/`](tools/asset-audit/) | Inventaire reproductible des packs d'assets (métadonnées uniquement) |
+| [`tools/repo-guard/`](tools/repo-guard/) | Garde de CI empêchant la publication d'assets sous licence |
 | `assets/` | Packs d'assets sous licence, **non versionnés** (voir ci-dessous) |
 
 ## Assets sous licence
@@ -23,16 +24,14 @@ Pour travailler en local :
 
 Statut des licences de chaque source : [registre des ressources tierces](docs/legal/third-party-register.md).
 
-## Outil d'inventaire des assets
+## Développement
 
-Prérequis : Node.js 20 ou plus récent (testé avec 24.21). Aucune dépendance à installer.
+Prérequis : Node.js ≥ 24 et pnpm 12. Guide complet : [docs/development.md](docs/development.md).
 
 ```sh
-# Régénère docs/assets/generated/asset-catalog.md et asset-manifest.json
-node tools/asset-audit/audit-assets.mjs
-
-# Tests de l'outil (fichiers PNG, Aseprite, GIF, WAV et TTF synthétiques)
-node --test "tools/asset-audit/test/*.test.mjs"
+pnpm install
+pnpm check          # garde du dépôt, typage, lint, format, tests
+pnpm assets:audit   # régénère l'inventaire des packs (nécessite assets/ en local)
 ```
 
 ## Conventions
