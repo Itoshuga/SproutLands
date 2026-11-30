@@ -56,14 +56,14 @@ export function random(seed: number): () => number {
 
 const cellAt = (x: number, y: number): string => START_MODULE[y - ISLAND_ORIGIN.y]?.[x - ISLAND_ORIGIN.x] ?? ' ';
 
-/** Water cells (everything not covered by sand) and the island layers, bottom to top. */
+/** Water under every cell (shore tiles are transparent beyond their rounded edge) and the island layers, bottom to top. */
 export function terrainPlan(atlas: AtlasDescription): { water: TilePlacement[]; land: TilePlacement[] } {
   const water: TilePlacement[] = [];
   const land: TilePlacement[] = [];
   const pick = random(7);
   for (let y = 0; y < WORLD_TILES.height; y++) {
     for (let x = 0; x < WORLD_TILES.width; x++) {
-      if (!LAYERS[0].has(cellAt(x, y))) water.push({ frame: 'terrain.water/flow/0', x: x * TILE, y: y * TILE });
+      water.push({ frame: 'terrain.water/flow/0', x: x * TILE, y: y * TILE });
     }
   }
   for (const layer of LAYERS) {
