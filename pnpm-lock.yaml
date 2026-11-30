@@ -197,6 +197,12 @@ importers:
         specifier: workspace:*
         version: link:../image-io
 
+  tools/asset-pipeline:
+    dependencies:
+      '@cozy/image-io':
+        specifier: workspace:*
+        version: link:../image-io
+
   tools/image-io: {}
 
   tools/repo-guard: {}

@@ -1,0 +1,239 @@
+// Builds the texture atlas: verifies the provenance and integrity of every source, validates the
+// manifest against the real images, deduplicates identical frames, packs them with extruded borders
+// and writes a deterministic PNG plus its JSON description.
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { blit, createImage, encodePng, extrude, readPngImage, type Rect, type RgbaImage } from '@cozy/image-io';
+import type { AsepriteExporter } from './aseprite.ts';
+import type { AtlasDescription, AtlasFrame, AtlasProvenance, AtlasTileset } from './atlas-format.ts';
+import type { AssetDeclaration, BuildMode, Point, SourcePack } from './manifest/types.ts';
+import { packShelves } from './pack.ts';
+import { tilesetTiles, validateAgainstImage, validateDeclarations, type ValidationIssue } from './validate.ts';
+
+export interface BuildOptions {
+  readonly assetsDir: string;
+  /** The committed audit manifest: the reference fingerprint of every licensed file. */
+  readonly auditManifestPath: string;
+  readonly outDir: string;
+  readonly mode: BuildMode;
+  readonly declarations: readonly AssetDeclaration[];
+  readonly packs: Readonly<Record<string, SourcePack>>;
+  readonly exportAseprite: AsepriteExporter;
+  readonly extrude?: number;
+  readonly maxAtlasSize?: number;
+}
+
+export interface BuildResult {
+  readonly atlasPath: string;
+  readonly descriptionPath: string;
+  readonly description: AtlasDescription;
+  readonly uniqueImages: number;
+  readonly warnings: readonly string[];
+}
+
+export class AssetPipelineError extends Error {
+  readonly issues: readonly ValidationIssue[];
+  constructor(issues: readonly ValidationIssue[]) {
+    super(
+      `Asset manifest has ${issues.length} problem(s):\n${issues.map((i) => `  - ${i.declaration}: ${i.message}`).join('\n')}`,
+    );
+    this.name = 'AssetPipelineError';
+    this.issues = issues;
+  }
+}
+
+interface PendingFrame {
+  readonly id: string;
+  readonly image: RgbaImage;
+  readonly rect: Rect;
+  readonly pivot: Point;
+}
+
+const sha256 = (data: Uint8Array): string => createHash('sha256').update(data).digest('hex');
+const sortedRecord = <T>(entries: Iterable<[string, T]>): Record<string, T> =>
+  Object.fromEntries([...entries].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
+
+function readAuditedHashes(path: string): Map<string, string> {
+  const manifest = JSON.parse(readFileSync(path, 'utf8')) as { files?: { path: string; sha256: string }[] };
+  if (!Array.isArray(manifest.files)) throw new Error(`${path} is not an asset audit manifest`);
+  return new Map(manifest.files.map((f) => [f.path, f.sha256]));
+}
+
+function cropImage(image: RgbaImage, r: Rect): RgbaImage {
+  const out = createImage(r.width, r.height);
+  blit(image, r, out, 0, 0);
+  return out;
+}
+
+export function buildAtlas(options: BuildOptions): BuildResult {
+  const { assetsDir, outDir, mode, declarations, packs, exportAseprite } = options;
+  const border = options.extrude ?? 1;
+  const maxSize = options.maxAtlasSize ?? 2048;
+
+  const issues: ValidationIssue[] = validateDeclarations(declarations, packs, mode);
+  if (issues.length > 0) throw new AssetPipelineError(issues);
+
+  // 1. Provenance and integrity: the local file must be the exact version that was audited.
+  const audited = readAuditedHashes(options.auditManifestPath);
+  const images = new Map<string, RgbaImage>();
+  const provenance = new Map<string, AtlasProvenance>();
+  for (const decl of declarations) {
+    const report = (message: string): void => {
+      issues.push({ declaration: decl.id, message });
+    };
+    const absolute = join(assetsDir, decl.image.file);
+    if (!existsSync(absolute)) {
+      report(`source file not found: assets/${decl.image.file}`);
+      continue;
+    }
+    const bytes = readFileSync(absolute);
+    const hash = sha256(bytes);
+    const expected = audited.get(decl.image.file);
+    if (!expected) {
+      report(
+        `assets/${decl.image.file} is absent from the audit manifest: run the asset audit and review the new file`,
+      );
+      continue;
+    }
+    if (expected !== hash) {
+      report(
+        `assets/${decl.image.file} differs from the audited version: re-run the asset audit and review the change`,
+      );
+      continue;
+    }
+    const pack = packs[decl.pack];
+    if (pack)
+      provenance.set(decl.id, { pack: decl.pack, register: pack.register, file: decl.image.file, sha256: hash });
+
+    try {
+      let image: RgbaImage;
+      if (decl.image.kind === 'png') {
+        image = readPngImage(bytes);
+      } else {
+        const exported = exportAseprite(absolute, decl.image.layer, decl.image.frame);
+        image = cropImage(exported, decl.image.crop);
+      }
+      images.set(decl.id, image);
+      issues.push(...validateAgainstImage(decl, image));
+    } catch (error) {
+      report(error instanceof Error ? error.message : String(error));
+    }
+  }
+  if (issues.length > 0) throw new AssetPipelineError(issues);
+
+  // 2. Frames, animations and tilesets.
+  const pending: PendingFrame[] = [];
+  const animations = new Map<string, AtlasDescription['animations'][string]>();
+  const tilesets = new Map<string, AtlasTileset>();
+  for (const decl of declarations) {
+    const image = images.get(decl.id);
+    if (!image) continue;
+    switch (decl.kind) {
+      case 'sheet':
+        for (const name of Object.keys(decl.animations).sort()) {
+          const anim = decl.animations[name];
+          if (!anim) continue;
+          const frames: string[] = [];
+          const start = anim.startColumn ?? 0;
+          for (let i = 0; i < anim.frames; i++) {
+            const id = `${decl.id}/${name}/${i}`;
+            const rect = { x: (start + i) * decl.cell.width, y: anim.row * decl.cell.height, ...decl.cell };
+            pending.push({ id, image, rect, pivot: decl.pivot });
+            frames.push(id);
+          }
+          animations.set(`${decl.id}/${name}`, { frames, frameMs: anim.frameMs, loop: anim.loop });
+        }
+        break;
+      case 'tileset': {
+        const tiles = tilesetTiles(decl.tileSize, image).map((rect, index) => {
+          if (!rect) return null;
+          const id = `${decl.id}#${index}`;
+          pending.push({ id, image, rect, pivot: { x: 0, y: 0 } });
+          return id;
+        });
+        tilesets.set(decl.id, {
+          tileSize: decl.tileSize,
+          columns: image.width / decl.tileSize,
+          rows: image.height / decl.tileSize,
+          tiles,
+        });
+        break;
+      }
+      case 'sprites':
+        for (const name of Object.keys(decl.sprites).sort()) {
+          const sprite = decl.sprites[name];
+          if (!sprite) continue;
+          const { pivot, ...rect } = sprite;
+          pending.push({ id: `${decl.id}/${name}`, image, rect, pivot });
+        }
+        break;
+    }
+  }
+
+  // 3. Deduplicate identical pixels, pack, blit and extrude.
+  const uniqueByHash = new Map<string, { image: RgbaImage; rect: Rect }>();
+  const hashOfFrame = new Map<string, string>();
+  for (const frame of pending) {
+    const pixels = cropImage(frame.image, frame.rect);
+    const key = `${frame.rect.width}x${frame.rect.height}:${sha256(pixels.data)}`;
+    hashOfFrame.set(frame.id, key);
+    if (!uniqueByHash.has(key)) uniqueByHash.set(key, { image: frame.image, rect: frame.rect });
+  }
+  const layout = packShelves(
+    [...uniqueByHash].map(([key, u]) => ({ key, width: u.rect.width, height: u.rect.height })),
+    border,
+    maxSize,
+  );
+  const atlas = createImage(layout.width, layout.height);
+  for (const [key, u] of uniqueByHash) {
+    const at = layout.positions.get(key);
+    if (!at) throw new Error(`Packing lost item ${key}`);
+    blit(u.image, u.rect, atlas, at.x, at.y);
+    extrude(atlas, { x: at.x, y: at.y, width: u.rect.width, height: u.rect.height }, border);
+  }
+
+  const frames = new Map<string, AtlasFrame>();
+  for (const frame of pending) {
+    const key = hashOfFrame.get(frame.id);
+    const at = key ? layout.positions.get(key) : undefined;
+    if (!at) throw new Error(`Packing lost frame ${frame.id}`);
+    frames.set(frame.id, {
+      x: at.x,
+      y: at.y,
+      w: frame.rect.width,
+      h: frame.rect.height,
+      pivotX: frame.pivot.x,
+      pivotY: frame.pivot.y,
+    });
+  }
+
+  // 4. Write outputs: content-addressed image name, sorted JSON, stale atlases removed.
+  const png = encodePng(atlas.width, atlas.height, atlas.data);
+  const imageName = `atlas-${sha256(png).slice(0, 12)}.png`;
+  const description: AtlasDescription = {
+    format: 'cozy-atlas',
+    version: 1,
+    mode,
+    image: imageName,
+    width: atlas.width,
+    height: atlas.height,
+    frames: sortedRecord(frames),
+    animations: sortedRecord(animations),
+    tilesets: sortedRecord(tilesets),
+    provenance: sortedRecord(provenance),
+  };
+  mkdirSync(outDir, { recursive: true });
+  for (const file of readdirSync(outDir)) {
+    if (/^atlas-[0-9a-f]+\.png$/.test(file) && file !== imageName) rmSync(join(outDir, file));
+  }
+  const atlasPath = join(outDir, imageName);
+  const descriptionPath = join(outDir, 'atlas.json');
+  writeFileSync(atlasPath, png);
+  writeFileSync(descriptionPath, `${JSON.stringify(description, null, 2)}\n`);
+
+  const warnings = [...new Set(declarations.map((d) => d.pack))]
+    .filter((id) => packs[id]?.licence === 'prototype-only')
+    .map((id) => `pack "${id}" is licensed for prototypes only: this atlas must not be published`);
+  return { atlasPath, descriptionPath, description, uniqueImages: uniqueByHash.size, warnings };
+}

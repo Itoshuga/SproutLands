@@ -1,0 +1,16 @@
+{
+  "name": "@cozy/asset-pipeline",
+  "private": true,
+  "description": "Builds the game texture atlas from the licensed packs, with provenance, integrity and licence checks.",
+  "type": "module",
+  "exports": {
+    "./atlas-format": "./src/atlas-format.ts"
+  },
+  "scripts": {
+    "build": "node --env-file-if-exists=../../.env src/cli.ts",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@cozy/image-io": "workspace:*"
+  }
+}

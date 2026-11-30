@@ -1,0 +1,78 @@
+// Declarations of what the pipeline extracts from the licensed packs. They contain coordinates and
+// timings only (never pixels), so they live in the public repository and type the sprite identifiers.
+
+/** Licence status of a source pack, mirrored from docs/legal/third-party-register.md. */
+export type LicenceStatus = 'commercial' | 'prototype-only' | 'excluded';
+
+export interface SourcePack {
+  /** Entry of the third-party register (e.g. "R-01"). */
+  readonly register: string;
+  readonly title: string;
+  readonly licence: LicenceStatus;
+}
+
+export interface Point {
+  readonly x: number;
+  readonly y: number;
+}
+
+export interface Region {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** Where the pixels come from: a PNG of the pack, or one layer and frame of an Aseprite source. */
+export type SourceImage =
+  | { readonly kind: 'png'; readonly file: string }
+  | {
+      readonly kind: 'aseprite';
+      readonly file: string;
+      readonly layer: string;
+      readonly frame: number;
+      /** Region kept from the exported canvas (sources may carry annotation columns). */
+      readonly crop: Region;
+    };
+
+export interface GridAnimation {
+  readonly row: number;
+  readonly frames: number;
+  readonly frameMs: number;
+  readonly loop: boolean;
+  readonly startColumn?: number;
+}
+
+/** A sheet of equal cells; each animation reads consecutive cells of one row. */
+export interface SheetDeclaration {
+  readonly kind: 'sheet';
+  readonly id: string;
+  readonly pack: string;
+  readonly image: SourceImage;
+  readonly cell: { readonly width: number; readonly height: number };
+  /** Anchor inside a cell, in pixels from its top-left corner (feet for characters). */
+  readonly pivot: Point;
+  readonly animations: Readonly<Record<string, GridAnimation>>;
+}
+
+/** A tileset: every non-empty tile of the grid becomes a frame `${id}#${index}` (index = row * columns + column). */
+export interface TilesetDeclaration {
+  readonly kind: 'tileset';
+  readonly id: string;
+  readonly pack: string;
+  readonly image: SourceImage;
+  readonly tileSize: number;
+}
+
+/** Individually placed sprites of a sheet. */
+export interface SpriteSetDeclaration {
+  readonly kind: 'sprites';
+  readonly id: string;
+  readonly pack: string;
+  readonly image: SourceImage;
+  readonly sprites: Readonly<Record<string, Region & { readonly pivot: Point }>>;
+}
+
+export type AssetDeclaration = SheetDeclaration | TilesetDeclaration | SpriteSetDeclaration;
+
+export type BuildMode = 'dev' | 'release';
