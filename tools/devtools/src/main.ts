@@ -6,7 +6,8 @@ import type { AtlasDescription, AtlasFrame } from '@cozy/asset-pipeline/atlas-fo
 type Entry =
   | { kind: 'animation'; id: string; group: string }
   | { kind: 'sprites'; id: string; group: string }
-  | { kind: 'tileset'; id: string; group: string };
+  | { kind: 'tileset'; id: string; group: string }
+  | { kind: 'font'; id: string; group: string };
 
 const DIRECTIONS = ['down', 'up', 'right', 'left'] as const;
 const $ = <T extends HTMLElement>(selector: string): T => {
@@ -30,12 +31,15 @@ const entries: Entry[] = [
     .sort()
     .map((id): Entry => ({ kind: 'animation', id, group: id.slice(0, id.indexOf('/')) })),
   ...Object.keys(atlas.provenance)
-    .filter((id) => !sheets.has(id) && !(id in atlas.tilesets))
+    .filter((id) => !sheets.has(id) && !(id in atlas.tilesets) && !(id in atlas.fonts))
     .sort()
     .map((id): Entry => ({ kind: 'sprites', id, group: 'jeux de sprites' })),
   ...Object.keys(atlas.tilesets)
     .sort()
     .map((id): Entry => ({ kind: 'tileset', id, group: 'tilesets' })),
+  ...Object.keys(atlas.fonts)
+    .sort()
+    .map((id): Entry => ({ kind: 'font', id, group: 'polices' })),
 ];
 
 $('#atlas-info').textContent =
@@ -196,6 +200,64 @@ function showTileset(id: string): void {
     `\n${provenanceOf(id)}`;
 }
 
+// French proof for decision D-05: every composed character in running text, then the glyph table.
+const FONT_PROOF = [
+  "Été à l'île : graines de blé, bûche, cœur.",
+  'Ça va ? « Noël » maïs… ×3',
+  'À Â Ä Ç É È Ê Ë Î Ï Ô Ö Ù Û Ü Ÿ Œ Æ « » …',
+];
+const SHEET_CHARACTERS = new Set('ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz1234567890><.:,;\'"(!?)+-*/=');
+
+function showFont(id: string): void {
+  const font = atlas.fonts[id];
+  if (!font) return;
+  const zoom = Math.max(2, Math.min(state.zoom, 6));
+  const glyphs = Object.entries(font.glyphs).filter(
+    ([ch, g], i, all) => all.findIndex(([, o]) => o.frame === g.frame) === i || ch === ' ',
+  );
+  const columns = 16;
+  const cell = (Math.max(...glyphs.map(([, g]) => frame(g.frame).w)) + 4) * zoom;
+  const proofHeight = FONT_PROOF.length * font.lineHeight * zoom + 16;
+  const tableHeight = Math.ceil(glyphs.length / columns) * (font.height + 8) * zoom;
+  const [canvas, ctx] = canvasFor(Math.max(columns * cell, 900), proofHeight + tableHeight + 16);
+  ctx.fillStyle = '#f3f4e7';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  // Glyphs are white: draw them, then tint every drawn pixel (ink colour for the pack's, accent colour for composed ones).
+  const draw = (ch: string, x: number, y: number, colour: string): number => {
+    if (ch === ' ') return font.spaceAdvance;
+    const glyph = font.glyphs[ch];
+    if (!glyph) return font.spaceAdvance;
+    const f = frame(glyph.frame);
+    const [tint, tctx] = canvasFor(f.w, f.h);
+    tctx.drawImage(image, f.x, f.y, f.w, f.h, 0, 0, f.w, f.h);
+    tctx.globalCompositeOperation = 'source-in';
+    tctx.fillStyle = colour;
+    tctx.fillRect(0, 0, f.w, f.h);
+    ctx.drawImage(tint, x, y, f.w * zoom, f.h * zoom);
+    return glyph.advance;
+  };
+  FONT_PROOF.forEach((line, row) => {
+    let x = 8;
+    for (const ch of line) x += draw(ch, x, 8 + row * font.lineHeight * zoom, '#2b211b') * zoom;
+  });
+  ctx.font = '10px ui-monospace, monospace';
+  glyphs.forEach(([ch], i) => {
+    const x = (i % columns) * cell;
+    const y = proofHeight + Math.floor(i / columns) * (font.height + 8) * zoom;
+    draw(ch, x + 2 * zoom, y, SHEET_CHARACTERS.has(ch) ? '#2b211b' : '#b5532c');
+  });
+  $('#stage').replaceChildren(canvas);
+  const aliases = Object.entries(font.glyphs).filter(
+    ([, g], i, all) => all.findIndex(([, o]) => o.frame === g.frame) !== i,
+  );
+  $('#details').textContent =
+    `${id} — ${Object.keys(font.glyphs).length} caractères (${glyphs.length} glyphes, ${aliases.length} alias : ${aliases.map(([c]) => c).join(' ')}) · ` +
+    `hauteur ${font.height} px, ligne de base ${font.baseline}, interligne ${font.lineHeight}
+` +
+    `en orange : caractères composés (décision D-05), à valider visuellement
+${provenanceOf(id)}`;
+}
+
 function provenanceOf(id: string): string {
   const declaration = id.split('/')[0] ?? id;
   const p = atlas.provenance[declaration];
@@ -255,7 +317,8 @@ function select(entry: Entry): void {
   toolbar(entry);
   if (entry.kind === 'animation') showAnimation(entry.id);
   else if (entry.kind === 'sprites') showSprites(entry.id);
-  else showTileset(entry.id);
+  else if (entry.kind === 'tileset') showTileset(entry.id);
+  else showFont(entry.id);
   renderEntries($<HTMLInputElement>('#filter').value);
 }
 

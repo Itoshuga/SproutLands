@@ -13,6 +13,7 @@ const atlas = JSON.parse(readFileSync(atlasPath, 'utf8')) as {
   animations: object;
   tilesets: object;
   provenance: object;
+  fonts: object;
 };
 const outDir = `${repoRoot}build/devtools`;
 mkdirSync(outDir, { recursive: true });
@@ -36,6 +37,7 @@ try {
     ['character.player/walk.down', 'animation'],
     ['crops', 'sprites'],
     ['terrain.soil', 'tileset'],
+    ['font.sprout.8x14', 'font'],
   ] as const;
   for (const [id, name] of views) {
     await page.goto(`${base}#${encodeURIComponent(id)}`);
@@ -50,8 +52,9 @@ try {
   const sheets = new Set(Object.keys(atlas.animations).map((id) => id.split('/')[0]));
   const allIds = [
     ...Object.keys(atlas.animations),
-    ...Object.keys(atlas.provenance).filter((id) => !sheets.has(id) && !(id in atlas.tilesets)),
+    ...Object.keys(atlas.provenance).filter((id) => !sheets.has(id) && !(id in atlas.tilesets) && !(id in atlas.fonts)),
     ...Object.keys(atlas.tilesets),
+    ...Object.keys(atlas.fonts),
   ];
   for (const id of allIds) {
     await page.evaluate((hash) => (location.hash = hash), encodeURIComponent(id));
