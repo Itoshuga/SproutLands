@@ -1,0 +1,22 @@
+{
+  "name": "@cozy/spike-rendering",
+  "private": true,
+  "description": "Phase 1 spike (lot 1.2): Phaser vs PixiJS rendering of the island, measured. Throwaway code.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "measure": "node scripts/measure.ts",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@cozy/asset-pipeline": "workspace:*",
+    "@cozy/image-io": "workspace:*",
+    "@cozy/shared": "workspace:*",
+    "phaser": "^4.2.1",
+    "pixi.js": "^8.23.0"
+  },
+  "devDependencies": {
+    "playwright": "^1.65.1",
+    "vite": "^8.3.8"
+  }
+}
