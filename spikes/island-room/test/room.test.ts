@@ -2,7 +2,7 @@
 // They exercise the ADR 0004 invariants: single writer, fencing, atomic checkpoints, idempotency.
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createDb, type Db, dropSchema, migrate } from '../src/db.ts';
+import { createDb, type Db, migrate } from '../src/db.ts';
 import { acquireIslandLease } from '../src/leases.ts';
 import { IslandRoom, MAX_PLAYERS, RoomUnavailableError } from '../src/room.ts';
 import { createIsland, FencedError, loadInventory, loadIsland } from '../src/store.ts';
@@ -19,7 +19,7 @@ class FakeClock {
 const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 describe.skipIf(!url)('island room on PostgreSQL', () => {
-  const schema = `spike_${randomUUID().replaceAll('-', '').slice(0, 12)}`;
+  const schema = `test_${randomUUID().replaceAll('-', '').slice(0, 12)}`; // dropped after the run
   let db: Db;
   const clock = new FakeClock();
   const options = (holderId: string, leaseTtlMs = 10_000) => ({ holderId, clock, leaseTtlMs });
@@ -31,8 +31,7 @@ describe.skipIf(!url)('island room on PostgreSQL', () => {
   });
 
   afterAll(async () => {
-    await dropSchema(db, schema);
-    await db.end();
+    await db.end(); // the schema is dropped after the whole run (vitest.global-setup.ts)
   });
 
   it('lets exactly one of two players harvest the same crop', async () => {

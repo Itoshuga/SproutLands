@@ -12,5 +12,7 @@ export default defineConfig({
     include: ['{apps,packages,tools,spikes}/*/{src,test}/**/*.test.ts'],
     // Tests must not depend on the licensed packs: they are absent from CI and from fresh clones.
     exclude: ['**/node_modules/**', 'assets/**'],
+    // Drops the integration tests' database schemas once every file has finished.
+    globalSetup: ['./vitest.global-setup.ts'],
   },
 });

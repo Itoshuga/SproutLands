@@ -63,7 +63,7 @@ describe.skipIf(!DATABASE_URL)('authentication on PostgreSQL', () => {
   }
 
   beforeAll(async () => {
-    schema = `auth_${randomUUID().replaceAll('-', '').slice(0, 12)}`;
+    schema = `test_${randomUUID().replaceAll('-', '').slice(0, 12)}`; // dropped after the run
     admin = createDatabase(DATABASE_URL ?? '');
     await sql`CREATE SCHEMA ${sql.id(schema)}`.execute(admin);
     db = createDatabase(DATABASE_URL ?? '', schema);
@@ -72,7 +72,6 @@ describe.skipIf(!DATABASE_URL)('authentication on PostgreSQL', () => {
   });
   afterAll(async () => {
     await db.destroy();
-    await sql`DROP SCHEMA ${sql.id(schema)} CASCADE`.execute(admin);
     await admin.destroy();
   });
 

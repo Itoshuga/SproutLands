@@ -1,4 +1,7 @@
-// Throwaway PostgreSQL schemas for integration tests: each test file gets its own migrated schema.
+// Throwaway PostgreSQL schemas for integration tests: each test file gets its own migrated `test_*` schema.
+// Test files run in parallel, and Kysely's migrator introspects EVERY schema of the database: dropping a
+// schema while another file migrates made that introspection fail. So `drop` only closes the pools, and
+// `dropTestSchemas` removes every test schema once the whole run is over (vitest.global-setup.ts).
 import { randomUUID } from 'node:crypto';
 import { sql } from 'kysely';
 import { createDatabase, type Db, migrateToLatest } from '../src/index.ts';
@@ -17,10 +20,22 @@ export async function freshSchema(): Promise<{ db: Db; schema: string; drop: () 
     schema,
     drop: async () => {
       await db.destroy();
-      await sql`DROP SCHEMA ${sql.id(schema)} CASCADE`.execute(admin);
       await admin.destroy();
     },
   };
+}
+
+/** Drops every `test_*` schema; called once after the whole test run. Returns how many. */
+export async function dropTestSchemas(url: string): Promise<number> {
+  const admin = createDatabase(url);
+  try {
+    const { rows } = await sql<{ name: string }>`
+      SELECT nspname AS name FROM pg_namespace WHERE nspname LIKE 'test\\_%'`.execute(admin);
+    for (const { name } of rows) await sql`DROP SCHEMA IF EXISTS ${sql.id(name)} CASCADE`.execute(admin);
+    return rows.length;
+  } finally {
+    await admin.destroy();
+  }
 }
 
 export const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
