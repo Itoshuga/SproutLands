@@ -7,7 +7,8 @@ import { join } from 'node:path';
 import { blit, createImage, encodePng, extrude, readPngImage, type Rect, type RgbaImage } from '@cozy/image-io';
 import type { AsepriteExporter } from './aseprite.ts';
 import { blobLookupFromLayout, SPROUT_LANDS_BLOB_LAYOUT } from './autotile.ts';
-import type { AtlasDescription, AtlasFrame, AtlasProvenance, AtlasTileset } from './atlas-format.ts';
+import type { AtlasDescription, AtlasFont, AtlasFrame, AtlasProvenance, AtlasTileset } from './atlas-format.ts';
+import { composeBitmapFont } from './fonts/bitmap-font.ts';
 import type { AssetDeclaration, BuildMode, Point, SourcePack } from './manifest/types.ts';
 import { packShelves } from './pack.ts';
 import { tilesetTiles, validateAgainstImage, validateDeclarations, type ValidationIssue } from './validate.ts';
@@ -127,6 +128,7 @@ export function buildAtlas(options: BuildOptions): BuildResult {
   const pending: PendingFrame[] = [];
   const animations = new Map<string, AtlasDescription['animations'][string]>();
   const tilesets = new Map<string, AtlasTileset>();
+  const fonts = new Map<string, AtlasFont>();
   for (const decl of declarations) {
     const image = images.get(decl.id);
     if (!image) continue;
@@ -177,6 +179,29 @@ export function buildAtlas(options: BuildOptions): BuildResult {
           pending.push({ id: `${decl.id}/${name}`, image, rect, pivot });
         }
         break;
+      case 'font': {
+        const font = composeBitmapFont(decl, image);
+        for (const message of font.problems) issues.push({ declaration: decl.id, message });
+        const glyphs = new Map<string, { frame: string; advance: number }>();
+        for (const [ch, glyph] of font.glyphs) {
+          const id = `${decl.id}/U+${(ch.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, '0')}`;
+          const rect = { x: 0, y: 0, width: glyph.image.width, height: glyph.image.height };
+          pending.push({ id, image: glyph.image, rect, pivot: { x: 0, y: 0 } });
+          glyphs.set(ch, { frame: id, advance: glyph.advance });
+        }
+        for (const [alias, target] of font.aliases) {
+          const glyph = glyphs.get(target);
+          if (glyph) glyphs.set(alias, glyph);
+        }
+        fonts.set(decl.id, {
+          height: font.height,
+          baseline: font.baseline,
+          lineHeight: font.lineHeight,
+          spaceAdvance: font.spaceAdvance,
+          glyphs: sortedRecord(glyphs),
+        });
+        break;
+      }
     }
   }
 
@@ -224,7 +249,7 @@ export function buildAtlas(options: BuildOptions): BuildResult {
   const imageName = `atlas-${sha256(png).slice(0, 12)}.png`;
   const description: AtlasDescription = {
     format: 'cozy-atlas',
-    version: 1,
+    version: 2,
     mode,
     image: imageName,
     width: atlas.width,
@@ -232,6 +257,7 @@ export function buildAtlas(options: BuildOptions): BuildResult {
     frames: sortedRecord(frames),
     animations: sortedRecord(animations),
     tilesets: sortedRecord(tilesets),
+    fonts: sortedRecord(fonts),
     provenance: sortedRecord(provenance),
   };
   mkdirSync(outDir, { recursive: true });

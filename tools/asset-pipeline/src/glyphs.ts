@@ -1,12 +1,13 @@
-// Glyph coverage of the declared fonts against the localized texts (lot 1.4). It reads the character
-// lists recorded by the asset audit (committed metadata), so it runs without the licensed fonts, in CI
-// as well; the asset build separately guarantees that the font files match the audit (SHA-256).
-import type { FontDeclaration } from './manifest/fonts.ts';
+// Glyph coverage of the game's bitmap fonts against the localized texts (lot 1.4, decision D-05). The
+// characters a font can draw follow from its declaration and the composition tables alone, so the check
+// runs without the licensed sheets, in CI as well; the asset build then composes exactly those glyphs.
+import { bitmapFontCharacters } from './fonts/bitmap-font.ts';
+import type { BitmapFontDeclaration } from './manifest/types.ts';
 
 /**
  * Characters a text renderer must draw for these strings. Line breaks are layout, not glyphs; other
- * whitespace (no-break spaces of French typography) is drawn with the space glyph, a rule the game's
- * text renderer must apply.
+ * whitespace (no-break spaces of French typography) is drawn as a space, a rule the game's text
+ * renderer must apply. Decomposed accents are normalized first.
  */
 export function requiredCharacters(strings: Iterable<string>): string[] {
   const characters = new Set<string>();
@@ -19,41 +20,14 @@ export function requiredCharacters(strings: Iterable<string>): string[] {
   return [...characters].sort((a, b) => (a.codePointAt(0) ?? 0) - (b.codePointAt(0) ?? 0));
 }
 
-export interface AuditedFont {
-  readonly path: string;
-  readonly font?: { readonly coverage?: { readonly characters?: string } | null };
-}
-
-export interface FontCoverageResult {
-  /** Problems that must fail the check (selected fonts). */
-  readonly blocking: string[];
-  /** One line per candidate font. */
-  readonly report: string[];
-}
-
-export function checkFontCoverage(
-  fonts: readonly FontDeclaration[],
-  audited: readonly AuditedFont[],
-  texts: Iterable<string>,
-): FontCoverageResult {
+/** One problem per font that cannot draw every text: any text may be drawn with any game font. */
+export function checkFontCoverage(fonts: readonly BitmapFontDeclaration[], texts: Iterable<string>): string[] {
   const required = requiredCharacters(texts);
-  const blocking: string[] = [];
-  const report: string[] = [];
-  for (const font of fonts) {
-    const characters = audited.find((entry) => entry.path === font.file)?.font?.coverage?.characters;
-    let line: string;
-    if (characters === undefined) {
-      line = `${font.id}: no character list in the asset audit for ${font.file} (run pnpm assets:audit)`;
-    } else {
-      const available = new Set(characters);
-      const missing = required.filter((ch) => !available.has(ch));
-      line =
-        missing.length === 0
-          ? `${font.id}: covers the ${required.length} characters used by the texts`
-          : `${font.id}: ${missing.length} of the ${required.length} characters used by the texts are missing: ${missing.join(' ')}`;
-      if (missing.length === 0 && font.status === 'selected') continue;
-    }
-    (font.status === 'selected' ? blocking : report).push(line);
-  }
-  return { blocking, report };
+  return fonts.flatMap((font) => {
+    const drawable = bitmapFontCharacters(font);
+    const missing = required.filter((ch) => !drawable.has(ch));
+    return missing.length === 0
+      ? []
+      : [`${font.id} cannot draw ${missing.length} character(s) used by the texts: ${missing.join(' ')}`];
+  });
 }

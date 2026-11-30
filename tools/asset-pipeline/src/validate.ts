@@ -99,6 +99,18 @@ export function validateDeclarations(
         }
         break;
       }
+      case 'font': {
+        if (!isPositiveInteger(decl.cell.width) || !isPositiveInteger(decl.cell.height))
+          report('glyph cell size must be positive integers');
+        if (!isNonNegativeInteger(decl.gap)) report('grid gap must be a non-negative integer');
+        if (decl.stroke !== 1 && decl.stroke !== 2) report('stroke must be 1 or 2 pixels');
+        const characters = decl.rows.flatMap((row) => [...row]);
+        if (characters.length === 0) report('a font needs at least one character');
+        const duplicates = characters.filter((ch, i) => characters.indexOf(ch) !== i);
+        if (duplicates.length > 0) report(`characters declared twice: ${[...new Set(duplicates)].join(' ')}`);
+        if (characters.includes(' ')) report('the space is not a glyph: it is generated');
+        break;
+      }
     }
   }
   return issues;
@@ -155,6 +167,18 @@ export function validateAgainstImage(decl: AssetDeclaration, image: RgbaImage): 
     case 'sprites':
       for (const [name, sprite] of Object.entries(decl.sprites)) checkRegion(`sprite "${name}"`, sprite);
       break;
+    case 'font': {
+      // The grid must match the sheet exactly: a wrong cell size would cut every glyph at the wrong place.
+      const columns = Math.max(...decl.rows.map((row) => [...row].length));
+      const width = decl.gap + columns * (decl.cell.width + decl.gap);
+      const height = decl.gap + decl.rows.length * (decl.cell.height + decl.gap);
+      if (image.width !== width || image.height !== height) {
+        report(
+          `a ${columns}x${decl.rows.length} grid of ${decl.cell.width}x${decl.cell.height} cells measures ${width}x${height}, the image ${image.width}x${image.height}`,
+        );
+      }
+      break;
+    }
   }
   return issues;
 }

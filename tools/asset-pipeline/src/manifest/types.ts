@@ -75,6 +75,24 @@ export interface SpriteSetDeclaration {
   readonly sprites: Readonly<Record<string, Region & { readonly pivot: Point }>>;
 }
 
-export type AssetDeclaration = SheetDeclaration | TilesetDeclaration | SpriteSetDeclaration;
+/**
+ * A sheet of glyphs on a regular grid (decision D-05). Glyphs are cut by ink colour, and the characters
+ * French needs are composed from them (src/fonts/bitmap-font.ts). Frames: `${id}/U+XXXX`.
+ */
+export interface BitmapFontDeclaration {
+  readonly kind: 'font';
+  readonly id: string;
+  readonly pack: string;
+  readonly image: SourceImage;
+  /** One glyph cell; cells are separated, and surrounded, by grid lines `gap` pixels wide. */
+  readonly cell: { readonly width: number; readonly height: number };
+  readonly gap: number;
+  /** Characters of each sheet row, left to right. */
+  readonly rows: readonly string[];
+  /** Stroke thickness of the letters: sets the weight of the composed diacritics. */
+  readonly stroke: 1 | 2;
+}
+
+export type AssetDeclaration = SheetDeclaration | TilesetDeclaration | SpriteSetDeclaration | BitmapFontDeclaration;
 
 export type BuildMode = 'dev' | 'release';

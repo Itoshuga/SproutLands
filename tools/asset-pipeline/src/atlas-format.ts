@@ -1,4 +1,4 @@
-// Format of the generated atlas description consumed by the game client (version 1).
+// Format of the generated atlas description consumed by the game client (version 2: adds `fonts`).
 
 export interface AtlasFrame {
   readonly x: number;
@@ -33,9 +33,21 @@ export interface AtlasProvenance {
   readonly sha256: string;
 }
 
+/** A bitmap font (decision D-05): white glyphs, tinted when drawn, all of the same height. */
+export interface AtlasFont {
+  /** Height of every glyph frame: rows for accents, the letter cell, rows for the cedilla. */
+  readonly height: number;
+  /** Row, from the top of a glyph frame, where the letter cell ends. */
+  readonly baseline: number;
+  readonly lineHeight: number;
+  readonly spaceAdvance: number;
+  /** Frame and horizontal advance of each drawable character; aliases share their target's frame. */
+  readonly glyphs: Readonly<Record<string, { readonly frame: string; readonly advance: number }>>;
+}
+
 export interface AtlasDescription {
   readonly format: 'cozy-atlas';
-  readonly version: 1;
+  readonly version: 2;
   readonly mode: 'dev' | 'release';
   readonly image: string;
   readonly width: number;
@@ -43,5 +55,6 @@ export interface AtlasDescription {
   readonly frames: Readonly<Record<string, AtlasFrame>>;
   readonly animations: Readonly<Record<string, AtlasAnimation>>;
   readonly tilesets: Readonly<Record<string, AtlasTileset>>;
+  readonly fonts: Readonly<Record<string, AtlasFont>>;
   readonly provenance: Readonly<Record<string, AtlasProvenance>>;
 }

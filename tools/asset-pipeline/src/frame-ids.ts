@@ -29,6 +29,8 @@ export function declaredIds(declarations: readonly AssetDeclaration[]): Declared
       case 'tileset':
         tilesets.add(decl.id);
         break;
+      case 'font':
+        break; // glyph frames are drawn by the text renderer, never referenced by content
     }
   }
   return { frames, animations, tilesets };

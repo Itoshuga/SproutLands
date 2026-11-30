@@ -2,6 +2,7 @@
 // recorded in docs/assets/asset-inventory.md (grids, pivots, timings read from Aseprite sources).
 import type { AssetDeclaration, GridAnimation } from './types.ts';
 import { FARMING_DECLARATIONS } from './farming.ts';
+import { FONT_DECLARATIONS } from './fonts.ts';
 
 const CHARACTER_FRAME_MS = 100; // Aseprite source: 100 ms per frame
 const WATER_FRAME_MS = 500; // Aseprite source: 4 frames x 500 ms
@@ -115,4 +116,5 @@ export const ASSET_DECLARATIONS: readonly AssetDeclaration[] = [
     tileSize: 16,
   },
   ...FARMING_DECLARATIONS,
+  ...FONT_DECLARATIONS,
 ];
