@@ -1,0 +1,12 @@
+{
+  "name": "@cozy/shared",
+  "private": true,
+  "description": "Pure game logic shared by the client and the server (no rendering, network or storage).",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p ."
+  }
+}

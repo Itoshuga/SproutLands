@@ -1,0 +1,8 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // Shared logic runs in browsers and in Node.js: no platform-specific type definitions.
+    "types": []
+  },
+  "include": ["src", "test"]
+}
