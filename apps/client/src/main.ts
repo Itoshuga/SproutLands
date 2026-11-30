@@ -1,10 +1,12 @@
-// Client entry point: loads the assets, shows the animated ocean, then the sign-in or home menu.
-// The island, the character and the multiplayer session come in lots 2.2 to 2.5.
+// Client entry point: loads the assets, shows the starting island behind the sign-in or home menu.
+// The player's own island (lot 2.3), the island room (2.4) and the character (2.5) come next.
 import { Graphics } from 'pixi.js';
 import { fetchSession, looksLikeEmail, requestMagicLink, signOut, type SessionUser } from './api.ts';
 import { type GameAssets, loadAssets } from './assets.ts';
 import { t } from './i18n/index.ts';
-import { mountOcean } from './ocean.ts';
+import { loadContent } from '@cozy/content';
+import { createIslandDocument } from '@cozy/shared';
+import { mountIsland } from './world/island-view.ts';
 import { GameStage } from './stage.ts';
 import { MenuPanel } from './ui/menu-panel.ts';
 
@@ -103,7 +105,17 @@ async function main(): Promise<void> {
   const bar = loadingBar(stage);
   const assets = await loadAssets((ratio) => bar.set(ratio));
   bar.destroy();
-  mountOcean(assets, stage);
+  // Until the player's own island is loaded, the starting module is shown as a preview behind the menus.
+  const content = loadContent();
+  const start = content.modules.get('module.start');
+  if (!start) throw new Error('content lacks module.start');
+  let preview = 0;
+  mountIsland(
+    assets,
+    content,
+    stage,
+    createIslandDocument(start, content.contentVersion, () => `preview-${++preview}`),
+  );
   const user = await fetchSession().catch(() => null);
   show(user ? homeMenu(assets, stage, user) : signInMenu(assets, stage));
 }

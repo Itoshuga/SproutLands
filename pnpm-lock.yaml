@@ -193,6 +193,12 @@ importers:
 
   apps/client:
     dependencies:
+      '@cozy/content':
+        specifier: workspace:*
+        version: link:../../packages/content
+      '@cozy/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
       pixi.js:
         specifier: ^8.23.0
         version: 8.23.0
@@ -343,6 +349,15 @@ importers:
       '@cozy/asset-pipeline':
         specifier: workspace:*
         version: link:../asset-pipeline
+      '@cozy/content':
+        specifier: workspace:*
+        version: link:../../packages/content
+      '@cozy/image-io':
+        specifier: workspace:*
+        version: link:../image-io
+      '@cozy/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
     devDependencies:
       playwright:
         specifier: ^1.65.1
