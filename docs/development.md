@@ -129,6 +129,17 @@ pnpm perf --only server        # une seule sonde
 
 Il écrit `build/perf/report.md` (tableau et détails), `report.json` et `metrics.prom` (format Prometheus), puis échoue si un budget est dépassé. Comparer avec la [mesure de référence](performance/2026-11-30-budget-baseline.md). Avant la phase 2, les sondes client et réseau mesurent les essais ; elles passeront sur le vrai client et le vrai serveur dès qu'ils existeront.
 
+### Ports et serveur de jeu
+
+| Service | Port local | Accès |
+|---|---|---|
+| Client (Vite) | 5173 | http://127.0.0.1:5173, l'origine du jeu |
+| API | 2567 | via le client, sous `/api` |
+| Serveur de jeu (Colyseus) | 2568 (`GAME_PORT`) | via le client, sous `/game` (WebSocket) |
+| Métriques Prometheus | 9464 (`METRICS_PORT`) | http://127.0.0.1:9464/metrics, interface locale seulement |
+
+Dans le jeu, « Entrer sur l'île » demande un ticket à l'API, puis rejoint la salle de l'île. L'île est chargée à la première entrée et déchargée 60 s après le départ du dernier joueur.
+
 ### Base de données locale
 
 ```sh

@@ -26,6 +26,8 @@ L'essai a placé le même cœur de salle (ADR 0004) derrière les deux transport
 
 ## Conséquences
 
+- **Mise en œuvre (lot 2.4)** : Colyseus tourne dans le même processus que l'API, mais **sur son propre port**. Partager le serveur HTTP de l'API laisserait Colyseus répondre à toutes les routes et ajouter des en-têtes CORS permissifs aux réponses de l'API, qui utilise des cookies de session. Un proxy réunit les deux sous une seule origine : `/api` vers l'API, `/game` vers le serveur de jeu, préfixe retiré. Le proxy de Vite le fait en développement, le proxy inverse en production.
+
 - Le budget de bande passante (≤ 5 Ko/s par joueur) est tenu dès le départ. Il faudra le revérifier quand l'état visible s'enrichira (plantes, objets, animaux).
 - La reconnexion (`allowReconnection`, jetons du SDK) et le passage à plusieurs processus (présence partagée) seront exploités en phase 2. Le bail en base reste la garantie de sécurité : un matchmaking défaillant ne peut pas créer deux écrivains.
 - Le cœur garde un second adaptateur minimal (WebSocket) dans ses tests de charge, pour garantir qu'un changement de transport reste possible.

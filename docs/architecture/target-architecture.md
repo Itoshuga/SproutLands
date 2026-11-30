@@ -133,7 +133,13 @@ stateDiagram-v2
 - **Bail** : la salle acquiert en base un bail `(island_id, holder, epoch, expires_at)` renouvelé périodiquement. Toute écriture de checkpoint vérifie `epoch` : un ancien détenteur, par exemple un processus figé puis réveillé, voit ses écritures rejetées.
 - **Chargement** : lecture de l'état, migrations paresseuses si `schema_version` est ancien, puis calcul du rattrapage hors ligne (croissances) à partir de l'horloge serveur.
 - **Capacité** : 8 joueurs simultanés au maximum, contrôlés côté serveur à la réservation de place.
-- **Délai de grâce** proposé : 60 s après le départ du dernier joueur (à mesurer).
+- **Délai de grâce** : 60 s après le départ du dernier joueur, puis sauvegarde, libération du bail et déchargement. Une place réservée mais jamais occupée déclenche le même délai. Une île vide ne coûte rien : ni salle, ni minuteur, ni bail (testé).
+- **Reconnexion** : un joueur coupé involontairement garde sa place 30 s (`onDrop` puis `allowReconnection`). Le client reprend d'abord avec le jeton de reconnexion, puis avec un nouveau ticket.
+- **Mis en œuvre au lot 2.4** (`apps/server/src/game`) :
+  - un cœur indépendant du transport (`IslandCore`), enveloppé par une salle Colyseus ;
+  - l'admission par ticket consommé dans le `onAuth` statique, **avant** toute création de salle ;
+  - le propriétaire seul tant que les rôles n'existent pas, et un seul onglet par personnage ;
+  - un réveil mesuré à 8,3 ms au p95 sur l'île de départ.
 
 ### 6.3 Boucle de simulation
 

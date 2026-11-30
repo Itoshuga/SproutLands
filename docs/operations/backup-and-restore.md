@@ -68,7 +68,15 @@ Ces durées valent pour un jeu de données minuscule. Le temps de restauration r
    - trace l'opérateur, le motif et les versions dans `audit_log`.
 4. **Ce qui n'est pas restauré** : les inventaires des personnages et l'économie. Une compensation éventuelle est une opération distincte et tracée, pour éviter les attributions multiples (modèle de données §9).
 
-## 3. Migrations de schéma
+## 3. Routage en production (rappel pour l'hébergement, D-07)
+
+Le proxy inverse sert le client statique et réunit les deux services sous une seule origine :
+- `/api/*` vers l'API (`PORT`) ;
+- `/game/*` vers le serveur de jeu (`GAME_PORT`), WebSocket compris, avec le préfixe `/game` retiré.
+
+Il réécrit `X-Forwarded-For`, dont dépend la limitation de débit. Le port des métriques (`METRICS_PORT`) n'est jamais exposé : seul un agent de supervision local le lit. À l'arrêt (SIGTERM), chaque île est sauvegardée et son bail libéré, ce qui permet de redémarrer sans attendre l'expiration des baux.
+
+## 4. Migrations de schéma
 
 - Une migration publiée **n'est jamais modifiée**. Toute évolution passe par une nouvelle migration numérotée (`packages/persistence/src/migrations/`), enregistrée dans `MIGRATIONS`.
 - `pnpm db:migrate` applique les migrations en attente et affiche l'état de chacune.
