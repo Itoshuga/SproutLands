@@ -1,0 +1,35 @@
+# ------------------------------------------------------------------------------------------------
+# Licensed third-party asset packs (Sprout Lands by Cup Nooble and its add-ons).
+# Their licences forbid redistributing the assets, even modified: the raw packs never enter Git.
+# Each developer restores them locally from the purchased archives (see README.md).
+# Rationale: docs/architecture/adr/0002-licensed-raw-assets-out-of-version-control.md
+# ------------------------------------------------------------------------------------------------
+/assets/
+
+# Dependencies and build outputs
+node_modules/
+dist/
+build/
+coverage/
+.vite/
+*.tsbuildinfo
+
+# Environment files and secrets (only the documented example may be committed)
+.env
+.env.*
+!.env.example
+
+# Logs and runtime files
+*.log
+logs/
+*.pid
+
+# Operating systems and editors
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+
+# Claude Code machine-local settings
+.claude/settings.local.json
