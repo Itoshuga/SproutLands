@@ -19,7 +19,7 @@ import {
   renewCharacterSessions,
   restoreIsland,
 } from '../src/index.ts';
-import { DATABASE_URL, freshSchema, VERSIONS, wait } from './helpers.ts';
+import { DATABASE_URL, freshDatabase, freshSchema, VERSIONS, wait } from './helpers.ts';
 
 describe.skipIf(!DATABASE_URL)('persistence on PostgreSQL', () => {
   let db: Db;
@@ -63,11 +63,12 @@ describe.skipIf(!DATABASE_URL)('persistence on PostgreSQL', () => {
 
     it('re-running migrations is a no-op, and every migration rolls back cleanly', async () => {
       expect(await migrateToLatest(db, schema)).toEqual([]);
-      const scratch = await freshSchema();
-      const { error } = await migrator(scratch.db, scratch.schema).migrateTo(NO_MIGRATIONS);
+      // A database of its own: dropping tables here must not race with the other files' migrations.
+      const scratch = await freshDatabase();
+      const { error } = await migrator(scratch.db).migrateTo(NO_MIGRATIONS);
       expect(error).toBeUndefined();
       const { rows } = await sql<{ n: string }>`SELECT count(*) AS n FROM information_schema.tables
-        WHERE table_schema = ${scratch.schema} AND table_name NOT LIKE 'kysely_%'`.execute(scratch.db);
+        WHERE table_schema = 'public' AND table_name NOT LIKE 'kysely_%'`.execute(scratch.db);
       expect(Number(rows[0]?.n)).toBe(0);
       await scratch.drop();
     });
