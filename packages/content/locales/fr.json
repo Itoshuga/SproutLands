@@ -1,0 +1,19 @@
+{
+  "item.carrot.seeds.name": "Graines de carotte",
+  "item.carrot.name": "Carotte",
+  "item.cauliflower.seeds.name": "Graines de chou-fleur",
+  "item.cauliflower.name": "Chou-fleur",
+  "item.wheat.seeds.name": "Graines de blé",
+  "item.wheat.name": "Blé",
+  "item.pumpkin.seeds.name": "Graines de citrouille",
+  "item.pumpkin.name": "Citrouille",
+  "item.log.name": "Bûche",
+  "item.branch.name": "Branche",
+  "item.stick.name": "Bâton",
+  "item.plank.name": "Planche",
+  "item.stone.name": "Pierre",
+  "item.hoe.name": "Houe",
+  "item.watering-can.name": "Arrosoir",
+  "item.axe.name": "Hache",
+  "station.workbench.name": "Établi"
+}

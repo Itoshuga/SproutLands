@@ -15,9 +15,11 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "guard": "node tools/repo-guard/src/check-tracked-files.ts",
-    "check": "pnpm run guard && pnpm run typecheck && pnpm run lint && pnpm run format:check && pnpm run test",
+    "check": "pnpm run guard && pnpm run typecheck && pnpm run content:check && pnpm run lint && pnpm run format:check && pnpm run test",
     "assets:audit": "pnpm --filter @cozy/asset-audit run audit",
-    "assets:build": "pnpm --filter @cozy/asset-pipeline run build"
+    "assets:build": "pnpm --filter @cozy/asset-pipeline run build",
+    "content:check": "pnpm --filter @cozy/content run check",
+    "content:lock": "pnpm --filter @cozy/content run lock"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

@@ -1,0 +1,122 @@
+[
+  {
+    "id": "crop.carrot",
+    "seedItem": "item.carrot.seeds",
+    "produce": {
+      "item": "item.carrot",
+      "min": 1,
+      "max": 2
+    },
+    "growthMs": 120000,
+    "stages": [
+      {
+        "fromProgress": 0,
+        "sprite": "crops/carrot.stage0"
+      },
+      {
+        "fromProgress": 0.33,
+        "sprite": "crops/carrot.stage1"
+      },
+      {
+        "fromProgress": 0.66,
+        "sprite": "crops/carrot.stage2"
+      },
+      {
+        "fromProgress": 1,
+        "sprite": "crops/carrot.stage3"
+      }
+    ],
+    "needsWater": true,
+    "regrows": false
+  },
+  {
+    "id": "crop.cauliflower",
+    "seedItem": "item.cauliflower.seeds",
+    "produce": {
+      "item": "item.cauliflower",
+      "min": 1,
+      "max": 1
+    },
+    "growthMs": 360000,
+    "stages": [
+      {
+        "fromProgress": 0,
+        "sprite": "crops/cauliflower.stage0"
+      },
+      {
+        "fromProgress": 0.33,
+        "sprite": "crops/cauliflower.stage1"
+      },
+      {
+        "fromProgress": 0.66,
+        "sprite": "crops/cauliflower.stage2"
+      },
+      {
+        "fromProgress": 1,
+        "sprite": "crops/cauliflower.stage3"
+      }
+    ],
+    "needsWater": true,
+    "regrows": false
+  },
+  {
+    "id": "crop.wheat",
+    "seedItem": "item.wheat.seeds",
+    "produce": {
+      "item": "item.wheat",
+      "min": 1,
+      "max": 3
+    },
+    "growthMs": 240000,
+    "stages": [
+      {
+        "fromProgress": 0,
+        "sprite": "crops/wheat.stage0"
+      },
+      {
+        "fromProgress": 0.33,
+        "sprite": "crops/wheat.stage1"
+      },
+      {
+        "fromProgress": 0.66,
+        "sprite": "crops/wheat.stage2"
+      },
+      {
+        "fromProgress": 1,
+        "sprite": "crops/wheat.stage3"
+      }
+    ],
+    "needsWater": true,
+    "regrows": false
+  },
+  {
+    "id": "crop.pumpkin",
+    "seedItem": "item.pumpkin.seeds",
+    "produce": {
+      "item": "item.pumpkin",
+      "min": 1,
+      "max": 1
+    },
+    "growthMs": 600000,
+    "stages": [
+      {
+        "fromProgress": 0,
+        "sprite": "crops/pumpkin.stage0"
+      },
+      {
+        "fromProgress": 0.33,
+        "sprite": "crops/pumpkin.stage1"
+      },
+      {
+        "fromProgress": 0.66,
+        "sprite": "crops/pumpkin.stage2"
+      },
+      {
+        "fromProgress": 1,
+        "sprite": "crops/pumpkin.stage3"
+      }
+    ],
+    "needsWater": true,
+    "regrows": false
+  }
+]

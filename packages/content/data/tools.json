@@ -1,0 +1,23 @@
+[
+  {
+    "id": "tool.hoe",
+    "item": "item.hoe",
+    "action": "till",
+    "animation": "character.player/till",
+    "cooldownMs": 400
+  },
+  {
+    "id": "tool.watering-can",
+    "item": "item.watering-can",
+    "action": "water",
+    "animation": "character.player/water",
+    "cooldownMs": 400
+  },
+  {
+    "id": "tool.axe",
+    "item": "item.axe",
+    "action": "chop",
+    "animation": "character.player/chop",
+    "cooldownMs": 500
+  }
+]

@@ -1,0 +1,20 @@
+{
+  "name": "@cozy/content",
+  "private": true,
+  "description": "Data-driven game content (items, crops, tools, recipes, stations), validated and versioned.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "check": "node scripts/check.ts",
+    "lock": "node scripts/check.ts --lock",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@cozy/asset-pipeline": "workspace:*"
+  }
+}

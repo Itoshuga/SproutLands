@@ -1,0 +1,98 @@
+[
+  {
+    "id": "item.carrot.seeds",
+    "category": "seed",
+    "icon": "icons.crops/carrot.seeds",
+    "stackSize": 99
+  },
+  {
+    "id": "item.carrot",
+    "category": "crop",
+    "icon": "icons.crops/carrot",
+    "stackSize": 99
+  },
+  {
+    "id": "item.cauliflower.seeds",
+    "category": "seed",
+    "icon": "icons.crops/cauliflower.seeds",
+    "stackSize": 99
+  },
+  {
+    "id": "item.cauliflower",
+    "category": "crop",
+    "icon": "icons.crops/cauliflower",
+    "stackSize": 99
+  },
+  {
+    "id": "item.wheat.seeds",
+    "category": "seed",
+    "icon": "icons.crops/wheat.seeds",
+    "stackSize": 99
+  },
+  {
+    "id": "item.wheat",
+    "category": "crop",
+    "icon": "icons.crops/wheat",
+    "stackSize": 99
+  },
+  {
+    "id": "item.pumpkin.seeds",
+    "category": "seed",
+    "icon": "icons.crops/pumpkin.seeds",
+    "stackSize": 99
+  },
+  {
+    "id": "item.pumpkin",
+    "category": "crop",
+    "icon": "icons.crops/pumpkin",
+    "stackSize": 99
+  },
+  {
+    "id": "item.log",
+    "category": "material",
+    "icon": "icons.materials/log",
+    "stackSize": 99
+  },
+  {
+    "id": "item.branch",
+    "category": "material",
+    "icon": "icons.materials/branch",
+    "stackSize": 99
+  },
+  {
+    "id": "item.stick",
+    "category": "material",
+    "icon": "icons.materials/stick",
+    "stackSize": 99
+  },
+  {
+    "id": "item.plank",
+    "category": "material",
+    "icon": "icons.materials/plank",
+    "stackSize": 99
+  },
+  {
+    "id": "item.stone",
+    "category": "material",
+    "icon": "icons.materials/stone",
+    "stackSize": 99
+  },
+  {
+    "id": "item.hoe",
+    "category": "tool",
+    "icon": "icons.materials/hoe",
+    "stackSize": 1
+  },
+  {
+    "id": "item.watering-can",
+    "category": "tool",
+    "icon": "icons.materials/watering-can",
+    "stackSize": 1
+  },
+  {
+    "id": "item.axe",
+    "category": "tool",
+    "icon": "icons.materials/axe",
+    "stackSize": 1
+  }
+]

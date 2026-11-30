@@ -1,0 +1,36 @@
+[
+  {
+    "id": "recipe.planks",
+    "station": "station.workbench",
+    "inputs": [
+      {
+        "item": "item.log",
+        "qty": 1
+      }
+    ],
+    "outputs": [
+      {
+        "item": "item.plank",
+        "qty": 2
+      }
+    ],
+    "durationMs": 0
+  },
+  {
+    "id": "recipe.sticks",
+    "station": "station.workbench",
+    "inputs": [
+      {
+        "item": "item.branch",
+        "qty": 1
+      }
+    ],
+    "outputs": [
+      {
+        "item": "item.stick",
+        "qty": 2
+      }
+    ],
+    "durationMs": 0
+  }
+]
