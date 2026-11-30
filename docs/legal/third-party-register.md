@@ -100,7 +100,9 @@ Dépendances transitives (`pnpm licenses list`) : 97 MIT, 14 Apache-2.0, 6 BSD-2
 
 Revue MPL-2.0 : copyleft faible au niveau du fichier, qui ne s'applique qu'en cas de distribution du composant. Il est utilisé uniquement comme outil de développement, sans modification ni distribution : **accepté**. À réexaminer si `lightningcss` se retrouvait dans le bundle livré au navigateur.
 
-**Dépendances d'exécution** (livrées aux joueurs ou au serveur) : aucune pour l'instant.
+**Essai de rendu** (`spikes/rendering`, jamais livré) : phaser 4.2.1 (MIT), pixi.js 8.23.0 (MIT), vite 8.3.8 (MIT), playwright 1.65.1 (Apache-2.0). Toutes les dépendances transitives du workspace (`pnpm licenses list --recursive`, 2026-11-30) sont sous licence permissive, sauf `lightningcss` (MPL-2.0, déjà revue). Les « agent skills » proposés par phaser et pixi.js à l'installation n'ont **pas** été approuvés : contenus tiers non vérifiés, inutiles au fonctionnement.
+
+**Dépendances d'exécution** (livrées aux joueurs ou au serveur) : aucune pour l'instant. pixi.js (MIT) le deviendra avec le client (ADR 0007).
 
 ## 3. Questions nécessitant une validation externe
 

@@ -8,7 +8,8 @@ Statuts : **Proposé** (à valider), **Accepté**, **Remplacé**, **Rejeté**.
 |---|---|---|---|
 | [0001](0001-record-architecture-decisions.md) | Consigner les décisions d'architecture | Accepté | 2026-11-30 |
 | [0002](0002-licensed-raw-assets-out-of-version-control.md) | Garder les packs d'assets sous licence hors du contrôle de version | Accepté | 2026-11-30 |
-| [0003](0003-typescript-monorepo-and-proposed-stack.md) | Monorepo TypeScript et stack proposée | Proposé | 2026-11-30 |
+| [0003](0003-typescript-monorepo-and-proposed-stack.md) | Monorepo TypeScript et stack proposée | Proposé ; rendu remplacé par 0007 | 2026-11-30 |
 | [0004](0004-authoritative-island-rooms-and-durable-checkpoints.md) | Salles d'île faisant autorité, écrivain unique et checkpoints atomiques | Proposé | 2026-11-30 |
-| [0005](0005-pixel-perfect-rendering-conventions.md) | Conventions de rendu pixel-perfect | Proposé | 2026-11-30 |
+| [0005](0005-pixel-perfect-rendering-conventions.md) | Conventions de rendu pixel-perfect | Accepté | 2026-11-30 |
 | [0006](0006-asset-pipeline-and-atlas-format.md) | Pipeline d'assets : manifeste typé, contrôles de provenance et atlas déterministe | Accepté | 2026-11-30 |
+| [0007](0007-pixijs-for-world-rendering.md) | PixiJS 8 pour le rendu du monde | Accepté | 2026-11-30 |

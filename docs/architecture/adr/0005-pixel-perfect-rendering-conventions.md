@@ -1,6 +1,6 @@
 # ADR 0005 — Conventions de rendu pixel-perfect
 
-- Statut : **Proposé** (à confirmer par le spike de rendu de la phase 1)
+- Statut : **Accepté** le 2026-11-30 : 0 bloc écran non uniforme du zoom ×2 au ×6 dans Phaser et PixiJS, caméra en dérive inférieure au pixel ([rapport d'essai](../../spikes/2026-11-30-rendering-engine.md)). Règle confirmée par l'essai : toute position rendue (caméra, sprites, décor) est arrondie au pixel source, et un seul objet oublié se voit.
 - Date : 2026-11-30
 
 ## Contexte

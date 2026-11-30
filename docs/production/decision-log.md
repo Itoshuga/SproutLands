@@ -34,7 +34,7 @@ Voir les questions L1 à L6 du [registre des licences](../legal/third-party-regi
 | H-01 | Une île tient dans une salle d'un seul processus, avec ≤ 8 joueurs et un tick à 20 Hz | Spike 1.3 (mesures CPU et mémoire) |
 | H-02 | Un checkpoint toutes les ≤ 10 s est un compromis acceptable entre perte maximale et charge de la base | Tests de crash et mesure de charge (T6) |
 | H-03 | ≤ 5 Ko/s descendant par joueur suffit à 8 joueurs | Bots de charge en phase 2 |
-| H-04 | Le rendu Phaser tient 60 images par seconde stables en 1080p avec 100+ entités animées sur un PC bureautique (GPU intégré) | Spike 1.2 (CPU ralenti ×4 comme indicateur), puis machine réelle (D-11) |
+| H-04 | Le rendu tient 60 images par seconde stables en 1080p avec 100+ entités animées sur un PC bureautique (GPU intégré) | **Indicateurs favorables** (essai 1.2) : environ 1 ms de CPU par image à CPU ×4, 1 appel de dessin par image. À confirmer sur machine réelle (D-11). |
 | H-05 | Le style Sprout Lands supporte un système « paper doll » sans perte de lisibilité à 16 px | Prototype artistique en phase 5 |
 | H-06 | Une interface en DOM peut être aussi nette et « jeu vidéo » qu'une interface canvas | Spike 1.2 (panneau d'inventaire) |
 | H-07 | Les contenus « Early Access » proviennent du *sorry pack* de Cup Nooble | Archives d'origine, réponse de l'autrice |
