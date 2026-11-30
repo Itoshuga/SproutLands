@@ -4,7 +4,9 @@
   "description": "Builds the game texture atlas from the licensed packs, with provenance, integrity and licence checks.",
   "type": "module",
   "exports": {
-    "./atlas-format": "./src/atlas-format.ts"
+    "./atlas-format": "./src/atlas-format.ts",
+    "./frame-ids": "./src/frame-ids.ts",
+    "./manifest": "./src/manifest/sprites.ts"
   },
   "scripts": {
     "build": "node --env-file-if-exists=../../.env src/cli.ts",
