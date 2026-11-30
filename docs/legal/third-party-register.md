@@ -23,9 +23,9 @@
 | Dossiers locaux | `Characters/`, `Animals/`, `Objects/`, `Tilesets/`, `Sprout Lands color pallet/` |
 | Version | Non numérotée (page « In development »). Empreinte : SHA-256 de chaque fichier dans `docs/assets/generated/asset-manifest.json` |
 | Palier | Premium (prix minimal 3,99 USD), déduit de la présence des fichiers premium |
-| Preuve d'achat | **À fournir** : reçu itch.io (date, montant, compte), archive `.zip` d'origine et sa date de téléchargement |
+| Preuve d'achat | **Détenue** par le porteur du projet : facture itch.io dans sa messagerie (déclaration du 2026-11-30). À copier dans le stockage privé avec l'archive `.zip` d'origine. **Ne jamais la publier dans le dépôt** (données personnelles). |
 | Modifications | Aucune à ce jour |
-| Statut | **Autorisé (usage commercial) sous réserve de la preuve d'achat** |
+| Statut | **Autorisé (usage commercial)** |
 
 Licence citée (Premium) :
 > « Premium version license (paying at least $3.99): This asset pack can be used in any commercial or non-commercial project, you may modify the assets as you wish. This asset pack can't be resold or redistributed even if modified »
@@ -45,9 +45,9 @@ Point d'attention : les fichiers du palier gratuit (`Basic Charakter*`, `Free Ch
 | Dossiers locaux | `UI Sprites/`, `emojis/` (mise à jour « Emoji -UI- Update » du 2024-08-02), `fonts/` (l'autrice indique que la police figure dans les deux packs) |
 | Version | Non numérotée ; empreinte SHA-256 par fichier |
 | Palier | Premium (prix minimal 3,99 USD), déduit de `Teemo premium emote animations…` |
-| Preuve d'achat | **À fournir** |
+| Preuve d'achat | **Détenue** par le porteur du projet (facture itch.io, déclaration du 2026-11-30), même règle de conservation privée que R-01 |
 | Modifications | Aucune ; extension des polices envisagée (glyphes accentués), ce que la licence permet |
-| Statut | **Autorisé (usage commercial) sous réserve de la preuve d'achat** |
+| Statut | **Autorisé (usage commercial)** |
 
 Licence citée (Premium) :
 > « This asset pack can be used in any commercial or non-commercial project, you may modify the assets as you wish. This asset pack can't be resold or redistributed even if modified. And credit to the artist is greatly appreciated ^^ »
@@ -89,8 +89,8 @@ Aucune pour l'instant : l'outil d'audit n'utilise que la bibliothèque standard 
 
 | # | Question | Pourquoi | Bloque |
 |---|---|---|---|
-| L1 | Le dépôt GitHub distant est-il privé ? | Les packs ne doivent jamais y être poussés (ADR 0002) ; détermine aussi la stratégie de stockage privé des packs | Tout push qui inclurait des assets |
-| L2 | Preuves d'achat des packs Premium | Seule la version Premium autorise l'usage commercial | Toute version publique |
+| L1 | ~~Le dépôt GitHub distant est-il privé ?~~ **Réglé** : il est public (2026-11-30) | Les packs ne doivent jamais y être poussés (ADR 0002, définitif) ; les builds qui en ont besoin restent locaux ou privés | — |
+| L2 | ~~Preuves d'achat des packs Premium~~ **Réglé** : factures itch.io détenues (2026-11-30) | Seule la version Premium autorise l'usage commercial | — |
 | L3 | Licence écrite pour les contenus Early Access et l'audio | Aucune licence formelle publiée | Leur usage public |
 | L4 | Un jeu **navigateur** free-to-play avec achats cosmétiques est-il couvert, y compris la diffusion des polices en WOFF2 ? | Les assets sont livrés au client ; la licence ne mentionne pas explicitement le web | Lancement public |
 | L5 | Peut-on vendre des cosmétiques **dérivés** des sprites du pack (recoloration, accessoire) ? | Risque d'être assimilé à une revente d'asset modifié | Boutique ; d'ici là, cosmétiques payants 100 % originaux |

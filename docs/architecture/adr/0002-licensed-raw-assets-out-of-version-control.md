@@ -1,7 +1,8 @@
 # ADR 0002 — Garder les packs d'assets sous licence hors du contrôle de version
 
-- Statut : Accepté (provisoire, à revoir après la réponse sur la visibilité du dépôt distant)
+- Statut : Accepté
 - Date : 2026-11-30
+- Mise à jour du 2026-11-30 : le porteur du projet confirme que le dépôt GitHub est **public**. La décision devient définitive ; la réévaluation prévue pour un dépôt privé (dernier point des conséquences) est sans objet.
 
 ## Contexte
 

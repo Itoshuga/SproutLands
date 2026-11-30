@@ -197,12 +197,22 @@ Visualiseur de sprites et d'animations, aperçu des autotiles et des modules d'e
 3. **Plusieurs machines** : même principe, avec équilibrage à la création des salles. Les îles sont indépendantes, donc le partitionnement est naturel.
 4. Le futur **hub communautaire** sera une autre famille de salles, isolée des îles privées.
 
-## 15. Budgets de performance (cibles initiales, à confirmer par mesure)
+## 15. Budgets de performance
+
+Cibles initiales, à confirmer par mesure.
+
+**Configuration de référence (décision D-03 du [registre](../production/decision-log.md), 2026-11-30)** : un **PC bureautique** en 1080p.
+- Ordre de grandeur : CPU 4 cœurs d'entrée de gamme (Intel Core i3/i5 de 8e à 10e génération ou équivalent AMD), **GPU intégré** (Intel UHD 620/630), 8 Go de RAM.
+- Navigateurs : Chrome et Edge récents en priorité, Firefox ensuite.
+
+Le poste de développement est très puissant ; ses mesures ne valent pas validation. D'où trois niveaux de contrôle :
+1. **Indicateur automatique** : tests de performance dans Chromium avec un CPU ralenti ×4 (protocole DevTools). Ils couvrent le coût CPU, pas le GPU.
+2. **Discipline GPU** sans attendre la machine réelle : atlas uniques par couche, appels de rendu regroupés, surdessin limité, aucun shader coûteux en plein écran.
+3. **Validation sur une machine bureautique réelle** à la fin des phases 2 et 3 (décision D-11).
 
 | Domaine | Cible |
 |---|---|
-| Configuration de référence | À définir avec le porteur du projet ; proposition : CPU 4 cœurs (2018+), GPU intégré, 8 Go de RAM, Chrome/Firefox/Edge récents, 1080p |
-| Images par seconde | 60 stables sur la référence ; temps de frame ≤ 16,6 ms, dont ≤ 8 ms pour logique et rendu |
+| Images par seconde | **60 stables** en 1080p sur la référence : temps de frame médian ≤ 16,6 ms, 99e centile ≤ 20 ms, aucune saccade perceptible en déplacement de caméra ; logique et rendu ≤ 8 ms sur le poste de développement à CPU ×4 |
 | Chargement initial | ≤ 10 Mo compressés avant l'écran titre interactif ; ≤ 5 s sur une connexion de 50 Mbit/s |
 | Mémoire client | ≤ 300 Mo (tas JS et textures) |
 | Réseau | ≤ 5 Ko/s descendant par joueur, île pleine |
