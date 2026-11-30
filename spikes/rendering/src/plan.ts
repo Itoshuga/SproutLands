@@ -134,9 +134,12 @@ export function cameraCentre(tMs: number): { x: number; y: number } {
   };
 }
 
-export function readParams(): { zoom: number; entities: number } {
+export function readParams(): { zoom: number; entities: number; ui: 'none' | 'dom' | 'canvas'; uiScale: number } {
   const params = new URLSearchParams(location.search);
+  const ui = params.get('ui');
   return {
+    ui: ui === 'dom' || ui === 'canvas' ? ui : 'none',
+    uiScale: Math.max(1, Math.round(Number(params.get('uiScale') ?? 3))),
     zoom: Math.max(1, Math.round(Number(params.get('zoom') ?? 4))),
     entities: Math.max(0, Math.round(Number(params.get('entities') ?? 100))),
   };

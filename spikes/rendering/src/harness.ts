@@ -25,6 +25,8 @@ export interface SpikeApi {
   renderer: string;
   /** Freezes the simulation clock (camera and entities), for screenshots. */
   setFrozen(frozen: boolean): void;
+  /** Inventory panel, when the page was opened with ?ui=dom or ?ui=canvas. */
+  ui?: { rect(): { x: number; y: number; width: number; height: number }; selected(): number };
   measure(durationMs: number): Promise<FrameStats>;
 }
 

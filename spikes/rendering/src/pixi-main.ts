@@ -12,6 +12,9 @@ import {
 } from 'pixi.js';
 import type { AtlasDescription } from '@cozy/asset-pipeline/atlas-format';
 import { measureFrames, SimClock, webglRenderer, work } from './harness.ts';
+import { mountCanvasInventory } from './ui-canvas.ts';
+import { type MountedUi, mountDomInventory } from './ui-dom.ts';
+import { createInventory, loadPixelFont } from './ui-model.ts';
 import { cameraCentre, createEntities, readParams, stepEntities, terrainPlan, TREES } from './plan.ts';
 
 const { zoom, entities: entityCount } = readParams();
@@ -85,6 +88,17 @@ async function main(): Promise<void> {
   }
   world.addChild(waterLayer, landLayer, actors);
 
+  const { ui: uiMode, uiScale } = readParams();
+  let ui: MountedUi | undefined;
+  if (uiMode !== 'none') {
+    await loadPixelFont('SproutPixel');
+    const model = createInventory(atlas);
+    ui =
+      uiMode === 'dom'
+        ? await mountDomInventory(atlas, model, uiScale, 'SproutPixel')
+        : mountCanvasInventory(app, texture, model, uiScale, 'SproutPixel');
+  }
+
   const entities = createEntities(entityCount);
   const [ax, ay] = anchorOf('character.player/walk.down/0');
   const current: string[] = [];
@@ -102,6 +116,7 @@ async function main(): Promise<void> {
     renderer: webglRenderer(),
     setFrozen: (frozen) => clock.setFrozen(frozen),
     measure: measureFrames,
+    ...(ui ? { ui } : {}),
   };
 
   // The application renders at LOW priority: bracket everything from INTERACTION to UTILITY.

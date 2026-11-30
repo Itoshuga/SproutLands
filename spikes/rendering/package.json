@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "measure": "node scripts/measure.ts",
-    "typecheck": "tsc --noEmit -p ."
+    "typecheck": "tsc --noEmit -p .",
+    "measure:ui": "node scripts/measure-ui.ts"
   },
   "dependencies": {
     "@cozy/asset-pipeline": "workspace:*",

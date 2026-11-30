@@ -6,6 +6,7 @@ import { defineConfig } from 'vite';
 export default defineConfig({
   publicDir: fileURLToPath(new URL('../../build/assets', import.meta.url)),
   server: { port: 5179 },
+  resolve: { alias: { '@licensed-assets': fileURLToPath(new URL('../../assets', import.meta.url)) } },
   build: {
     rollupOptions: {
       input: {
