@@ -1,5 +1,5 @@
 // Client entry point: loads the assets, shows the island behind the menus, signs in, creates the unique
-// island (lot 2.3), then enters it through the island room (lot 2.4). Movement arrives with lot 2.5.
+// island (lot 2.3), then enters it through the island room (lot 2.4) and walks on it (lot 2.5).
 import { loadContent, type Content } from '@cozy/content';
 import {
   createIslandDocument,
@@ -17,8 +17,8 @@ import { joinIsland, type PresentCharacter, type SessionFailure } from './net/is
 import { GameStage } from './stage.ts';
 import { Button } from './ui/kit.ts';
 import { MenuPanel } from './ui/menu-panel.ts';
-import { CharacterLayer } from './world/characters.ts';
 import { type IslandView, mountIsland } from './world/island-view.ts';
+import { Presence } from './world/presence.ts';
 
 interface Game {
   readonly assets: GameAssets;
@@ -168,16 +168,16 @@ async function enterIsland(game: Game, player: Player): Promise<void> {
     }),
   );
   const visit: {
-    characters?: CharacterLayer;
+    presence?: Presence;
     leaveButton?: Button;
     unsubscribe?: () => void;
-    latest: ReadonlyMap<string, PresentCharacter>;
+    latest: { characters: ReadonlyMap<string, PresentCharacter>; mine: string };
     leave: () => Promise<void>;
     ended: boolean;
-  } = { latest: new Map(), leave: () => Promise.resolve(), ended: false };
+  } = { latest: { characters: new Map(), mine: '' }, leave: () => Promise.resolve(), ended: false };
   const cleanUp = (): void => {
     visit.ended = true;
-    visit.characters?.destroy();
+    visit.presence?.destroy();
     visit.leaveButton?.destroy();
     visit.unsubscribe?.();
   };
@@ -188,11 +188,12 @@ async function enterIsland(game: Game, player: Player): Promise<void> {
   };
 
   const session = await joinIsland(player.islandId, {
-    onCharacters(present) {
-      visit.latest = present;
-      visit.characters?.sync(present);
+    onCharacters(characters, mine) {
+      visit.latest = { characters, mine };
+      visit.presence?.sync(characters, mine);
     },
     onReconnecting() {
+      if (visit.presence) visit.presence.paused = true;
       show(
         new MenuPanel(game.assets, game.stage, {
           title: t('game.lost.title'),
@@ -203,6 +204,8 @@ async function enterIsland(game: Game, player: Player): Promise<void> {
     },
     onReconnected() {
       hideMenu();
+      if (visit.presence) visit.presence.paused = false;
+      visit.presence?.resynchronize();
     },
     onLost(reason) {
       if (reason !== 'signed-out') return end(t(FAILURES[reason]));
@@ -219,8 +222,10 @@ async function enterIsland(game: Game, player: Player): Promise<void> {
   visit.leave = () => session.leave();
   hideMenu();
   showIsland(game, session.island);
-  visit.characters = new CharacterLayer(game.assets, game.stage, game.world.things, game.world.camera);
-  visit.characters.sync(visit.latest);
+  visit.presence = new Presence(game.assets, game.stage, game.world, session.island, game.content, (m) =>
+    session.move(m),
+  );
+  visit.presence.sync(visit.latest.characters, visit.latest.mine);
   const leaveButton = new Button(game.assets, t('island.leave'), 70, () => void session.leave().then(() => end()));
   visit.leaveButton = leaveButton;
   game.stage.ui.addChild(leaveButton);

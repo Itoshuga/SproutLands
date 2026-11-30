@@ -5,7 +5,7 @@ import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { createServer as createNetServer } from 'node:net';
 import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright';
+import { chromium, type Page } from 'playwright';
 import { createServer } from 'vite';
 
 const root = fileURLToPath(new URL('../../..', import.meta.url));
@@ -50,6 +50,67 @@ const until = async <T>(what: string, probe: () => T | undefined, timeoutMs = 15
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
 };
+
+const poll = async <T>(what: string, probe: () => Promise<T | undefined>, timeoutMs = 10_000): Promise<T> => {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const value = await probe();
+    if (value !== undefined) return value;
+    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${what}`);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+};
+
+interface Probe {
+  readonly predicted?: { x: number; y: number; facing: string };
+  readonly server?: { x: number; y: number; facing: string };
+  readonly pending: number;
+  readonly zoom: number;
+  readonly origin: { x: number; y: number };
+}
+
+/**
+ * Counts the source pixels of the world, in a screen region, that do not cover a uniform block of
+ * zoom x zoom device pixels: any blur, filtering or misalignment of the enlarged world shows up here.
+ */
+const blurredPixels = (
+  page: Page,
+  png: Buffer,
+  probe: Probe,
+  region: { x0: number; y0: number; x1: number; y1: number },
+): Promise<{ checked: number; blurred: number }> =>
+  page.evaluate(
+    async ({ b64, zoom, origin, region }) => {
+      const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob());
+      const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+      const context = canvas.getContext('2d');
+      if (!context) throw new Error('no 2D context');
+      context.drawImage(bitmap, 0, 0);
+      const { data, width } = context.getImageData(0, 0, bitmap.width, bitmap.height);
+      let checked = 0;
+      let blurred = 0;
+      for (let by = Math.ceil((region.y0 - origin.y) / zoom); origin.y + (by + 1) * zoom <= region.y1; by++) {
+        for (let bx = Math.ceil((region.x0 - origin.x) / zoom); origin.x + (bx + 1) * zoom <= region.x1; bx++) {
+          const x0 = origin.x + bx * zoom;
+          const y0 = origin.y + by * zoom;
+          const first = (y0 * width + x0) * 4;
+          let uniform = true;
+          for (let y = y0; y < y0 + zoom && uniform; y++)
+            for (let x = x0; x < x0 + zoom; x++) {
+              const i = (y * width + x) * 4;
+              if (data[i] !== data[first] || data[i + 1] !== data[first + 1] || data[i + 2] !== data[first + 2]) {
+                uniform = false;
+                break;
+              }
+            }
+          checked++;
+          if (!uniform) blurred++;
+        }
+      }
+      return { checked, blurred };
+    },
+    { b64: png.toString('base64'), zoom: probe.zoom, origin: probe.origin, region },
+  );
 
 const vite = await createServer({
   root: clientRoot,
@@ -115,12 +176,48 @@ try {
   await page.waitForSelector('#a11y button:text("Se déconnecter")');
   if ((await page.locator('input.field').count()) !== 0) throw new Error('creation screen shown again');
 
-  // Enter the island through the game server, look around, then leave it.
+  // Enter the island through the game server, under simulated network conditions (150 ms of round trip,
+  // 2 % of packets lost and retransmitted), walk around, then leave it.
+  await page.goto(`${origin}/?net=150,2`);
+  await page.waitForSelector('#a11y button:text("Entrer sur l’île")');
   await page.focus('#a11y button:text("Entrer sur l’île")'); // keyboard: the semantic buttons are hidden
   await page.keyboard.press('Enter');
   await page.waitForSelector('#a11y button:text("Quitter")', { timeout: 15_000 });
-  await page.waitForTimeout(800);
+  const probe = (): Promise<Probe> =>
+    page.evaluate(() => (window as unknown as { __cozyPresence: () => Probe }).__cozyPresence());
+  const arrived = await poll('the character', async () => ((await probe()).predicted ? probe() : undefined));
+  await page.mouse.move(4, 4); // the pointer far from the character: the faced tile is selected
+  await page.waitForTimeout(500);
   await page.screenshot({ path: `${outDir}/5-on-island.png` });
+
+  // Walk right (physical key D: D on AZERTY and QWERTY alike), check the picture mid-walk, then run up
+  // (physical key W: Z on AZERTY).
+  const worldOnly = { x0: 0, y0: 480, x1: 760, y1: 780 }; // away from the names, the buttons and the hint
+  await page.keyboard.down('KeyD');
+  await page.waitForTimeout(450);
+  const walking = await page.screenshot({ path: `${outDir}/6-walking.png` });
+  const sharp = [await blurredPixels(page, walking, await probe(), worldOnly)];
+  await page.waitForTimeout(70);
+  sharp.push(await blurredPixels(page, await page.screenshot(), await probe(), worldOnly));
+  await page.keyboard.up('KeyD');
+  await page.keyboard.down('ShiftLeft');
+  await page.keyboard.down('KeyW');
+  await page.waitForTimeout(400);
+  await page.keyboard.up('KeyW');
+  await page.keyboard.up('ShiftLeft');
+  const settled = await poll('the server to confirm the prediction', async () => {
+    const p = await probe();
+    const same = p.predicted && p.server && p.predicted.x === p.server.x && p.predicted.y === p.server.y;
+    return p.pending === 0 && same ? p : undefined;
+  });
+  await page.screenshot({ path: `${outDir}/7-after-walk.png` });
+  const [from, to] = [arrived.predicted, settled.predicted];
+  if (!from || !to || to.x <= from.x || to.y >= from.y) {
+    throw new Error(`the character did not walk right then up: ${JSON.stringify({ from, to })}`);
+  }
+  for (const { checked, blurred } of sharp) {
+    if (checked < 1000 || blurred > 0) throw new Error(`blurred world pixels mid-walk: ${blurred} of ${checked}`);
+  }
   await page.focus('#a11y button:text("Quitter")');
   await page.keyboard.press('Enter');
   await page.waitForSelector('#a11y button:text("Entrer sur l’île")');
@@ -136,7 +233,7 @@ try {
 
   if (errors.length > 0) throw new Error(`Browser errors:\n  - ${errors.join('\n  - ')}`);
   console.log(
-    `E2E passed: link followed, island created once (double submit), home after reload, island entered and left, signed out (screenshots in build/client/)`,
+    `E2E passed: link followed, island created once (double submit), home after reload, island entered, walked on at 150 ms and 2 % loss (prediction confirmed, crisp pixels), left, signed out (screenshots in build/client/)`,
   );
 } finally {
   await browser.close();

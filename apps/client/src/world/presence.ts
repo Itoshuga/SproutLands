@@ -1,0 +1,178 @@
+// Everyone on the island, frame by frame (lot 2.5): the player's own character predicted from the keyboard
+// and reconciled with the server, the others interpolated in the recent past, the camera locked on the
+// player at whole pixels (the world scrolls without blur or shimmer), and the selected tile. It runs
+// before the island view applies the camera, and the world is rendered after both (stage priorities).
+import { type Content, placementCatalog } from '@cozy/content';
+import {
+  type Body,
+  type CollisionMap,
+  createCollisionMap,
+  facingTile,
+  type IslandDocument,
+  IslandTerrain,
+  type MoveMessage,
+  TILE,
+  withinReach,
+} from '@cozy/shared';
+import { type Ticker, UPDATE_PRIORITY } from 'pixi.js';
+import type { GameAssets } from '../assets.ts';
+import { Keyboard } from '../input/keyboard.ts';
+import { ControlsHint } from '../ui/controls-hint.ts';
+import type { PresentCharacter } from '../net/island-session.ts';
+import type { GameStage } from '../stage.ts';
+import { CharacterLayer } from './characters.ts';
+import type { IslandView } from './island-view.ts';
+import { LocalPlayer } from './local-player.ts';
+import { RemotePlayer } from './remote-player.ts';
+import { TileSelector } from './tile-selector.ts';
+
+/** The camera looks at the middle of the character, not at its feet (source pixels). */
+const CAMERA_ABOVE_FEET = 8;
+const STILL = { dx: 0, dy: 0, run: false } as const;
+
+/** What the development probe shows (end-to-end checks, debugging). */
+export interface PresenceProbe {
+  readonly predicted: Body | undefined;
+  readonly server: Body | undefined;
+  readonly pending: number;
+  readonly zoom: number;
+  /** Device pixel where the world's top-left source pixel lands on screen. */
+  readonly origin: { x: number; y: number };
+}
+
+export class Presence {
+  readonly #stage: GameStage;
+  readonly #world: IslandView;
+  readonly #send: (message: MoveMessage) => void;
+  readonly #map: CollisionMap;
+  readonly #terrain: IslandTerrain;
+  readonly #keyboard = new Keyboard();
+  readonly #characters: CharacterLayer;
+  readonly #selector: TileSelector;
+  readonly #hint: ControlsHint;
+  readonly #remotes = new Map<string, RemotePlayer>();
+  #local: LocalPlayer | undefined;
+  #mine = '';
+  #resync = false;
+  #pointer: { x: number; y: number } | undefined;
+  /** While a panel covers the island (reconnection), the keyboard does not move the character. */
+  paused = false;
+
+  readonly #tick = (ticker: Ticker): void => this.#frame(ticker.deltaMS);
+  readonly #pointerMove = (event: PointerEvent): void => {
+    const dpr = this.#stage.metrics.dpr;
+    this.#pointer = { x: event.clientX * dpr, y: event.clientY * dpr };
+  };
+  readonly #pointerLeave = (): void => {
+    this.#pointer = undefined;
+  };
+
+  constructor(
+    assets: GameAssets,
+    stage: GameStage,
+    world: IslandView,
+    island: IslandDocument,
+    content: Content,
+    send: (message: MoveMessage) => void,
+  ) {
+    this.#stage = stage;
+    this.#world = world;
+    this.#send = send;
+    this.#map = createCollisionMap(island, placementCatalog(content));
+    this.#terrain = new IslandTerrain(island.modules);
+    this.#characters = new CharacterLayer(assets, stage, world.things);
+    this.#selector = new TileSelector(assets);
+    world.overlay.addChild(this.#selector.container);
+    this.#hint = new ControlsHint(assets, stage);
+    stage.app.ticker.add(this.#tick, undefined, UPDATE_PRIORITY.HIGH);
+    stage.app.canvas.addEventListener('pointermove', this.#pointerMove);
+    stage.app.canvas.addEventListener('pointerleave', this.#pointerLeave);
+    if (import.meta.env.DEV) (window as { __cozyPresence?: () => PresenceProbe }).__cozyPresence = () => this.#probe();
+  }
+
+  /** The characters on the island, from a state patch; `mine` is the player's own session. */
+  sync(characters: ReadonlyMap<string, PresentCharacter>, mine: string): void {
+    const now = performance.now();
+    for (const id of [...this.#characters.ids()]) {
+      if (characters.has(id)) continue;
+      this.#characters.remove(id);
+      this.#remotes.delete(id);
+    }
+    for (const [id, character] of characters) {
+      this.#characters.add(id, character.name);
+      const body: Body = { x: character.x, y: character.y, facing: character.facing };
+      if (id !== mine) {
+        const remote = this.#remotes.get(id) ?? new RemotePlayer();
+        this.#remotes.set(id, remote);
+        remote.push(now, { x: character.x, y: character.y, facing: character.facing, motion: character.motion });
+      } else if (!this.#local || this.#mine !== mine) {
+        this.#local = new LocalPlayer(this.#map, body, this.#send); // arrival, or a new room after a reconnection
+        this.#mine = mine;
+      } else if (this.#resync) {
+        this.#local.reset(body); // inputs sent while the connection was down never arrived
+      } else {
+        this.#local.reconcile(body, character.seq);
+      }
+    }
+    this.#resync = false;
+  }
+
+  /** The connection is back: the next state replaces the prediction. */
+  resynchronize(): void {
+    this.#resync = true;
+  }
+
+  #frame(frameMs: number): void {
+    const now = performance.now();
+    const local = this.#local;
+    if (local) {
+      local.update(frameMs, this.paused ? STILL : this.#keyboard.moveInput());
+      const at = local.renderPosition();
+      this.#characters.place(this.#mine, at.x, at.y, local.body.facing, local.motion);
+      this.#world.camera.x = Math.round(at.x);
+      this.#world.camera.y = Math.round(at.y) - CAMERA_ABOVE_FEET;
+      this.#hint.update(frameMs, local.motion !== 'idle');
+    }
+    for (const [id, remote] of this.#remotes) {
+      const pose = remote.sample(now);
+      if (pose) this.#characters.place(id, pose.x, pose.y, pose.facing, pose.motion);
+    }
+    const view = this.#world.camera.view(this.#stage.metrics);
+    this.#characters.placeNames(view);
+    this.#selector.select(local && !this.paused ? this.#target(local.body, view) : undefined);
+    this.#selector.update(frameMs);
+  }
+
+  /** The tile under the pointer when it is within reach, otherwise the tile the character faces. */
+  #target(body: Body, view: { left: number; top: number }): { x: number; y: number } | undefined {
+    let tile = facingTile(body);
+    if (this.#pointer) {
+      const at = this.#stage.screenToWorld(this.#pointer.x, this.#pointer.y, view);
+      const pointed = { x: Math.floor(at.x / TILE), y: Math.floor(at.y / TILE) };
+      if (withinReach(body, pointed)) tile = pointed;
+    }
+    return this.#terrain.isLand(tile.x, tile.y) ? tile : undefined;
+  }
+
+  #probe(): PresenceProbe {
+    const view = this.#world.camera.view(this.#stage.metrics);
+    return {
+      predicted: this.#local?.body,
+      server: this.#local?.server,
+      pending: this.#local?.pendingCount ?? 0,
+      zoom: this.#stage.metrics.zoom,
+      origin: this.#stage.worldToScreen(view.left, view.top, view),
+    };
+  }
+
+  destroy(): void {
+    this.#stage.app.ticker.remove(this.#tick);
+    this.#stage.app.canvas.removeEventListener('pointermove', this.#pointerMove);
+    this.#stage.app.canvas.removeEventListener('pointerleave', this.#pointerLeave);
+    this.#keyboard.destroy();
+    this.#characters.destroy();
+    this.#selector.destroy();
+    this.#hint.destroy();
+    if (import.meta.env.DEV) delete (window as { __cozyPresence?: unknown }).__cozyPresence;
+  }
+}

@@ -1,0 +1,65 @@
+// Abstract game actions read from the keyboard (lot 2.5). Keys are bound by their PHYSICAL position
+// (KeyboardEvent.code), so the same keys sit under the left hand on every layout: ZQSD on AZERTY, WASD on
+// QWERTY, and the arrows everywhere. Bindings are data, ready for remapping and for a gamepad source.
+import type { MoveInput } from '@cozy/shared';
+
+export type Action = 'up' | 'down' | 'left' | 'right' | 'run';
+
+export type Bindings = Readonly<Record<Action, readonly string[]>>;
+
+export const DEFAULT_BINDINGS: Bindings = {
+  up: ['KeyW', 'ArrowUp'],
+  down: ['KeyS', 'ArrowDown'],
+  left: ['KeyA', 'ArrowLeft'],
+  right: ['KeyD', 'ArrowRight'],
+  run: ['ShiftLeft', 'ShiftRight'],
+};
+
+/** Whether keys typed in this element belong to it (a name field) rather than to the game. */
+const isTyping = (target: EventTarget | null): boolean =>
+  target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
+
+export class Keyboard {
+  readonly #held = new Set<string>();
+  readonly #bindings: Bindings;
+  readonly #codes: ReadonlySet<string>;
+  readonly #down = (event: KeyboardEvent): void => {
+    if (isTyping(event.target) || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (!this.#codes.has(event.code)) return;
+    this.#held.add(event.code);
+    event.preventDefault(); // the arrows must not scroll the page
+  };
+  readonly #up = (event: KeyboardEvent): void => {
+    this.#held.delete(event.code);
+  };
+  /** A key released while the window had no focus never sends keyup: forget everything on blur. */
+  readonly #release = (): void => this.#held.clear();
+
+  constructor(bindings: Bindings = DEFAULT_BINDINGS) {
+    this.#bindings = bindings;
+    this.#codes = new Set(Object.values(bindings).flat());
+    window.addEventListener('keydown', this.#down);
+    window.addEventListener('keyup', this.#up);
+    window.addEventListener('blur', this.#release);
+    document.addEventListener('visibilitychange', this.#release);
+  }
+
+  pressed(action: Action): boolean {
+    return this.#bindings[action].some((code) => this.#held.has(code));
+  }
+
+  /** The movement asked for now; opposite directions cancel out. */
+  moveInput(): MoveInput {
+    const axis = (minus: Action, plus: Action): -1 | 0 | 1 =>
+      ((this.pressed(plus) ? 1 : 0) - (this.pressed(minus) ? 1 : 0)) as -1 | 0 | 1;
+    return { dx: axis('left', 'right'), dy: axis('up', 'down'), run: this.pressed('run') };
+  }
+
+  destroy(): void {
+    window.removeEventListener('keydown', this.#down);
+    window.removeEventListener('keyup', this.#up);
+    window.removeEventListener('blur', this.#release);
+    document.removeEventListener('visibilitychange', this.#release);
+    this.#held.clear();
+  }
+}

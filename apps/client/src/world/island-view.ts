@@ -31,6 +31,8 @@ export interface IslandView {
   readonly camera: Camera;
   /** Depth-sorted layer of everything that stands on the island (characters join it). */
   readonly things: Container;
+  /** Above everything in the world: markers such as the selected tile. */
+  readonly overlay: Container;
   destroy(): void;
 }
 
@@ -65,7 +67,8 @@ export function mountIsland(
   const ground = new Container();
   const things = new Container();
   things.sortableChildren = true;
-  root.addChild(ocean, water.container, ground, things);
+  const overlay = new Container();
+  root.addChild(ocean, water.container, ground, things, overlay);
   stage.world.addChild(root);
 
   // Terrain, bottom layer first.
@@ -101,8 +104,7 @@ export function mountIsland(
     const pierLeft = fx > 0 ? (island.dock.x + 1) * TILE : (island.dock.x - 2) * TILE;
     const pier = new Sprite(assets.texture('sea.dock/pier'));
     pier.position.set(pierLeft, island.dock.y * TILE);
-    pier.zIndex = (island.dock.y * TILE + TILE) * 1000;
-    things.addChild(pier);
+    ground.addChild(pier); // flat: characters walk on it, so it lies under them
     const { frames, animation } = animationFrames(assets, 'sea.boat/moored');
     const boat = new AnimatedSprite(frames);
     boat.anchor.set(0.5, 0.5);
@@ -162,6 +164,7 @@ export function mountIsland(
   return {
     camera,
     things,
+    overlay,
     destroy() {
       stage.app.ticker.remove(tick);
       unsubscribe();

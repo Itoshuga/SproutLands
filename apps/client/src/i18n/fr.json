@@ -32,5 +32,6 @@
   "game.error.full": "L’île est pleine : huit personnes au plus.",
   "game.error.unavailable": "L’île n’est pas disponible pour le moment. Réessaie dans un instant.",
   "game.error.ticket": "L’accès à l’île a été refusé. Réessaie.",
-  "game.error.already-here": "Tu es déjà sur ton île, dans un autre onglet."
+  "game.error.already-here": "Tu es déjà sur ton île, dans un autre onglet.",
+  "controls.move": "{keys} ou flèches : marcher, Maj : courir"
 }

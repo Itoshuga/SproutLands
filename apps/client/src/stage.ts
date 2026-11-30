@@ -38,11 +38,13 @@ export class GameStage {
     this.#target = RenderTexture.create({ width: 1, height: 1, scaleMode: 'nearest' });
     this.#view = new Sprite(this.#target);
     app.stage.addChild(this.#view, this.ui);
-    // Render the world into its target before the application renders the stage (LOW priority).
+    // Render the world into its target AFTER every update of the frame (camera, characters: NORMAL and
+    // above), so the world and the interface anchored to it show the same frame, and just before the
+    // application renders the stage (LOW priority).
     app.ticker.add(
       () => app.renderer.render({ container: this.world, target: this.#target, clear: true }),
       undefined,
-      UPDATE_PRIORITY.HIGH,
+      UPDATE_PRIORITY.LOW + 1,
     );
     window.addEventListener('resize', () => this.#resize());
     this.#resize();
@@ -72,6 +74,12 @@ export class GameStage {
   worldToScreen(x: number, y: number, view: { left: number; top: number }): { x: number; y: number } {
     const { zoom } = this.#metrics;
     return { x: this.#view.x + (x - view.left) * zoom, y: this.#view.y + (y - view.top) * zoom };
+  }
+
+  /** World position in source pixels of a device-pixel point on screen (the pointer). */
+  screenToWorld(x: number, y: number, view: { left: number; top: number }): { x: number; y: number } {
+    const { zoom } = this.#metrics;
+    return { x: view.left + (x - this.#view.x) / zoom, y: view.top + (y - this.#view.y) / zoom };
   }
 
   /** Called now and after every resize. Returns a function that unsubscribes. */
