@@ -34,4 +34,33 @@ export {
 } from './island/terrain.ts';
 export { type BlobTable, planTerrain, type TerrainTile, VARIANT_SHARE } from './island/terrain-plan.ts';
 export { NAME_ALPHABET, NAME_LIMITS, type NameKind, type NameProblem, nameProblem, normalizeName } from './names.ts';
-export { GAME_CODES, GAME_PATH, ISLAND_MESSAGE, ISLAND_ROOM, type IslandJoinOptions } from './protocol.ts';
+export {
+  GAME_CODES,
+  GAME_PATH,
+  ISLAND_MESSAGE,
+  ISLAND_ROOM,
+  type IslandJoinOptions,
+  MOVE_MESSAGE,
+  type MoveMessage,
+  parseMoveMessage,
+} from './protocol.ts';
+export {
+  type Body,
+  type CollisionMap,
+  collides,
+  createCollisionMap,
+  type Direction,
+  DIRECTIONS,
+  facingOf,
+  facingTile,
+  feetTile,
+  type Motion,
+  motionOf,
+  MOTIONS,
+  MOVEMENT,
+  type MoveInput,
+  REACH,
+  stepMovement,
+  SUBPIXELS,
+  withinReach,
+} from './movement.ts';

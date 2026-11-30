@@ -1,6 +1,8 @@
 // Contract of the game connection (lot 2.4), shared by the client and the server. The transport is
 // Colyseus (ADR 0009): matchmaking over HTTP, then a WebSocket with binary state patches.
 
+import type { MoveInput } from './movement.ts';
+
 /** Name of the island room type. */
 export const ISLAND_ROOM = 'island';
 /** Public path of the game server behind the game's origin (the proxy strips it). */
@@ -31,3 +33,24 @@ export const GAME_CODES = {
 
 /** Server → client: the island document, sent once on joining. */
 export const ISLAND_MESSAGE = 'island';
+
+/**
+ * Client → server: one movement input per fixed step (lot 2.5), numbered so the client can tell which of
+ * its predictions the server has applied. Never a position: the server moves the character itself.
+ */
+export const MOVE_MESSAGE = 'move';
+export interface MoveMessage extends MoveInput {
+  readonly seq: number;
+}
+
+const AXIS = new Set([-1, 0, 1]);
+
+/** A move message from the network, or null when anything about it is wrong. */
+export function parseMoveMessage(value: unknown): MoveMessage | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const { seq, dx, dy, run } = value as Record<string, unknown>;
+  if (typeof seq !== 'number' || !Number.isInteger(seq) || seq < 1 || seq > 0xffff_ffff) return null;
+  if (typeof dx !== 'number' || !AXIS.has(dx) || typeof dy !== 'number' || !AXIS.has(dy)) return null;
+  if (typeof run !== 'boolean') return null;
+  return { seq, dx: dx as MoveInput['dx'], dy: dy as MoveInput['dy'], run };
+}
