@@ -1,0 +1,131 @@
+:root {
+  color-scheme: dark;
+  --bg: #1d1b22;
+  --panel: #26232d;
+  --line: #3a3644;
+  --text: #ece6d8;
+  --muted: #a49c8c;
+  --accent: #e8b85a;
+  font:
+    14px/1.45 system-ui,
+    sans-serif;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  display: grid;
+  grid-template-columns: 300px 1fr;
+  height: 100vh;
+  background: var(--bg);
+  color: var(--text);
+}
+aside {
+  overflow: auto;
+  padding: 12px;
+  border-right: 1px solid var(--line);
+  background: var(--panel);
+}
+h1 {
+  font-size: 16px;
+  margin: 0 0 4px;
+}
+h2 {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  margin: 14px 0 4px;
+}
+.muted {
+  color: var(--muted);
+}
+input[type='search'] {
+  width: 100%;
+  margin: 8px 0;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--text);
+}
+nav button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 3px 6px;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+nav button:hover,
+nav button:focus-visible {
+  background: var(--line);
+  outline: none;
+}
+nav button[aria-current='true'] {
+  background: var(--accent);
+  color: #1d1b22;
+}
+main {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  min-width: 0;
+}
+#toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+}
+#toolbar button {
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+#toolbar button[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+#stage {
+  overflow: auto;
+  padding: 16px;
+}
+#details {
+  padding: 8px 12px;
+  border-top: 1px solid var(--line);
+  font:
+    12px/1.5 ui-monospace,
+    monospace;
+  white-space: pre-wrap;
+}
+canvas {
+  image-rendering: pixelated;
+}
+.grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+figure {
+  margin: 0;
+  text-align: center;
+}
+figcaption {
+  font:
+    11px ui-monospace,
+    monospace;
+  color: var(--muted);
+  max-width: 160px;
+  overflow-wrap: anywhere;
+}

@@ -1,0 +1,18 @@
+{
+  "name": "@cozy/devtools",
+  "private": true,
+  "description": "Internal development tools (sprite and animation viewer). Never shipped to players: apps must not depend on it.",
+  "type": "module",
+  "scripts": {
+    "dev": "node --max-http-header-size=65536 node_modules/vite/bin/vite.js",
+    "typecheck": "tsc --noEmit -p .",
+    "smoke": "node scripts/smoke.ts"
+  },
+  "dependencies": {
+    "@cozy/asset-pipeline": "workspace:*"
+  },
+  "devDependencies": {
+    "playwright": "^1.65.1",
+    "vite": "^8.3.8"
+  }
+}

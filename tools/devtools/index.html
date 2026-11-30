@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <title>Outils internes — visualiseur de sprites</title>
+    <link rel="stylesheet" href="/src/viewer.css" />
+  </head>
+  <body>
+    <aside id="sidebar">
+      <h1>Atlas</h1>
+      <p id="atlas-info" class="muted">Chargement…</p>
+      <input
+        id="filter"
+        type="search"
+        placeholder="Filtrer (ex. walk, crops, terrain)"
+        aria-label="Filtrer les entrées"
+      />
+      <nav id="entries" aria-label="Entrées de l'atlas"></nav>
+    </aside>
+    <main>
+      <header id="toolbar" aria-label="Commandes"></header>
+      <section id="stage" aria-live="polite"></section>
+      <section id="details" class="muted"></section>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
