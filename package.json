@@ -14,7 +14,8 @@
     "format:check": "prettier --check .",
     "test": "vitest run",
     "test:watch": "vitest",
-    "check": "pnpm run typecheck && pnpm run lint && pnpm run format:check && pnpm run test",
+    "guard": "node tools/repo-guard/src/check-tracked-files.ts",
+    "check": "pnpm run guard && pnpm run typecheck && pnpm run lint && pnpm run format:check && pnpm run test",
     "assets:audit": "pnpm --filter @cozy/asset-audit run audit"
   },
   "devDependencies": {

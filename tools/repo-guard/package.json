@@ -1,0 +1,10 @@
+{
+  "name": "@cozy/repo-guard",
+  "private": true,
+  "description": "Repository safety checks run in CI (licensed assets must never be committed).",
+  "type": "module",
+  "scripts": {
+    "check": "node src/check-tracked-files.ts",
+    "typecheck": "tsc --noEmit -p ."
+  }
+}
