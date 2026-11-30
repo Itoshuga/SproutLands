@@ -11,6 +11,7 @@
     "e2e": "node --max-http-header-size=65536 scripts/e2e.ts"
   },
   "dependencies": {
+    "@colyseus/sdk": "^0.18.10",
     "@cozy/content": "workspace:*",
     "@cozy/shared": "workspace:*",
     "pixi.js": "^8.23.0"

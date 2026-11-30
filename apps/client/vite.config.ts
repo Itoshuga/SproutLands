@@ -9,7 +9,11 @@ export default defineConfig({
     host: '127.0.0.1',
     port: 5173,
     strictPort: true,
-    proxy: { '/api': { target: 'http://127.0.0.1:2567', xfwd: true } },
+    proxy: {
+      '/api': { target: 'http://127.0.0.1:2567', xfwd: true },
+      // The game server (Colyseus) under the same origin; the proxy strips the /game prefix.
+      '/game': { target: 'http://127.0.0.1:2568', ws: true, rewrite: (path) => path.replace(/^\/game/, '') },
+    },
   },
   build: { outDir: 'dist', emptyOutDir: true, target: 'es2023' },
 });

@@ -20,14 +20,22 @@ const freePort = (): Promise<number> =>
       probe.close(() => resolve(port));
     });
   });
-const [apiPort, clientPort] = [await freePort(), await freePort()];
+const [apiPort, gamePort, clientPort] = [await freePort(), await freePort(), await freePort()];
 const origin = `http://127.0.0.1:${clientPort}`;
 
 let serverOutput = '';
 const server = spawn(process.execPath, ['--env-file-if-exists=.env', 'apps/server/src/main.ts'], {
   cwd: root,
   // No real e-mail from tests (quota, bounces hurting the sender's reputation): links are read from the log.
-  env: { ...process.env, PORT: String(apiPort), PUBLIC_ORIGIN: origin, BREVO_API_KEY: '', MAIL_FROM: '' },
+  env: {
+    ...process.env,
+    PORT: String(apiPort),
+    GAME_PORT: String(gamePort),
+    METRICS_PORT: '',
+    PUBLIC_ORIGIN: origin,
+    BREVO_API_KEY: '',
+    MAIL_FROM: '',
+  },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
 server.stdout.on('data', (d: Buffer) => (serverOutput += d.toString()));
@@ -50,7 +58,10 @@ const vite = await createServer({
   server: {
     port: clientPort,
     strictPort: true,
-    proxy: { '/api': { target: `http://127.0.0.1:${apiPort}`, xfwd: true } },
+    proxy: {
+      '/api': { target: `http://127.0.0.1:${apiPort}`, xfwd: true },
+      '/game': { target: `http://127.0.0.1:${gamePort}`, ws: true, rewrite: (path) => path.replace(/^\/game/, '') },
+    },
   },
 });
 const browser = await chromium.launch();
@@ -104,8 +115,18 @@ try {
   await page.waitForSelector('#a11y button:text("Se déconnecter")');
   if ((await page.locator('input.field').count()) !== 0) throw new Error('creation screen shown again');
 
+  // Enter the island through the game server, look around, then leave it.
+  await page.focus('#a11y button:text("Entrer sur l’île")'); // keyboard: the semantic buttons are hidden
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('#a11y button:text("Quitter")', { timeout: 15_000 });
+  await page.waitForTimeout(800);
+  await page.screenshot({ path: `${outDir}/5-on-island.png` });
+  await page.focus('#a11y button:text("Quitter")');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('#a11y button:text("Entrer sur l’île")');
+
   // Keyboard path through the semantic layer: Tab to the button, Enter to sign out.
-  await page.focus('#a11y button');
+  await page.focus('#a11y button:text("Se déconnecter")');
   await page.keyboard.press('Enter');
   await page.waitForSelector('input.field');
   const session: unknown = await page.evaluate(() =>
@@ -115,7 +136,7 @@ try {
 
   if (errors.length > 0) throw new Error(`Browser errors:\n  - ${errors.join('\n  - ')}`);
   console.log(
-    `E2E passed: link followed, island created once (double submit), home after reload, signed out (screenshots in build/client/)`,
+    `E2E passed: link followed, island created once (double submit), home after reload, island entered and left, signed out (screenshots in build/client/)`,
   );
 } finally {
   await browser.close();

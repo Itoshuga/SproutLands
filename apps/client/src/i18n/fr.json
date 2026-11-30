@@ -20,6 +20,17 @@
   "name.too-long": "{field} : {max} caractères au plus.",
   "name.characters": "{field} : lettres, chiffres, espaces, apostrophes et tirets seulement.",
   "name.format": "{field} : une lettre au moins, sans ponctuation au début, à la fin ni répétée.",
-  "home.body": "{character}, ton île est prête. Tu pourras bientôt y poser le pied.",
-  "signin.error.send": "Le lien n’a pas pu être envoyé. Réessaie dans quelques minutes."
+  "home.body": "{character}, ton île t’attend.",
+  "signin.error.send": "Le lien n’a pas pu être envoyé. Réessaie dans quelques minutes.",
+  "home.enter": "Entrer sur l’île",
+  "island.leave": "Quitter",
+  "game.connecting.title": "En route…",
+  "game.connecting.body": "Ta barque approche de l’île.",
+  "game.lost.title": "Connexion perdue",
+  "game.lost.body": "Reconnexion en cours… Ta place sur l’île est gardée un instant.",
+  "game.lost.back": "Retour à l’accueil",
+  "game.error.full": "L’île est pleine : huit personnes au plus.",
+  "game.error.unavailable": "L’île n’est pas disponible pour le moment. Réessaie dans un instant.",
+  "game.error.ticket": "L’accès à l’île a été refusé. Réessaie.",
+  "game.error.already-here": "Tu es déjà sur ton île, dans un autre onglet."
 }

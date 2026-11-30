@@ -29,6 +29,8 @@ const BASE_INSET = 3;
 
 export interface IslandView {
   readonly camera: Camera;
+  /** Depth-sorted layer of everything that stands on the island (characters join it). */
+  readonly things: Container;
   destroy(): void;
 }
 
@@ -159,6 +161,7 @@ export function mountIsland(
   stage.app.ticker.add(tick);
   return {
     camera,
+    things,
     destroy() {
       stage.app.ticker.remove(tick);
       unsubscribe();

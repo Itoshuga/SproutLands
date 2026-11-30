@@ -1,14 +1,31 @@
-// Client entry point: loads the assets, shows the starting island behind the sign-in or home menu.
-// The player's own island (lot 2.3), the island room (2.4) and the character (2.5) come next.
+// Client entry point: loads the assets, shows the island behind the menus, signs in, creates the unique
+// island (lot 2.3), then enters it through the island room (lot 2.4). Movement arrives with lot 2.5.
+import { loadContent, type Content } from '@cozy/content';
+import {
+  createIslandDocument,
+  type IslandDocument,
+  NAME_LIMITS,
+  type NameKind,
+  type NameProblem,
+  nameProblem,
+} from '@cozy/shared';
 import { Graphics } from 'pixi.js';
 import { createIsland, fetchMe, looksLikeEmail, type Player, requestMagicLink, signOut } from './api.ts';
 import { type GameAssets, loadAssets } from './assets.ts';
 import { type MessageKey, t } from './i18n/index.ts';
-import { loadContent } from '@cozy/content';
-import { createIslandDocument, NAME_LIMITS, type NameKind, type NameProblem, nameProblem } from '@cozy/shared';
-import { mountIsland } from './world/island-view.ts';
+import { joinIsland, type PresentCharacter, type SessionFailure } from './net/island-session.ts';
 import { GameStage } from './stage.ts';
+import { Button } from './ui/kit.ts';
 import { MenuPanel } from './ui/menu-panel.ts';
+import { CharacterLayer } from './world/characters.ts';
+import { type IslandView, mountIsland } from './world/island-view.ts';
+
+interface Game {
+  readonly assets: GameAssets;
+  readonly stage: GameStage;
+  readonly content: Content;
+  world: IslandView;
+}
 
 let current: MenuPanel | undefined;
 function show(next: MenuPanel): void {
@@ -18,9 +35,18 @@ function show(next: MenuPanel): void {
   if (field) field.element.focus();
   else next.buttons[0]?.focus();
 }
+function hideMenu(): void {
+  current?.destroy();
+  current = undefined;
+}
 
-function signInMenu(assets: GameAssets, stage: GameStage): MenuPanel {
-  const menu = new MenuPanel(assets, stage, {
+function showIsland(game: Game, island: IslandDocument): void {
+  game.world.destroy();
+  game.world = mountIsland(game.assets, game.content, game.stage, island);
+}
+
+function signInMenu(game: Game): MenuPanel {
+  const menu = new MenuPanel(game.assets, game.stage, {
     title: t('signin.title'),
     body: t('signin.prompt'),
     fields: [{ type: 'email', label: t('signin.email') }],
@@ -37,28 +63,23 @@ function signInMenu(assets: GameAssets, stage: GameStage): MenuPanel {
     menu.setMessage('');
     const result = await requestMagicLink(email);
     if (button) button.disabled = false;
-    if (result === 'sent') show(sentMenu(assets, stage));
-    else
-      menu.setMessage(
-        t(
-          result === 'invalid'
-            ? 'signin.invalid'
-            : result === 'rate-limited'
-              ? 'error.rate'
-              : result === 'not-sent'
-                ? 'signin.error.send'
-                : 'error.network',
-        ),
-      );
+    const messages: Record<Exclude<typeof result, 'sent'>, MessageKey> = {
+      invalid: 'signin.invalid',
+      'rate-limited': 'error.rate',
+      'not-sent': 'signin.error.send',
+      unavailable: 'error.network',
+    };
+    if (result === 'sent') show(sentMenu(game));
+    else menu.setMessage(t(messages[result]));
   }
   return menu;
 }
 
-function sentMenu(assets: GameAssets, stage: GameStage): MenuPanel {
-  return new MenuPanel(assets, stage, {
+function sentMenu(game: Game): MenuPanel {
+  return new MenuPanel(game.assets, game.stage, {
     title: t('signin.sent.title'),
     body: t('signin.sent.body'),
-    buttons: [{ label: t('signin.sent.back'), action: () => show(signInMenu(assets, stage)) }],
+    buttons: [{ label: t('signin.sent.back'), action: () => show(signInMenu(game)) }],
   });
 }
 
@@ -69,8 +90,8 @@ function nameMessage(kind: NameKind, problem: NameProblem): string {
   return t(`name.${problem}`, { field: t(FIELD_LABELS[kind]), min: String(limits.min), max: String(limits.max) });
 }
 
-function createMenu(assets: GameAssets, stage: GameStage): MenuPanel {
-  const menu = new MenuPanel(assets, stage, {
+function createMenu(game: Game): MenuPanel {
+  const menu = new MenuPanel(game.assets, game.stage, {
     title: t('create.title'),
     body: t('create.prompt'),
     fields: [
@@ -100,8 +121,8 @@ function createMenu(assets: GameAssets, stage: GameStage): MenuPanel {
     const result = await createIsland(character, island);
     pending = false;
     if (button) button.disabled = false;
-    if (result.ok) show(homeMenu(assets, stage, result.player));
-    else if (result.reason === 'signed-out') show(signInMenu(assets, stage));
+    if (result.ok) show(homeMenu(game, result.player));
+    else if (result.reason === 'signed-out') show(signInMenu(game));
     else if (result.reason === 'invalid') {
       const [field, problem] = Object.entries(result.fields)[0] ?? [];
       const kind: NameKind = field === 'islandName' ? 'island' : 'character';
@@ -111,19 +132,101 @@ function createMenu(assets: GameAssets, stage: GameStage): MenuPanel {
   return menu;
 }
 
-function homeMenu(assets: GameAssets, stage: GameStage, player: Player): MenuPanel {
-  return new MenuPanel(assets, stage, {
+function homeMenu(game: Game, player: Player, message?: string): MenuPanel {
+  const menu = new MenuPanel(game.assets, game.stage, {
     title: t('home.title', { island: player.islandName }),
     body: t('home.body', { character: player.characterName }),
     buttons: [
+      { label: t('home.enter'), action: () => void enterIsland(game, player) },
       {
         label: t('home.signout'),
         action: () =>
           void signOut()
             .catch(() => undefined)
-            .then(() => show(signInMenu(assets, stage))),
+            .then(() => show(signInMenu(game))),
       },
     ],
+  });
+  if (message) menu.setMessage(message);
+  return menu;
+}
+
+const FAILURES: Readonly<Record<Exclude<SessionFailure, 'signed-out'>, MessageKey>> = {
+  full: 'game.error.full',
+  unavailable: 'game.error.unavailable',
+  ticket: 'game.error.ticket',
+  'already-here': 'game.error.already-here',
+};
+
+/** Joins the island room: the island from the server, the characters present, a way out. */
+async function enterIsland(game: Game, player: Player): Promise<void> {
+  show(
+    new MenuPanel(game.assets, game.stage, {
+      title: t('game.connecting.title'),
+      body: t('game.connecting.body'),
+      buttons: [],
+    }),
+  );
+  const visit: {
+    characters?: CharacterLayer;
+    leaveButton?: Button;
+    unsubscribe?: () => void;
+    latest: ReadonlyMap<string, PresentCharacter>;
+    leave: () => Promise<void>;
+    ended: boolean;
+  } = { latest: new Map(), leave: () => Promise.resolve(), ended: false };
+  const cleanUp = (): void => {
+    visit.ended = true;
+    visit.characters?.destroy();
+    visit.leaveButton?.destroy();
+    visit.unsubscribe?.();
+  };
+  const end = (message?: string): void => {
+    if (visit.ended) return;
+    cleanUp();
+    show(homeMenu(game, player, message));
+  };
+
+  const session = await joinIsland(player.islandId, {
+    onCharacters(present) {
+      visit.latest = present;
+      visit.characters?.sync(present);
+    },
+    onReconnecting() {
+      show(
+        new MenuPanel(game.assets, game.stage, {
+          title: t('game.lost.title'),
+          body: t('game.lost.body'),
+          buttons: [{ label: t('game.lost.back'), action: () => void visit.leave().then(() => end()) }],
+        }),
+      );
+    },
+    onReconnected() {
+      hideMenu();
+    },
+    onLost(reason) {
+      if (reason !== 'signed-out') return end(t(FAILURES[reason]));
+      cleanUp();
+      show(signInMenu(game));
+    },
+  });
+  if (typeof session === 'string') {
+    if (session === 'signed-out') show(signInMenu(game));
+    else show(homeMenu(game, player, t(FAILURES[session])));
+    return;
+  }
+
+  visit.leave = () => session.leave();
+  hideMenu();
+  showIsland(game, session.island);
+  visit.characters = new CharacterLayer(game.assets, game.stage, game.world.things, game.world.camera);
+  visit.characters.sync(visit.latest);
+  const leaveButton = new Button(game.assets, t('island.leave'), 70, () => void session.leave().then(() => end()));
+  visit.leaveButton = leaveButton;
+  game.stage.ui.addChild(leaveButton);
+  visit.unsubscribe = game.stage.onResize(({ width, uiScale }) => {
+    leaveButton.scale.set(uiScale);
+    leaveButton.position.set(width - (70 + 8) * uiScale, 8 * uiScale);
   });
 }
 
@@ -162,20 +265,16 @@ async function main(): Promise<void> {
   const bar = loadingBar(stage);
   const assets = await loadAssets((ratio) => bar.set(ratio));
   bar.destroy();
-  // Until the player's own island is loaded, the starting module is shown as a preview behind the menus.
+  // Until the player's own island arrives from the server, the starting module is shown behind the menus.
   const content = loadContent();
   const start = content.modules.get('module.start');
   if (!start) throw new Error('content lacks module.start');
   let preview = 0;
-  mountIsland(
-    assets,
-    content,
-    stage,
-    createIslandDocument(start, content.contentVersion, () => `preview-${++preview}`),
-  );
+  const island = createIslandDocument(start, content.contentVersion, () => `preview-${++preview}`);
+  const game: Game = { assets, stage, content, world: mountIsland(assets, content, stage, island) };
   const me = await fetchMe().catch(() => null);
-  if (!me) show(signInMenu(assets, stage));
-  else show(me.player ? homeMenu(assets, stage, me.player) : createMenu(assets, stage));
+  if (!me) show(signInMenu(game));
+  else show(me.player ? homeMenu(game, me.player) : createMenu(game));
 }
 
 main().catch((error: unknown) => {

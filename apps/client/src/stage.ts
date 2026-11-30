@@ -66,6 +66,12 @@ export class GameStage {
     return this.#metrics;
   }
 
+  /** Device-pixel position on screen of a world point, for interface elements anchored to the world. */
+  worldToScreen(x: number, y: number, view: { left: number; top: number }): { x: number; y: number } {
+    const { zoom } = this.#metrics;
+    return { x: this.#view.x + (x - view.left) * zoom, y: this.#view.y + (y - view.top) * zoom };
+  }
+
   /** Called now and after every resize. Returns a function that unsubscribes. */
   onResize(listener: (metrics: StageMetrics) => void): () => void {
     this.#listeners.add(listener);
