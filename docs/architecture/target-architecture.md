@@ -1,0 +1,221 @@
+# Architecture cible
+
+> Statut : **proposition** (préproduction, 2026-11-30). Rien n'est encore implémenté. Les choix technologiques seront confirmés ou corrigés par les spikes mesurés de la phase 1 ; chaque confirmation donnera lieu à un ADR « Accepté ».
+> Décisions liées : [ADR 0003 — stack](adr/0003-typescript-monorepo-and-proposed-stack.md), [ADR 0004 — autorité et persistance](adr/0004-authoritative-island-rooms-and-durable-checkpoints.md), [ADR 0005 — rendu](adr/0005-pixel-perfect-rendering-conventions.md). Modèle de données : [data-model.md](data-model.md).
+
+## 1. Principes directeurs
+
+1. **Le serveur fait autorité** sur tout ce qui modifie le monde, l'inventaire, la progression ou l'économie. Le client prédit l'*animation*, jamais le *résultat*.
+2. **Une île active = une salle (room) unique**, seule autorisée à écrire l'état de cette île : un seul écrivain, garanti par un bail avec jeton de clôture (*fencing*).
+3. **Pas de simulation des îles vides.** Une île déchargée n'est que des données ; les croissances et productions se calculent à partir d'horodatages serveur au rechargement.
+4. **Logique de jeu pure et partagée.** Les règles (validation d'action, croissance, recettes) vivent dans un paquet TypeScript sans dépendance au rendu ni au réseau, exécuté à l'identique par le serveur et par le client.
+5. **Contenu piloté par les données** : objets, cultures, recettes et outils sont des définitions validées par schéma, avec des identifiants stables et une version de contenu.
+6. **Aucune perte silencieuse** : écritures atomiques, idempotence des requêtes, migrations versionnées, sauvegardes testées par restauration.
+7. **Simplicité d'abord** : un monolithe modulaire (un serveur HTTP et un serveur de jeu, éventuellement dans le même processus au départ) plutôt que des microservices. On découpe sur preuve mesurée.
+8. **Mesurer avant d'optimiser** : budgets explicites (§17) et instrumentation dès la phase 1.
+
+## 2. Vue d'ensemble
+
+```mermaid
+flowchart LR
+  subgraph Navigateur
+    C[Client jeu<br/>rendu · entrées · UI · audio<br/>prédiction · interpolation]
+  end
+  subgraph Serveur
+    H[API HTTP<br/>auth · compte · île · invitations]
+    G[Serveur de jeu<br/>salles d'île · tick · validation]
+    S[(Logique partagée<br/>règles · contenu)]
+  end
+  DB[(PostgreSQL<br/>source de vérité)]
+  CDN[CDN / stockage statique<br/>atlas · audio · client]
+  C -- HTTPS --> H
+  C -- WebSocket authentifié --> G
+  C -- HTTPS --> CDN
+  H --> DB
+  G --> DB
+  G -.utilise.-> S
+  C -.utilise.-> S
+```
+
+- **API HTTP** : opérations non temps réel (session, création de l'île unique, invitations, rôles, paramètres). Elle délivre aussi un **ticket court** permettant d'ouvrir la connexion WebSocket.
+- **Serveur de jeu** : héberge les salles d'île, valide chaque action et diffuse les changements.
+- **PostgreSQL** : source de vérité unique (comptes, îles, progression, journaux économiques, futurs droits cosmétiques).
+
+## 3. Stack proposée
+
+| Couche | Proposition | Alternatives évaluées | Justification | À vérifier par spike |
+|---|---|---|---|---|
+| Langage | **TypeScript** partout | — | Partage des règles et des schémas client/serveur, typage du protocole | — |
+| Monorepo | **pnpm workspaces** (pnpm déjà installé) | npm workspaces, Nx/Turborepo | Simple, rapide ; un orchestrateur seulement si le besoin est démontré | — |
+| Rendu client | **Phaser** (rendu WebGL, scènes, animations, tilemaps, caméra, audio) | PixiJS + moteur maison ; Excalibur ; export web Godot | Couverture fonctionnelle immédiate et communauté large. PixiJS demanderait de réécrire caméra, animation, audio et tilemaps. L'export web Godot pèse plus lourd au chargement et sépare la logique serveur (Node) de celle du client. | Netteté du pixel art à zoom entier, coût de 100+ entités animées, autotile de 47 tuiles, intégration de la logique partagée hors des scènes |
+| Interface | **Couche DOM légère** (Preact ou Solid) pour menus et fenêtres ; HUD de monde en canvas | Tout en canvas | Accessibilité, texte localisé, saisie (chat), navigation clavier/manette, taille d'interface. Les 9-slices Sprout Lands s'appliquent via `border-image` à échelle entière. | Rendu pixel-perfect identique au canvas, latence d'entrée, absence d'aspect « site web » |
+| Build client | **Vite** | webpack, esbuild seul | Rapide, hachage des assets, ESM | — |
+| Serveur de jeu | **Node.js LTS + Colyseus** (salles, cycle de vie, reconnexion, présence) | `ws`/uWebSockets.js + protocole maison ; Nakama | Le modèle « salle » de Colyseus correspond à une île : création à la demande, libération quand elle est vide, `allowReconnection`. La logique reste hors de Colyseus pour rester remplaçable. | Coût mémoire d'une salle, latence, reprise après crash, synchronisation de l'état de tuiles (messages dédiés plutôt que schéma) |
+| Validation | **Zod** ou TypeBox (schémas de messages et de contenu) | — | Validation à l'exécution de toute entrée client et de tout fichier de contenu | Coût CPU sur les messages fréquents |
+| Base de données | **PostgreSQL** | SQLite (dev), MongoDB | Transactions, contraintes (unicité de l'île, solde ≥ 0, idempotence), JSONB pour l'état d'île versionné, sauvegarde PITR | — |
+| Accès SQL et migrations | **Kysely** + migrations versionnées | Drizzle, Prisma | SQL explicite et typé, contrôle fin des transactions et verrous | — |
+| Authentification | Bibliothèque éprouvée auto-hébergée (ex. Better Auth) ou fournisseur managé | Implémentation maison (rejetée) | Ne pas réinventer la cryptographie. Sessions en cookie HttpOnly, lien magique ou OAuth (Discord, Google). | Choix final selon l'hébergement et le RGPD |
+| Tests | **Vitest** (unitaires et intégration), **Playwright** (navigateurs), bots Node (charge) | Jest | Rapidité, compatibilité ESM ; Playwright couvre Chromium, Firefox et WebKit | — |
+| Qualité | ESLint + Prettier (ou Biome), `tsc --noEmit` en CI | — | — | — |
+| CI | GitHub Actions (le remote est sur GitHub) | — | Tests, lint, build ; les assets bruts ne sont jamais requis par les jobs publics | Gestion des assets en CI privée |
+| Hébergement initial | Un serveur (VM) en UE + PostgreSQL managé ou conteneurisé + CDN pour le statique ; Docker Compose | Kubernetes (rejeté au départ) | Coût et simplicité ; RGPD | Budget mensuel, sauvegardes |
+
+Les versions exactes seront figées au moment de l'installation : versions stables récentes, verrouillées par `pnpm-lock.yaml`.
+
+## 4. Organisation du dépôt (cible)
+
+```
+apps/
+  client/            jeu navigateur (Vite) : rendu, UI, entrées, audio, réseau
+  server/            API HTTP + serveur de jeu (salles d'île)
+packages/
+  shared/            règles pures, types du protocole, constantes de grille, horloge
+  content/           définitions de contenu (JSON/YAML) + schémas + version
+  ui-kit/            design system (tokens, 9-slices, composants)
+tools/
+  asset-audit/       inventaire des packs (existant)
+  asset-pipeline/    manifeste source → atlas, audio traité, contrôles
+  devtools/          visualiseur de sprites et d'animations, inspecteurs (dev uniquement)
+docs/                audit, architecture, ADR, GDD, production, légal
+assets/              packs bruts sous licence (hors Git)
+```
+
+Règles de dépendance : `shared` ne dépend de rien. `content` ne dépend que de `shared`. Les `apps` dépendent des `packages`, jamais l'inverse. `tools/devtools` n'est jamais inclus dans le build joueur. Un contrôle automatique des dépendances (absence de cycles) sera ajouté en CI.
+
+## 5. Client
+
+| Module | Responsabilité | Notes |
+|---|---|---|
+| `boot` | Chargement progressif, écran de chargement, déverrouillage audio au premier geste | Respect des règles d'autoplay |
+| `render` | Scènes, caméra, couches (terrain, objets triés en Y, effets, HUD de monde) | Conventions de l'ADR 0005 |
+| `world-view` | Projection visuelle de l'état reçu : entités, tuiles, animations | Ne modifie jamais l'état de jeu |
+| `sim` (de `shared`) | Prédiction du déplacement local, validation préalable pour un retour immédiat | Mêmes fonctions que le serveur |
+| `input` | Actions abstraites (`move`, `use_tool`, `interact`…) liées à des touches remappables | `KeyboardEvent.code` pour AZERTY/QWERTY ; libellés selon la disposition via `navigator.keyboard.getLayoutMap()` lorsque disponible ; manette prévue par la même abstraction |
+| `ui` | Fenêtres et menus en DOM, HUD | Design system `ui-kit`, tailles d'interface, réduction des effets |
+| `audio` | Bus maître, musique, effets, ambiance ; variations aléatoires | Volumes séparés persistés |
+| `net` | Connexion, ticket, file des requêtes (identifiant unique par requête), resynchronisation | Gère la perte de focus et la suspension d'onglet (§8) |
+| `i18n` | Catalogues de chaînes, pluriels, formats | Contrôle de couverture des glyphes par langue au build |
+| `settings` | Paramètres locaux (graphismes, audio, accessibilité, touches) | Stockage local ; paramètres de compte côté serveur |
+
+## 6. Serveur
+
+### 6.1 API HTTP
+
+Comptes et sessions, création de l'île unique, invitations (code révocable, stocké haché), rôles et permissions, émission du ticket de connexion au jeu. Toutes les mutations sont transactionnelles et acceptent une clé d'idempotence.
+
+### 6.2 Cycle de vie d'une salle d'île
+
+```mermaid
+stateDiagram-v2
+  [*] --> Froide
+  Froide --> Chargement: premier joueur autorisé
+  Chargement --> Active: bail acquis + état chargé + rattrapage hors ligne calculé
+  Active --> Active: actions, checkpoints périodiques
+  Active --> Vidange: dernier joueur parti
+  Vidange --> Active: retour pendant le délai de grâce
+  Vidange --> Sauvegarde: délai de grâce écoulé
+  Sauvegarde --> Froide: checkpoint final + bail libéré
+  Active --> Sauvegarde: arrêt du serveur (signal)
+```
+
+- **Bail** : la salle acquiert en base un bail `(island_id, holder, epoch, expires_at)` renouvelé périodiquement. Toute écriture de checkpoint vérifie `epoch` : un ancien détenteur, par exemple un processus figé puis réveillé, voit ses écritures rejetées.
+- **Chargement** : lecture de l'état, migrations paresseuses si `schema_version` est ancien, puis calcul du rattrapage hors ligne (croissances) à partir de l'horloge serveur.
+- **Capacité** : 8 joueurs simultanés au maximum, contrôlés côté serveur à la réservation de place.
+- **Délai de grâce** proposé : 60 s après le départ du dernier joueur (à mesurer).
+
+### 6.3 Boucle de simulation
+
+- Tick serveur proposé : 20 Hz. Les actions sont traitées **séquentiellement** dans l'ordre d'arrivée : deux joueurs ne peuvent pas récolter la même plante ; le second reçoit un refus explicite.
+- Chaque action est validée par : authentification de la session, permission du rôle, distance au personnage (position serveur), outil équipé, état de la cible, délai minimal entre actions et quotas.
+
+### 6.4 Durabilité (détail dans l'ADR 0004)
+
+| Niveau | Opérations | Garantie |
+|---|---|---|
+| **A — synchrone** | Monnaie, extension d'île, échanges entre joueurs, transferts de coffre partagé, invitations et rôles, suppression, futurs droits cosmétiques | Transaction validée **avant** l'accusé de réception au client. Elle inclut l'état en attente de la salle (checkpoint forcé). Clé d'idempotence persistée. |
+| **B — checkpoint** | Labour, semis, arrosage, récolte, fabrication, placement d'objets, inventaire personnel | Checkpoint atomique périodique (cible ≤ 10 s), au départ d'un joueur et à l'arrêt. Perte maximale en cas de crash : la fenêtre du dernier checkpoint, **sans incohérence** (île et inventaires sont écrits dans la même transaction, donc aucune duplication possible). |
+
+### 6.5 Reconnexion et idempotence
+
+- Chaque requête porte un `requestId` client. La salle garde les derniers identifiants traités par joueur et renvoie le même résultat en cas de réémission. Pour le niveau A, la clé est aussi stockée en base (contrainte d'unicité).
+- Une déconnexion conserve l'entité du joueur pendant un délai (proposé : 30 s). À la reconnexion, le client reçoit un instantané complet, puis les deltas.
+- Un personnage ne peut être présent que dans **une seule** salle à la fois (verrou de session). C'est ce qui permet à la salle d'être l'unique écrivain de son inventaire personnel.
+
+## 7. Modèle réseau
+
+| Aspect | Proposition |
+|---|---|
+| Transport | WebSocket (TLS), messages binaires (MessagePack ou encodage Colyseus) |
+| Déplacement local | Prédiction côté client, envoi des entrées horodatées, réconciliation sur l'état serveur (vitesse max et collisions vérifiées côté serveur) |
+| Joueurs distants | Interpolation avec tampon d'environ 100 ms |
+| Actions | Requête → validation serveur → événement diffusé. Le client joue immédiatement l'**anticipation** (élan de l'outil), puis l'**impact et le résultat** à la confirmation (cible < 100 ms en conditions normales). En cas de refus, retour d'erreur lisible et sans punition. |
+| Fréquence d'envoi | 10–20 Hz pour les positions ; événements discrets immédiats |
+| Bande passante (cible) | ≤ 5 Ko/s descendant par joueur à 8 joueurs (à mesurer) |
+| Onglet en arrière-plan | Les timers du navigateur sont ralentis et `requestAnimationFrame` s'arrête. Le client suspend le rendu, conserve la connexion, puis se resynchronise au retour de visibilité, par instantané si l'écart est grand. |
+
+## 8. Temps et progression hors ligne
+
+- **Horloge de référence : serveur, en UTC.** Le client estime son décalage (échanges de type NTP) uniquement pour l'affichage.
+- **Évaluation paresseuse** : une culture stocke `planted_at` et l'historique d'arrosage utile. Son stade se calcule par fonction pure `stade(now, état)`. Aucune simulation n'est nécessaire pendant l'absence.
+- **Pas de perte irréversible due à l'absence** (CLAUDE.md §4) : une culture non arrosée **met sa croissance en pause** au lieu de mourir (proposition de design à valider).
+- Les redémarrages de serveur n'affectent pas les durées : seul l'horodatage persistant compte.
+
+## 9. Persistance, sauvegardes et reprise
+
+- PostgreSQL est la source de vérité. L'état d'île est stocké en **document versionné** (`schema_version`), avec des tables relationnelles pour tout ce qui exige des contraintes (voir [data-model.md](data-model.md)).
+- **Migrations** : schéma SQL via migrations versionnées et réversibles quand c'est possible ; documents d'île via des fonctions de migration pures, testées et appliquées au chargement (avec un outil de migration en masse).
+- **Sauvegardes** : sauvegarde continue (WAL / PITR) et instantanés quotidiens hors site. Une **restauration testée** chaque mois sur un environnement isolé, avec procédure écrite. Une sauvegarde non restaurée n'est pas une sauvegarde.
+- **Restauration d'une île** : retour d'un document d'île à un checkpoint antérieur, sans toucher aux journaux économiques ni aux droits cosmétiques. Une écriture compensatoire est tracée, pour éviter les attributions multiples.
+
+## 10. Contenu piloté par les données
+
+- Définitions dans `packages/content` : objets, cultures (stades, durées, rendement), recettes, outils, ressources, constructions. Chaque définition a un **identifiant stable** (`crop.carrot`) et une référence d'asset vérifiée au build.
+- Validées par schéma au build **et** au démarrage du serveur. La `content_version` est publiée au client, qui refuse de jouer avec une version incompatible.
+- Les valeurs d'équilibrage (durées, prix, coûts) sont des données, modifiables et testables sans toucher au moteur.
+
+## 11. Sécurité
+
+- Aucun secret dans le client. Variables d'environnement côté serveur, `.env` non versionné.
+- Cookies `HttpOnly`, `Secure`, `SameSite` ; protection CSRF sur l'API ; CSP stricte ; WebSocket ouvert uniquement avec un ticket court à usage unique.
+- Validation de schéma de **chaque** message ; taille maximale des messages ; limites de débit par connexion et par type d'action ; déconnexion en cas d'abus.
+- Les permissions sont vérifiées côté serveur sur chaque action. Les visiteurs n'ont aucun droit de modification par défaut.
+- Les outils de développement sont absents du build de production et protégés par rôle dans les environnements internes.
+
+## 12. Observabilité et télémétrie
+
+- Journaux structurés (JSON) avec corrélation par salle et par requête. Métriques : salles actives, joueurs, durée des ticks, durée et échecs des checkpoints, latence, refus d'action par motif.
+- Télémétrie de jeu **minimisée et anonymisée** : flux économiques agrégés, progression agrégée, anomalies (soldes, quantités improbables). Pas de données personnelles inutiles (RGPD).
+
+## 13. Outils internes
+
+Visualiseur de sprites et d'animations, aperçu des autotiles et des modules d'extension, inspecteur d'entités et de collisions, simulateur de croissance hors ligne, simulateur de conditions réseau (latence, perte), outils d'économie. Ils vivent dans `tools/devtools` et sur des routes de développement exclues du build joueur.
+
+## 14. Montée en charge (par étapes, sur mesures)
+
+1. **Un processus**, plusieurs salles d'île : suffisant pour l'alpha.
+2. **Plusieurs processus sur une machine** : un annuaire `île → processus` (bail en base ou présence partagée), avec routage du ticket vers le bon processus.
+3. **Plusieurs machines** : même principe, avec équilibrage à la création des salles. Les îles sont indépendantes, donc le partitionnement est naturel.
+4. Le futur **hub communautaire** sera une autre famille de salles, isolée des îles privées.
+
+## 15. Budgets de performance (cibles initiales, à confirmer par mesure)
+
+| Domaine | Cible |
+|---|---|
+| Configuration de référence | À définir avec le porteur du projet ; proposition : CPU 4 cœurs (2018+), GPU intégré, 8 Go de RAM, Chrome/Firefox/Edge récents, 1080p |
+| Images par seconde | 60 stables sur la référence ; temps de frame ≤ 16,6 ms, dont ≤ 8 ms pour logique et rendu |
+| Chargement initial | ≤ 10 Mo compressés avant l'écran titre interactif ; ≤ 5 s sur une connexion de 50 Mbit/s |
+| Mémoire client | ≤ 300 Mo (tas JS et textures) |
+| Réseau | ≤ 5 Ko/s descendant par joueur, île pleine |
+| Serveur | Coût d'une île vide : nul (déchargée) ; réveil d'île ≤ 1,5 s (p95) ; coût d'une île active à 8 joueurs à mesurer en phase 2 |
+| Checkpoint | ≤ 50 ms (p95) pour une île de taille maximale prévue |
+
+## 16. Questions techniques ouvertes
+
+| # | Question | Résolution prévue |
+|---|---|---|
+| T1 | Phaser ou PixiJS : netteté, performance, ergonomie | Spike comparatif court (phase 1) |
+| T2 | UI en DOM ou en canvas : rendu pixel-perfect et navigation manette | Spike d'un panneau d'inventaire dans les deux approches |
+| T3 | Colyseus ou WebSocket nu : coût, reconnexion, sérialisation des tuiles | Spike salle d'île + bot de charge |
+| T4 | Format de l'état d'île : JSONB ou binaire compressé | Mesure sur une île maximale |
+| T5 | Solution d'authentification et hébergement (UE) | Décision avec le porteur du projet (budget, RGPD) |
+| T6 | Fenêtre de checkpoint acceptable (5 s, 10 s ?) | Test de crash et retour de jeu |
