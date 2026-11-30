@@ -212,12 +212,14 @@ Le poste de développement est très puissant ; ses mesures ne valent pas valida
 
 | Domaine | Cible |
 |---|---|
-| Images par seconde | **60 stables** en 1080p sur la référence : temps de frame médian ≤ 16,6 ms, 99e centile ≤ 20 ms, aucune saccade perceptible en déplacement de caméra ; logique et rendu ≤ 8 ms sur le poste de développement à CPU ×4 |
+| Images par seconde | **60 stables** en 1080p sur la référence : temps de frame médian ≤ 16,7 ms (1000/60 ; la limite automatique est de 16,8 ms, car les navigateurs arrondissent les horodatages à 0,1 ms), 99e centile ≤ 20 ms, aucune saccade perceptible en déplacement de caméra ; logique et rendu ≤ 8 ms sur le poste de développement à CPU ×4 |
 | Chargement initial | ≤ 10 Mo compressés avant l'écran titre interactif ; ≤ 5 s sur une connexion de 50 Mbit/s |
 | Mémoire client | ≤ 300 Mo (tas JS et textures) |
 | Réseau | ≤ 5 Ko/s descendant par joueur, île pleine |
 | Serveur | Coût d'une île vide : nul (déchargée) ; réveil d'île ≤ 1,5 s (p95) ; coût d'une île active à 8 joueurs à mesurer en phase 2 |
-| Checkpoint | ≤ 50 ms (p95) pour une île de taille maximale prévue |
+| Checkpoint | ≤ 50 ms (p95) pour une île de taille maximale prévue (hypothèse H-09 : 49 modules, ≈ 470 Ko) |
+
+**Mesure automatique** : `pnpm perf` mesure ces budgets avec trois sondes (client, serveur, réseau), écrit `build/perf/report.md` et échoue si un budget est dépassé. Un budget qu'aucune sonde ne mesure est déclaré « non mesuré », jamais « respecté ». Les budgets sont définis comme données dans `packages/telemetry`. Mesure de référence : [2026-11-30](../performance/2026-11-30-budget-baseline.md).
 
 ## 16. Questions techniques ouvertes
 

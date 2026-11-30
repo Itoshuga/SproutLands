@@ -27,6 +27,7 @@ pnpm check            # garde du dépôt + typage + lint + format + tests : à f
 | `pnpm assets:audit` | Régénère l'inventaire des packs (`docs/assets/generated/`) ; nécessite `assets/` en local |
 | `pnpm assets:build [--mode release]` | Construit l'atlas de jeu dans `build/assets/` ([ADR 0006](architecture/adr/0006-asset-pipeline-and-atlas-format.md)) ; nécessite `assets/` et Aseprite |
 | `pnpm devtools` | Visualiseur de sprites et d'animations sur http://127.0.0.1:5190 ; nécessite l'atlas construit |
+| `pnpm perf [--only client,server,network]` | Mesure les budgets de performance et écrit `build/perf/report.md` ; nécessite l'atlas et PostgreSQL |
 | `pnpm db:migrate` / `pnpm db:drill` | Applique les migrations ; exécute l'exercice de reprise ([procédures](operations/backup-and-restore.md)) |
 
 ### Voir l'essai de rendu (phase 1)
@@ -66,6 +67,21 @@ Le pivot est la croix rouge, le cadre doré est le rectangle de l'image ; `+`/`�
 `pnpm --filter @cozy/devtools smoke` ouvre chaque entrée dans Chromium et vérifie qu'elle s'affiche avec son pivot et sa provenance (captures dans `build/devtools/`). Ce test a besoin des packs sous licence : il ne tourne pas en CI.
 
 **Règles** : les outils écoutent sur `127.0.0.1` uniquement, ne sont jamais construits ni déployés pour les joueurs, et aucune application de `apps/` ne peut en dépendre (vérifié par `pnpm guard`).
+
+### Mesurer les budgets de performance
+
+```sh
+docker compose up -d --wait && pnpm assets:build
+pnpm perf                      # les trois sondes, environ 1 minute
+pnpm perf --only server        # une seule sonde
+```
+
+`pnpm perf` mesure les budgets de l'[architecture §15](architecture/target-architecture.md#15-budgets-de-performance) :
+- **client** : temps de frame et mémoire dans Chromium à CPU ralenti ×4 ;
+- **serveur** : sauvegarde et réveil d'une île de taille maximale, sur le vrai code de persistance ;
+- **réseau** : débit descendant par joueur, île pleine.
+
+Il écrit `build/perf/report.md` (tableau et détails), `report.json` et `metrics.prom` (format Prometheus), puis échoue si un budget est dépassé. Comparer avec la [mesure de référence](performance/2026-11-30-budget-baseline.md). Avant la phase 2, les sondes client et réseau mesurent les essais ; elles passeront sur le vrai client et le vrai serveur dès qu'ils existeront.
 
 ### Base de données locale
 
@@ -108,6 +124,8 @@ Voir l'[architecture cible §4](architecture/target-architecture.md#4-organisati
 | `tools/image-io` (`@cozy/image-io`) | Décodage et encodage PNG, opérations RGBA (sans dépendance) |
 | `tools/asset-pipeline` (`@cozy/asset-pipeline`) | Manifeste des sprites et construction de l'atlas |
 | `tools/devtools` (`@cozy/devtools`) | Outils internes : visualiseur de sprites et d'animations (jamais livré) |
+| `tools/perf` (`@cozy/perf`) | Mesure automatique des budgets de performance (jamais livré) |
+| `packages/telemetry` (`@cozy/telemetry`) | Moniteur de frames, registre de métriques (Prometheus), budgets ; sans dépendance |
 | `packages/content` (`@cozy/content`) | Contenu data-driven : schémas, validation, version ([ADR 0010](architecture/adr/0010-data-driven-content-format-and-versioning.md)) |
 | `packages/persistence` (`@cozy/persistence`) | Migrations, baux, sauvegardes atomiques, restauration ([ADR 0004](architecture/adr/0004-authoritative-island-rooms-and-durable-checkpoints.md)) |
 
