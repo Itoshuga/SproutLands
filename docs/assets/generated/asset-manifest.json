@@ -28995,6 +28995,8 @@
         },
         "coverage": {
           "mappedCodePoints": 81,
+          "characters": " !\"'()*+,-./0123456789:;<=>?ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz",
+          "emptyGlyphs": "",
           "missingPrintableAscii": "#$%&@[\\]^_`{|}~",
           "missingFrench": "àâäæçéèêëîïôœùûüÿÀÂÄÆÇÉÈÊËÎÏÔŒÙÛÜŸ«»€’"
         }
@@ -29036,6 +29038,8 @@
         },
         "coverage": {
           "mappedCodePoints": 81,
+          "characters": " !\"'()*+,-./0123456789:;<=>?ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz",
+          "emptyGlyphs": "",
           "missingPrintableAscii": "#$%&@[\\]^_`{|}~",
           "missingFrench": "àâäæçéèêëîïôœùûüÿÀÂÄÆÇÉÈÊËÎÏÔŒÙÛÜŸ«»€’"
         }
@@ -29077,6 +29081,8 @@
         },
         "coverage": {
           "mappedCodePoints": 81,
+          "characters": " !\"'()*+,-./0123456789:;<=>?ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz",
+          "emptyGlyphs": "",
           "missingPrintableAscii": "#$%&@[\\]^_`{|}~",
           "missingFrench": "àâäæçéèêëîïôœùûüÿÀÂÄÆÇÉÈÊËÎÏÔŒÙÛÜŸ«»€’"
         }
@@ -29118,6 +29124,8 @@
         },
         "coverage": {
           "mappedCodePoints": 81,
+          "characters": " !\"'()*+,-./0123456789:;<=>?ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz",
+          "emptyGlyphs": "",
           "missingPrintableAscii": "#$%&@[\\]^_`{|}~",
           "missingFrench": "àâäæçéèêëîïôœùûüÿÀÂÄÆÇÉÈÊËÎÏÔŒÙÛÜŸ«»€’"
         }
@@ -29159,6 +29167,8 @@
         },
         "coverage": {
           "mappedCodePoints": 81,
+          "characters": " !\"'()*+,-./0123456789:;<=>?ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz",
+          "emptyGlyphs": "",
           "missingPrintableAscii": "#$%&@[\\]^_`{|}~",
           "missingFrench": "àâäæçéèêëîïôœùûüÿÀÂÄÆÇÉÈÊËÎÏÔŒÙÛÜŸ«»€’"
         }

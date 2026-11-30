@@ -108,6 +108,116 @@ function fontWithCmap(segments: [number, number][]): Buffer {
   return Buffer.concat([offsetTable, cmapHeader, subtable]);
 }
 
+interface TableSpec {
+  tag: string;
+  body: Buffer;
+}
+
+/** Assembles a TrueType file from its tables (4-byte aligned, as in a real font). */
+function sfnt(tables: TableSpec[]): Buffer {
+  const header = Buffer.alloc(12 + tables.length * 16);
+  header.writeUInt32BE(0x00010000, 0);
+  header.writeUInt16BE(tables.length, 4);
+  let offset = header.length;
+  const bodies: Buffer[] = [];
+  tables.forEach(({ tag, body }, i) => {
+    const padded = Buffer.concat([body, Buffer.alloc((4 - (body.length % 4)) % 4)]);
+    header.write(tag, 12 + i * 16, 'latin1');
+    header.writeUInt32BE(offset, 12 + i * 16 + 8);
+    header.writeUInt32BE(body.length, 12 + i * 16 + 12);
+    bodies.push(padded);
+    offset += padded.length;
+  });
+  return Buffer.concat([header, ...bodies]);
+}
+
+const words = (values: number[]): Buffer => {
+  const b = Buffer.alloc(values.length * 2);
+  values.forEach((v, i) => b.writeUInt16BE(v & 0xffff, i * 2));
+  return b;
+};
+
+/**
+ * A font whose cmap maps code points to explicit glyph ids, and whose glyphs have the given outline
+ * lengths (0 = empty). Segment 0 uses the glyph id array (idRangeOffset), the others idDelta.
+ */
+function fontWithGlyphs(
+  arrayed: { start: number; glyphs: number[] },
+  direct: [number, number][],
+  glyphLengths: number[],
+): Buffer {
+  const segments = [
+    { start: arrayed.start, end: arrayed.start + arrayed.glyphs.length - 1, delta: 0, arrayed: true },
+    ...direct.map(([cp, glyph]) => ({ start: cp, end: cp, delta: glyph - cp, arrayed: false })),
+    { start: 0xffff, end: 0xffff, delta: 1, arrayed: false },
+  ];
+  const segCount = segments.length;
+  // The glyph id array follows idRangeOffset[]; from entry 0, it starts segCount words further.
+  const rangeOffsets = segments.map((s, i) => (s.arrayed ? (segCount - i) * 2 : 0));
+  const cmapBody = words([
+    4,
+    0, // length (unused by the reader)
+    0,
+    segCount * 2,
+    0,
+    0,
+    0,
+    ...segments.map((s) => s.end),
+    0,
+    ...segments.map((s) => s.start),
+    ...segments.map((s) => s.delta),
+    ...rangeOffsets,
+    ...arrayed.glyphs,
+  ]);
+  const cmap = Buffer.concat([words([0, 1, 3, 1, 0, 12]), cmapBody]);
+  const head = Buffer.alloc(54);
+  head.writeUInt16BE(16, 18); // unitsPerEm
+  head.writeInt16BE(0, 50); // short loca offsets
+  const maxp = Buffer.alloc(6);
+  maxp.writeUInt32BE(0x00005000, 0);
+  maxp.writeUInt16BE(glyphLengths.length, 4);
+  const offsets = [0];
+  for (const length of glyphLengths) offsets.push((offsets.at(-1) ?? 0) + length);
+  const loca = words(offsets.map((o) => o / 2));
+  const glyf = Buffer.alloc(offsets.at(-1) ?? 0);
+  return sfnt([
+    { tag: 'cmap', body: cmap },
+    { tag: 'glyf', body: glyf },
+    { tag: 'head', body: head },
+    { tag: 'loca', body: loca },
+    { tag: 'maxp', body: maxp },
+  ]);
+}
+
+describe('readFontMetadata glyph resolution', () => {
+  // Glyphs: 0 .notdef, 1 "A", 2 empty, 3 "C", 4 space (empty, legitimately), 5 "é".
+  const font = fontWithGlyphs(
+    { start: 0x41, glyphs: [1, 0, 3, 2] }, // A → 1, B → .notdef, C → 3, D → empty outline
+    [
+      [0x20, 4],
+      [0xe9, 5],
+      [0xe8, 2], // è → empty outline
+    ],
+    [8, 8, 0, 8, 0, 8],
+  );
+  const coverage = readFontMetadata(font).coverage;
+
+  it('follows idRangeOffset and idDelta to real glyph ids, and treats .notdef as missing', () => {
+    expect(coverage?.characters).toBe(' ACé');
+    expect(coverage?.missingPrintableAscii).toContain('B');
+    expect(coverage?.missingPrintableAscii).not.toContain('A');
+  });
+
+  it('reports printable characters mapped to an empty outline, but accepts an empty space', () => {
+    expect(coverage?.emptyGlyphs).toBe('Dè');
+    expect(coverage?.missingPrintableAscii).toContain('D');
+    expect(coverage?.missingPrintableAscii).not.toContain(' ');
+    expect(coverage?.missingFrench).toContain('è');
+    expect(coverage?.missingFrench).not.toContain('é');
+    expect(coverage?.mappedCodePoints).toBe(4);
+  });
+});
+
 describe('readFontMetadata', () => {
   it('reports missing printable ASCII and French characters from the cmap', () => {
     const meta = readFontMetadata(

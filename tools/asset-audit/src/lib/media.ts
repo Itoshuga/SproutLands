@@ -221,12 +221,22 @@ export interface FontMetadata {
   names: Record<string, string>;
   unitsPerEm: number | null;
   embedding: { fsType: number; meaning: string } | null;
-  coverage: { mappedCodePoints: number; missingPrintableAscii: string; missingFrench: string } | null;
+  coverage: {
+    /** Code points that render a real glyph (not .notdef, not an empty outline unless whitespace). */
+    mappedCodePoints: number;
+    /** Every printable character that renders a real glyph, in code point order. */
+    characters: string;
+    /** Printable non-whitespace characters mapped to an empty outline: they would render as nothing. */
+    emptyGlyphs: string;
+    missingPrintableAscii: string;
+    missingFrench: string;
+  } | null;
 }
 
 /**
  * TrueType/OpenType: naming table (copyright, licence...), units per em, OS/2 embedding flags and
- * character coverage (missing printable ASCII and French characters), read from the cmap table.
+ * character coverage (missing printable ASCII and French characters), read from the cmap table, resolved
+ * to glyph identifiers and, when the font has TrueType outlines, checked against empty glyphs.
  */
 export function readFontMetadata(buf: Buffer): FontMetadata {
   const numTables = buf.readUInt16BE(4);
@@ -248,13 +258,29 @@ export function readFontMetadata(buf: Buffer): FontMetadata {
 
   const cmap = tables['cmap'];
   if (cmap) {
-    const codePoints = readCmapCodePoints(buf, cmap.offset);
+    const glyphs = readCmapGlyphs(buf, cmap.offset);
+    const isEmpty = emptyGlyphTest(buf, tables);
+    const renders = (cp: number): boolean => {
+      const glyph = glyphs.get(cp);
+      return glyph !== undefined && glyph !== 0 && (!isEmpty(glyph) || /\s/u.test(String.fromCodePoint(cp)));
+    };
+    const printable = [...glyphs.keys()].filter((cp) => cp >= 0x20 && cp !== 0x7f && !(cp >= 0x80 && cp < 0xa0));
     const missingAscii: string[] = [];
-    for (let cp = 0x20; cp <= 0x7e; cp++) if (!codePoints.has(cp)) missingAscii.push(String.fromCodePoint(cp));
+    for (let cp = 0x20; cp <= 0x7e; cp++) if (!renders(cp)) missingAscii.push(String.fromCodePoint(cp));
     meta.coverage = {
-      mappedCodePoints: codePoints.size,
+      mappedCodePoints: [...glyphs.keys()].filter(renders).length,
+      characters: printable
+        .filter(renders)
+        .sort((a, b) => a - b)
+        .map((cp) => String.fromCodePoint(cp))
+        .join(''),
+      emptyGlyphs: printable
+        .filter((cp) => !renders(cp) && glyphs.get(cp) !== 0)
+        .sort((a, b) => a - b)
+        .map((cp) => String.fromCodePoint(cp))
+        .join(''),
       missingPrintableAscii: missingAscii.join(''),
-      missingFrench: [...FRENCH_CHARACTERS].filter((ch) => !codePoints.has(ch.codePointAt(0) ?? -1)).join(''),
+      missingFrench: [...FRENCH_CHARACTERS].filter((ch) => !renders(ch.codePointAt(0) ?? -1)).join(''),
     };
   }
 
@@ -291,33 +317,70 @@ export function readFontMetadata(buf: Buffer): FontMetadata {
   return meta;
 }
 
-/** Union of the code points mapped by every format 4 (BMP) and format 12 (full Unicode) cmap subtable. */
-function readCmapCodePoints(buf: Buffer, base: number): Set<number> {
-  const codePoints = new Set<number>();
+/**
+ * Code point → glyph identifier, from every format 4 (BMP) and format 12 (full Unicode) cmap subtable.
+ * Glyph 0 is .notdef: a code point that maps to it is not supported.
+ */
+function readCmapGlyphs(buf: Buffer, base: number): Map<number, number> {
+  const glyphs = new Map<number, number>();
+  const set = (cp: number, glyph: number): void => {
+    if (!glyphs.get(cp)) glyphs.set(cp, glyph); // a real glyph from any subtable wins over .notdef
+  };
   const subtableCount = buf.readUInt16BE(base + 2);
   for (let i = 0; i < subtableCount; i++) {
     const subtable = base + buf.readUInt32BE(base + 4 + i * 8 + 4);
     const format = buf.readUInt16BE(subtable);
     if (format === 4) {
-      const segCountX2 = buf.readUInt16BE(subtable + 6);
+      const segCount = buf.readUInt16BE(subtable + 6) / 2;
       const endCodes = subtable + 14;
-      const startCodes = endCodes + segCountX2 + 2;
-      for (let s = 0; s < segCountX2 / 2; s++) {
+      const startCodes = endCodes + segCount * 2 + 2;
+      const idDeltas = startCodes + segCount * 2;
+      const idRangeOffsets = idDeltas + segCount * 2;
+      for (let s = 0; s < segCount; s++) {
         const start = buf.readUInt16BE(startCodes + s * 2);
         const end = buf.readUInt16BE(endCodes + s * 2);
-        if (start === 0xffff) continue;
-        for (let cp = start; cp <= end; cp++) codePoints.add(cp);
+        const delta = buf.readUInt16BE(idDeltas + s * 2);
+        const rangeOffset = buf.readUInt16BE(idRangeOffsets + s * 2);
+        for (let cp = start; cp <= end && cp !== 0xffff; cp++) {
+          if (rangeOffset === 0) {
+            set(cp, (cp + delta) & 0xffff);
+          } else {
+            const address = idRangeOffsets + s * 2 + rangeOffset + (cp - start) * 2;
+            const glyph = address + 2 <= buf.length ? buf.readUInt16BE(address) : 0;
+            set(cp, glyph === 0 ? 0 : (glyph + delta) & 0xffff);
+          }
+        }
       }
     } else if (format === 12) {
       const groups = buf.readUInt32BE(subtable + 12);
       for (let g = 0; g < groups; g++) {
         const start = buf.readUInt32BE(subtable + 16 + g * 12);
         const end = buf.readUInt32BE(subtable + 20 + g * 12);
-        for (let cp = start; cp <= end; cp++) codePoints.add(cp);
+        const startGlyph = buf.readUInt32BE(subtable + 24 + g * 12);
+        for (let cp = start; cp <= end; cp++) set(cp, startGlyph + cp - start);
       }
     }
   }
-  return codePoints;
+  return glyphs;
+}
+
+/**
+ * Whether a glyph has no outline (zero length in the loca table). Fonts without TrueType outlines
+ * (CFF) cannot be checked this way: their glyphs are assumed non-empty.
+ */
+function emptyGlyphTest(
+  buf: Buffer,
+  tables: Record<string, { offset: number; length: number }>,
+): (glyph: number) => boolean {
+  const head = tables['head'];
+  const maxp = tables['maxp'];
+  const loca = tables['loca'];
+  if (!head || !maxp || !loca || !tables['glyf']) return () => false;
+  const longOffsets = buf.readInt16BE(head.offset + 50) === 1;
+  const numGlyphs = buf.readUInt16BE(maxp.offset + 4);
+  const offsetOf = (glyph: number): number =>
+    longOffsets ? buf.readUInt32BE(loca.offset + glyph * 4) : buf.readUInt16BE(loca.offset + glyph * 2) * 2;
+  return (glyph) => glyph >= numGlyphs || offsetOf(glyph + 1) === offsetOf(glyph);
 }
 
 function describeFsType(fsType: number): string {
