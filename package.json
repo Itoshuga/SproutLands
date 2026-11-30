@@ -25,7 +25,8 @@
     "devtools": "pnpm --filter @cozy/devtools run dev",
     "perf": "pnpm --filter @cozy/perf run perf",
     "dev": "node scripts/dev.ts",
-    "client:verify": "pnpm --filter @cozy/client build && pnpm --filter @cozy/client check:bundle"
+    "client:verify": "pnpm --filter @cozy/client build && pnpm --filter @cozy/client check:bundle",
+    "mail:check": "pnpm --filter @cozy/server run mail:check"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

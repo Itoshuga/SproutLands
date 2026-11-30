@@ -40,7 +40,15 @@ function signInMenu(assets: GameAssets, stage: GameStage): MenuPanel {
     if (result === 'sent') show(sentMenu(assets, stage));
     else
       menu.setMessage(
-        t(result === 'invalid' ? 'signin.invalid' : result === 'rate-limited' ? 'error.rate' : 'error.network'),
+        t(
+          result === 'invalid'
+            ? 'signin.invalid'
+            : result === 'rate-limited'
+              ? 'error.rate'
+              : result === 'not-sent'
+                ? 'signin.error.send'
+                : 'error.network',
+        ),
       );
   }
   return menu;

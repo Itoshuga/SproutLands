@@ -26,7 +26,8 @@ const origin = `http://127.0.0.1:${clientPort}`;
 let serverOutput = '';
 const server = spawn(process.execPath, ['--env-file-if-exists=.env', 'apps/server/src/main.ts'], {
   cwd: root,
-  env: { ...process.env, PORT: String(apiPort), PUBLIC_ORIGIN: origin },
+  // No real e-mail from tests (quota, bounces hurting the sender's reputation): links are read from the log.
+  env: { ...process.env, PORT: String(apiPort), PUBLIC_ORIGIN: origin, BREVO_API_KEY: '', MAIL_FROM: '' },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
 server.stdout.on('data', (d: Buffer) => (serverOutput += d.toString()));

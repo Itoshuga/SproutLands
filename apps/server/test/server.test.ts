@@ -31,7 +31,13 @@ describe('readConfig', () => {
       port: 2567,
       publicOrigin: 'http://127.0.0.1:5173',
     });
-    const production = { NODE_ENV: 'production', DATABASE_URL: 'postgres://x', AUTH_SECRET: SECRET };
+    const production = {
+      NODE_ENV: 'production',
+      DATABASE_URL: 'postgres://x',
+      AUTH_SECRET: SECRET,
+      BREVO_API_KEY: 'xkeysib-test-0123456789abcdefghij',
+      MAIL_FROM: 'contact@example.org',
+    };
     expect(() => readConfig({ ...production, PUBLIC_ORIGIN: 'http://play.example.org' })).toThrow(/https/);
     expect(() => readConfig({ ...production, PUBLIC_ORIGIN: 'https://play.example.org/game' })).toThrow(/without path/);
     expect(readConfig({ ...production, PUBLIC_ORIGIN: 'https://play.example.org' }).host).toBe('0.0.0.0');

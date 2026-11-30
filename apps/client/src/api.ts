@@ -1,6 +1,6 @@
 // Calls to the HTTP API (same origin: the session cookie is HttpOnly and never touched by scripts).
 
-export type MagicLinkResult = 'sent' | 'invalid' | 'rate-limited' | 'unavailable';
+export type MagicLinkResult = 'sent' | 'invalid' | 'rate-limited' | 'not-sent' | 'unavailable';
 
 export interface Player {
   readonly characterId: string;
@@ -30,6 +30,8 @@ export async function requestMagicLink(email: string): Promise<MagicLinkResult> 
     if (response.ok) return 'sent';
     if (response.status === 429) return 'rate-limited';
     if (response.status === 400) return 'invalid';
+    // The server answered but could not send the e-mail (provider refusal or outage).
+    if (response.status >= 500) return 'not-sent';
     return 'unavailable';
   } catch {
     return 'unavailable';

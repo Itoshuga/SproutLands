@@ -3,7 +3,7 @@ import { loadContent } from '@cozy/content';
 import { createDatabase, migrator } from '@cozy/persistence';
 import { createApp } from './app.ts';
 import { ConfigError, readConfig } from './config.ts';
-import { consoleMailer } from './mailer.ts';
+import { brevoMailer, consoleMailer } from './mailer.ts';
 
 function fail(message: string): never {
   console.error(message);
@@ -15,10 +15,6 @@ try {
   config = readConfig(process.env);
 } catch (error) {
   fail(error instanceof ConfigError ? error.message : String(error));
-}
-if (config.environment === 'production') {
-  // Sign-in links must really be e-mailed in production; the console mailer would print credentials.
-  fail('No production e-mail service is configured yet (decision D-14): refusing to start.');
 }
 
 // Invalid content stops the server before it opens a port (lot 1.5).
@@ -42,9 +38,34 @@ if (pending.length > 0) {
   fail(`${pending.length} pending migration(s) (${pending.join(', ')}): run \`pnpm db:migrate\` first.`);
 }
 
-const server = createApp(config, { db, mailer: consoleMailer(), content });
+// Sign-in links: e-mailed through Brevo when configured (always in production), printed in development.
+const mailer = config.mail ? brevoMailer(config.mail) : consoleMailer();
+const fallback = consoleMailer();
+const delivery = config.mail ? `e-mailed by Brevo from ${config.mail.senderEmail}` : 'printed below (development)';
+const developing = config.environment === 'development';
+const server = createApp(config, {
+  db,
+  content,
+  mailer: {
+    async sendMagicLink(mail) {
+      try {
+        await mailer.sendMagicLink(mail);
+      } catch (error) {
+        // The recipient's domain is enough to investigate; the link itself is a credential and never logged
+        // in production. In development only, it is printed so that work can go on while e-mail is fixed.
+        const reason = error instanceof Error ? error.message : String(error);
+        console.error(`Sign-in e-mail to …@${mail.email.split('@')[1] ?? '?'} failed: ${reason}`);
+        if (!developing) throw error;
+        console.error('Development fallback: the link is printed instead (run `pnpm mail:check`).');
+        await fallback.sendMagicLink(mail);
+      }
+    },
+  },
+});
 server.listen(config.port, config.host, () => {
-  console.log(`API on http://${config.host}:${config.port} (players reach it through ${config.publicOrigin})`);
+  console.log(
+    `API on http://${config.host}:${config.port} (players reach it through ${config.publicOrigin}); sign-in links ${delivery}`,
+  );
 });
 
 let stopping = false;

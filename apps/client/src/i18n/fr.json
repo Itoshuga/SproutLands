@@ -20,5 +20,6 @@
   "name.too-long": "{field} : {max} caractères au plus.",
   "name.characters": "{field} : lettres, chiffres, espaces, apostrophes et tirets seulement.",
   "name.format": "{field} : une lettre au moins, sans ponctuation au début, à la fin ni répétée.",
-  "home.body": "{character}, ton île est prête. Tu pourras bientôt y poser le pied."
+  "home.body": "{character}, ton île est prête. Tu pourras bientôt y poser le pied.",
+  "signin.error.send": "Le lien n’a pas pu être envoyé. Réessaie dans quelques minutes."
 }

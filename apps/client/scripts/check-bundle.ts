@@ -18,6 +18,8 @@ const PATTERNS: [string, RegExp][] = [
   ['server environment variable name', /\b(AUTH_SECRET|DATABASE_URL)\b/],
   ['database connection string', /postgres(ql)?:\/\/[^\s"'`]+@/i],
   ['private key', /-----BEGIN [A-Z ]*PRIVATE KEY-----/],
+  ['Brevo API key', /xkeysib-[A-Za-z0-9]{20,}/],
+  ['e-mail provider variable name', /\bBREVO_API_KEY\b/],
   ['server-side library', /\b(better-auth|@better-auth\/|kysely|pg-pool|@cozy\/(auth|persistence))\b/],
 ];
 
@@ -25,6 +27,8 @@ const secretValues = (): [string, string][] => {
   const values: [string, string][] = [];
   const auth = process.env['AUTH_SECRET'];
   if (auth && auth.length >= 8) values.push(['AUTH_SECRET value', auth]);
+  const brevo = process.env['BREVO_API_KEY'];
+  if (brevo && brevo.length >= 8) values.push(['BREVO_API_KEY value', brevo]);
   const db = process.env['DATABASE_URL'];
   if (db) {
     const password = decodeURIComponent(new URL(db).password);

@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "node --env-file-if-exists=../../.env --watch src/main.ts",
     "start": "node src/main.ts",
-    "typecheck": "tsc --noEmit -p ."
+    "typecheck": "tsc --noEmit -p .",
+    "mail:check": "node --env-file-if-exists=../../.env scripts/check-mail.ts"
   },
   "dependencies": {
     "@cozy/auth": "workspace:*",

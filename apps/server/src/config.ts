@@ -10,6 +10,8 @@ export interface ServerConfig {
   readonly publicOrigin: string;
   readonly databaseUrl: string;
   readonly authSecret: string;
+  /** Transactional e-mail (Brevo, decision D-14); null in development prints sign-in links instead. */
+  readonly mail: { readonly apiKey: string; readonly senderEmail: string; readonly senderName: string } | null;
 }
 
 export class ConfigError extends Error {
@@ -38,6 +40,18 @@ export function readConfig(env: NodeJS.ProcessEnv): ServerConfig {
   const authSecret = env['AUTH_SECRET'] ?? '';
   if (authSecret.length < 32) problems.push('AUTH_SECRET must hold at least 32 random characters (see .env.example)');
 
+  // E-mail: both the key and the sender, or neither (development only). Values never enter messages.
+  const apiKey = env['BREVO_API_KEY'] ?? '';
+  const senderEmail = env['MAIL_FROM'] ?? '';
+  if (apiKey && !/^xkeysib-[A-Za-z0-9-]{20,}$/.test(apiKey))
+    problems.push('BREVO_API_KEY does not look like a Brevo API key');
+  if (Boolean(apiKey) !== Boolean(senderEmail))
+    problems.push('BREVO_API_KEY and MAIL_FROM go together (see .env.example)');
+  if (senderEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(senderEmail))
+    problems.push('MAIL_FROM must be an e-mail address');
+  if (environment === 'production' && !apiKey)
+    problems.push('production needs a real e-mail service: set BREVO_API_KEY and MAIL_FROM (decision D-14)');
+
   if (problems.length > 0) throw new ConfigError(`Invalid configuration:\n  - ${problems.join('\n  - ')}`);
   return {
     environment,
@@ -47,5 +61,6 @@ export function readConfig(env: NodeJS.ProcessEnv): ServerConfig {
     publicOrigin,
     databaseUrl,
     authSecret,
+    mail: apiKey ? { apiKey, senderEmail, senderName: env['MAIL_FROM_NAME'] || 'Cozy Island' } : null,
   };
 }
