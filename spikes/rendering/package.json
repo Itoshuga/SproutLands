@@ -7,7 +7,8 @@
     "dev": "node --max-http-header-size=65536 node_modules/vite/bin/vite.js",
     "measure": "node --max-http-header-size=65536 scripts/measure.ts",
     "typecheck": "tsc --noEmit -p .",
-    "measure:ui": "node --max-http-header-size=65536 scripts/measure-ui.ts"
+    "measure:ui": "node --max-http-header-size=65536 scripts/measure-ui.ts",
+    "measure:lowres": "node --max-http-header-size=65536 scripts/measure-lowres.ts"
   },
   "dependencies": {
     "@cozy/asset-pipeline": "workspace:*",

@@ -134,7 +134,14 @@ export function cameraCentre(tMs: number): { x: number; y: number } {
   };
 }
 
-export function readParams(): { zoom: number; entities: number; ui: 'none' | 'dom' | 'canvas'; uiScale: number } {
+export function readParams(): {
+  zoom: number;
+  entities: number;
+  ui: 'none' | 'dom' | 'canvas';
+  uiScale: number;
+  /** Render the world at source-pixel resolution, then upscale the canvas by `zoom` (fill rate ÷ zoom²). */
+  lowRes: boolean;
+} {
   const params = new URLSearchParams(location.search);
   const ui = params.get('ui');
   return {
@@ -142,5 +149,6 @@ export function readParams(): { zoom: number; entities: number; ui: 'none' | 'do
     uiScale: Math.max(1, Math.round(Number(params.get('uiScale') ?? 3))),
     zoom: Math.max(1, Math.round(Number(params.get('zoom') ?? 4))),
     entities: Math.max(0, Math.round(Number(params.get('entities') ?? 100))),
+    lowRes: params.get('lowres') === '1',
   };
 }

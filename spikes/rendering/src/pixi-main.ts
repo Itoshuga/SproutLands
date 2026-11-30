@@ -17,13 +17,31 @@ import { type MountedUi, mountDomInventory } from './ui-dom.ts';
 import { createInventory, loadPixelFont } from './ui-model.ts';
 import { cameraCentre, createEntities, readParams, stepEntities, terrainPlan, TREES } from './plan.ts';
 
-const { zoom, entities: entityCount } = readParams();
+const { zoom, entities: entityCount, lowRes, ui: uiParam } = readParams();
+// Low-resolution mode: the canvas holds one pixel per source pixel and the browser enlarges it by `zoom`
+// with nearest-neighbour sampling. Same image (the camera already snaps to source pixels, ADR 0005), but
+// the GPU fills zoom² times fewer pixels.
+const scale = lowRes ? 1 : zoom;
 const clock = new SimClock();
 
 async function main(): Promise<void> {
   TextureStyle.defaultOptions.scaleMode = 'nearest';
+  if (lowRes && uiParam === 'canvas') throw new Error('lowres=1 does not support the canvas UI in this spike');
   const app = new Application();
-  await app.init({ resizeTo: window, antialias: false, roundPixels: true, background: '#000000', preference: 'webgl' });
+  await app.init({
+    ...(lowRes
+      ? { width: Math.ceil(window.innerWidth / zoom), height: Math.ceil(window.innerHeight / zoom) }
+      : { resizeTo: window }),
+    antialias: false,
+    roundPixels: true,
+    background: '#000000',
+    preference: 'webgl',
+  });
+  if (lowRes) {
+    app.canvas.style.width = `${app.screen.width * zoom}px`;
+    app.canvas.style.height = `${app.screen.height * zoom}px`;
+    app.canvas.style.imageRendering = 'pixelated';
+  }
   document.body.appendChild(app.canvas);
 
   const atlas = (await (await fetch('/atlas.json')).json()) as AtlasDescription;
@@ -58,7 +76,7 @@ async function main(): Promise<void> {
   };
 
   const world = new Container();
-  world.scale.set(zoom);
+  world.scale.set(scale);
   app.stage.addChild(world);
 
   const { water, land } = terrainPlan(atlas);
@@ -140,9 +158,9 @@ async function main(): Promise<void> {
     });
     const centre = cameraCentre(clock.timeMs);
     // Top-left of the view in source pixels, rounded so every source pixel covers exactly zoom x zoom screen pixels.
-    const left = Math.round(centre.x - app.screen.width / zoom / 2);
-    const top = Math.round(centre.y - app.screen.height / zoom / 2);
-    world.position.set(-left * zoom, -top * zoom);
+    const left = Math.round(centre.x - app.screen.width / scale / 2);
+    const top = Math.round(centre.y - app.screen.height / scale / 2);
+    world.position.set(-left * scale, -top * scale);
   });
 }
 
