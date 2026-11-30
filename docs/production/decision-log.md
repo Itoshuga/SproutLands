@@ -16,6 +16,7 @@
 | D-08 | **Authentification** : bibliothèque auto-hébergée, données dans notre base (UE). Connexion par lien magique envoyé par e-mail uniquement au lancement ; Discord et Google viendront plus tard. | 2026-11-30 | Lot 1.7 |
 | D-10 | **Questions de design G1 à G8** : les recommandations du GDD §7 sont adoptées comme hypothèses de travail, à confirmer par les *playtests* des phases 3 à 6. | 2026-11-30 | [GDD §7](../design/game-design-document.md#7-questions-de-design-ouvertes) |
 | D-11 | **Validation des performances** : pas de PC bureautique disponible ; on s'appuie sur le poste du porteur du projet avec deux substituts pessimistes, le CPU ralenti ×4 et le **rendu GPU logiciel** (SwiftShader), plus lent qu'un GPU intégré. Risque résiduel suivi (R21), à couvrir plus tard par des testeurs équipés de PC modestes. La première mesure en rendu logiciel a conduit à l'[ADR 0011](../architecture/adr/0011-render-the-world-at-source-pixel-resolution.md). | 2026-11-30 | [Architecture cible §15](../architecture/target-architecture.md#15-budgets-de-performance) |
+| D-14 | **E-mails de connexion** : Brevo (prestataire français, données dans l'UE), API transactionnelle, expéditeur `contact@safirdex.xyz`. Clé et expéditeur dans `.env`, jamais commités ; service obligatoire en production. Restent à faire dans Brevo : autoriser l'adresse IP de la machine (ou lever le filtrage en développement, puis ne garder que l'adresse du serveur en production), authentifier le domaine `safirdex.xyz` (DKIM, SPF, DMARC), désactiver le suivi des clics et des ouvertures des e-mails transactionnels, et régénérer la clé, qui a transité par la conversation. | 2026-11-30 | [Guide de développement](../development.md#e-mails-de-connexion) |
 | D-12 | L'historique Git déjà publié est conservé tel quel, sans réécriture. Le porteur du projet pousse lui-même à la fin de chaque étape. | 2026-11-30 | — |
 | D-13 | **ffmpeg** est installé sur le poste de développement (winget) pour le traitement audio du pipeline. | 2026-11-30 | Lot 1.4 |
 
@@ -24,7 +25,6 @@
 | # | Sujet | Proposition | Bloque | Statut |
 |---|---|---|---|---|
 | D-09 | Nom définitif du jeu | Recherche d'antériorité avant toute communication publique ; « Sprout Lands » est exclu (nom du pack) | Communication publique | **En attente** |
-| D-14 | Service d'envoi des e-mails de connexion en production (prestataire d'e-mails transactionnels dans l'UE, ou serveur SMTP de l'hébergeur) | Choisir avec l'hébergement (D-07) ; vérifier le RGPD et la délivrabilité | Ouverture publique | **En attente** |
 ## Confirmations externes (licences, juridique)
 
 Voir les questions L1 à L6 du [registre des licences](../legal/third-party-register.md#3-questions-nécessitant-une-validation-externe). L1 (dépôt public) et L2 (preuves d'achat) sont réglées. Restent ouvertes : licence écrite des contenus Early Access et de l'audio, usage web free-to-play, cosmétiques dérivés, crédits. S'y ajoutent les obligations RGPD, de protection des mineurs et de protection des consommateurs, à faire valider avant le lancement.

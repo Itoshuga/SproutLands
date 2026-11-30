@@ -54,6 +54,7 @@ Le serveur refuse de démarrer si des migrations sont en attente, ou en producti
 | `pnpm assets:audit` | Régénère l'inventaire des packs (`docs/assets/generated/`) ; nécessite `assets/` en local |
 | `pnpm assets:build [--mode release]` | Construit l'atlas de jeu, puis les sons (`build/assets/audio.json`), dans `build/assets/` ([ADR 0006](architecture/adr/0006-asset-pipeline-and-atlas-format.md)) ; nécessite `assets/` et Aseprite |
 | `pnpm dev` | Serveur et client du jeu, avec vérification des prérequis ([ci-dessus](#lancer-le-jeu-en-local)) |
+| `pnpm mail:check` | Vérifie la configuration d'envoi des e-mails (Brevo) en lecture seule |
 | `pnpm client:verify` | Construit le client et vérifie qu'aucun secret ni code serveur n'est dans le bundle (inclus dans `pnpm check`) |
 | `pnpm devtools` | Visualiseur de sprites et d'animations sur http://127.0.0.1:5190 ; nécessite l'atlas construit |
 | `pnpm perf [--only client,server,network]` | Mesure les budgets de performance et écrit `build/perf/report.md` ; nécessite l'atlas et PostgreSQL |
@@ -77,6 +78,20 @@ Paramètres :
 - `uiScale` (par défaut 3).
 
 Utiliser `127.0.0.1` plutôt que `localhost`. Sinon, le navigateur envoie les cookies que d'autres outils locaux ont laissés sur `localhost`, ce qui peut dépasser la taille d'en-têtes acceptée par Node (erreur HTTP 431). Le serveur relève aussi cette limite à 64 Ko par précaution.
+
+### E-mails de connexion
+
+Sans configuration, le serveur de développement affiche les liens de connexion dans la console. Pour les envoyer vraiment (décision D-14), renseigner dans `.env` :
+
+```sh
+BREVO_API_KEY=xkeysib-…             # Brevo > SMTP & API > Clés API ; jamais commitée
+MAIL_FROM=contact@safirdex.xyz      # expéditeur déclaré et confirmé dans Brevo
+MAIL_FROM_NAME=Cozy Island          # nom affiché (titre provisoire, décision D-09)
+```
+
+`pnpm mail:check` vérifie la configuration en lecture seule, sans envoyer d'e-mail : clé acceptée depuis cette machine (Brevo filtre les adresses IP), expéditeur actif, domaine authentifié (DKIM, SPF). Il indique l'étape à faire pour chaque problème.
+
+En développement, si l'envoi échoue, l'erreur est journalisée et le lien s'affiche aussi dans la console. En production, le lien n'est jamais affiché et un service d'envoi est obligatoire. Les tests n'envoient jamais de vrai e-mail.
 
 ### Outils internes (développement uniquement)
 

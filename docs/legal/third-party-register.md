@@ -102,6 +102,8 @@ Revue MPL-2.0 : copyleft faible au niveau du fichier, qui ne s'applique qu'en ca
 
 **Essai de rendu** (`spikes/rendering`, jamais livré) : phaser 4.2.1 (MIT), pixi.js 8.23.0 (MIT), vite 8.3.8 (MIT), playwright 1.65.1 (Apache-2.0). Toutes les dépendances transitives du workspace (`pnpm licenses list --recursive`, 2026-11-30) sont sous licence permissive, sauf `lightningcss` (MPL-2.0, déjà revue). Les « agent skills » proposés par phaser et pixi.js à l'installation n'ont **pas** été approuvés : contenus tiers non vérifiés, inutiles au fonctionnement.
 
+**Service tiers traitant des données personnelles** : Brevo (Sendinblue SAS, France ; données hébergées dans l'UE), sous-traitant au sens du RGPD pour l'envoi des liens de connexion (décision D-14). Données transmises : adresse e-mail du destinataire et contenu du message, rien d'autre. À faire avant l'ouverture publique : vérifier l'accord de sous-traitance (DPA) prévu par les conditions de Brevo, citer Brevo dans la politique de confidentialité, désactiver le suivi des clics et des ouvertures. Le suivi des clics ferait aussi passer le lien de connexion, qui vaut identifiant, par les serveurs de redirection de Brevo.
+
 **Outil de construction** : ffmpeg 9.1 (build gyan.dev, GPL v3), exécuté sur le poste de développement pour encoder l'audio ; il n'est ni livré ni lié au jeu, et les fichiers qu'il produit ne relèvent pas de sa licence. Encodeur Opus : libopus (BSD).
 
 **Outils internes** (`tools/devtools` et `tools/perf`, jamais livrés) : vite 8.3.8 (MIT) et playwright 1.65.1 (Apache-2.0), mêmes versions que l'essai de rendu ; `tools/perf` utilise aussi kysely (voir plus haut). `@cozy/telemetry`, livré au client et au serveur, n'a aucune dépendance.
