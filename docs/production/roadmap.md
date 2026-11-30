@@ -32,11 +32,11 @@ Livrables : audit technique, inventaire des assets et outil d'audit testé, regi
 
 ## Phase 1 — Fondations et spikes
 
-**Préalables (décisions du porteur du projet)** : visibilité du dépôt (L1), accord pour lancer les spikes sur la stack proposée (ADR 0003), configuration PC de référence, disponibilité d'Aseprite pour les exports.
+**Préalables** : tous levés le 2026-11-30 (décisions D-01 à D-04 du [registre](decision-log.md)).
 
-| Lot | Contenu | Critères d'acceptation |
-|---|---|---|
-| 1.1 Socle du dépôt | Workspaces pnpm, TypeScript strict, lint et format, Vitest, CI GitHub Actions (typage, lint, tests), README de développement | CI verte sur une PR de démonstration ; une commande unique lance les tests |
+| Lot | Contenu | Critères d'acceptation | État |
+|---|---|---|---|
+| 1.1 Socle du dépôt | Workspaces pnpm, TypeScript strict, lint et format, Vitest, CI GitHub Actions (typage, lint, tests), garde contre la publication d'assets, guide de développement | CI verte sur une PR de démonstration ; une commande unique lance les tests | **Fait** : `pnpm check` vert en local et sur un clone vierge sans assets. La première exécution GitHub Actions sera confirmée au prochain push. |
 | 1.2 Spike rendu (T1, T2) | Île 10 × 10 en couches avec autotile 47, eau animée, 100 entités animées, zoom entier ; panneau d'inventaire en DOM et en canvas | Rapport chiffré (temps de frame, mémoire, netteté par captures à ×2–×6) ; ADR 0003 et 0005 acceptés ou remplacés |
 | 1.3 Spike salle d'île (T3, T4) | Salle d'île avec bail et époque, checkpoint atomique, 8 bots, crash et reprise | Rapport chiffré (mémoire et CPU par salle, latence, durée de checkpoint) ; scénario « ancien détenteur réveillé » rejeté ; ADR 0004 accepté ou remplacé |
 | 1.4 Pipeline d'assets v0 | Manifeste source (identifiants stables, régions, pivots, animations, provenance), atlas avec extrusion, traitement audio, contrôles bloquants ; export du minage | Le build échoue pour un asset sans provenance, un pivot manquant ou un glyphe manquant ; les atlas ne contiennent que les sprites référencés |

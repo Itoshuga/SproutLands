@@ -217,7 +217,7 @@ Après découpe, conversion en mono, normalisation et compression (Ogg/Opus), l'
 |---|---|---|
 | A1 | 12 groupes de fichiers en double (ex. `Egg items.png` = `egg-items.png`, `STONE PATH.png` = `Stone_Path.png`, `Water.png` en deux exemplaires) et 1 paire identique au pixel près (`oak tree sprites.png` = `tree_sprites.png`) | Le pipeline référence **une seule** source par identifiant ; aucune suppression dans `assets/` |
 | A2 | Noms de fichiers incohérents ou fautifs (`Charakter`, `Dialouge`, `meterials`, `Chikcen`, `chost`, `snomwflakes`, `defautlt`, `animaions`, `appel`, `Herat`, `Seperated`, `HiIls`, `NortWest`, `Selectorst`…) | Identifiants stables propres au projet (ex. `character.player.base`), découplés des chemins bruts par un manifeste de correspondance |
-| A3 | Minage présent dans la source Aseprite mais pas dans le PNG | Export Aseprite (pas de dessin nécessaire) ; nécessite Aseprite, absent du poste |
+| A3 | Minage présent dans la source Aseprite mais pas dans le PNG | Export Aseprite, sans dessin. **Vérifié le 2026-11-30** avec Aseprite 1.3.18.6 en ligne de commande (`-b --layer "Layer 1" --frame-range 0,0 … --save-as`) : les rangées 0–23 exportées sont identiques au pixel près au PNG Premium, et les rangées 24–27 (minage) contiennent 8 images chacune. Export à automatiser dans le pipeline (lot 1.4). |
 | A4 | Audio rempli de silence, stéréo redondante, niveaux hétérogènes | Traitement automatisé dans le pipeline (découpe, mono, normalisation, encodage) |
 | A5 | Polices sans accents et ASCII incomplet | Voir §5.11 |
 | A6 | Deux générations coexistent (`Old tiles` / `New tiles`, cultures v1 / v2, arbres) | Choisir explicitement une génération par famille (§8) |
