@@ -3,6 +3,7 @@
 import type { AssetDeclaration, GridAnimation } from './types.ts';
 import { FARMING_DECLARATIONS } from './farming.ts';
 import { FONT_DECLARATIONS } from './fonts.ts';
+import { UI_DECLARATIONS } from './ui.ts';
 
 const CHARACTER_FRAME_MS = 100; // Aseprite source: 100 ms per frame
 const WATER_FRAME_MS = 500; // Aseprite source: 4 frames x 500 ms
@@ -90,25 +91,6 @@ export const ASSET_DECLARATIONS: readonly AssetDeclaration[] = [
     animations: { static: { row: 0, frames: 1, frameMs: CHARACTER_FRAME_MS, loop: false } },
   },
   {
-    kind: 'sprites',
-    id: 'ui.panel',
-    pack: 'sprout-lands.ui-pack',
-    image: { kind: 'png', file: 'UI Sprites/Other UI sprites/Setting menu.png' },
-    // The blank right-hand panel; drawn as a 9-slice (corners and borders fit in 8 px).
-    sprites: { blank: { x: 139, y: 12, width: 106, height: 122, pivot: { x: 0, y: 0 } } },
-  },
-  {
-    kind: 'sprites',
-    id: 'ui.slot',
-    pack: 'sprout-lands.ui-pack',
-    image: { kind: 'png', file: 'emojis/emoji style ui/Inventory_Spritesheet.png' },
-    // Measured: rounded slots, light tone for idle and darker tone for the selected state.
-    sprites: {
-      idle: { x: 281, y: 121, width: 30, height: 32, pivot: { x: 0, y: 0 } },
-      selected: { x: 329, y: 121, width: 30, height: 32, pivot: { x: 0, y: 0 } },
-    },
-  },
-  {
     kind: 'tileset',
     id: 'items.all',
     pack: 'sprout-lands.asset-pack',
@@ -117,4 +99,5 @@ export const ASSET_DECLARATIONS: readonly AssetDeclaration[] = [
   },
   ...FARMING_DECLARATIONS,
   ...FONT_DECLARATIONS,
+  ...UI_DECLARATIONS,
 ];
