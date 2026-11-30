@@ -206,13 +206,13 @@ Cibles initiales, à confirmer par mesure.
 - Navigateurs : Chrome et Edge récents en priorité, Firefox ensuite.
 
 Le poste de développement est très puissant ; ses mesures ne valent pas validation. D'où trois niveaux de contrôle :
-1. **Indicateur automatique** : tests de performance dans Chromium avec un CPU ralenti ×4 (protocole DevTools). Ils couvrent le coût CPU, pas le GPU.
+1. **Indicateurs automatiques** (`pnpm perf`) : Chromium avec le CPU ralenti ×4 (coût CPU), et **rendu GPU logiciel** SwiftShader, plus lent qu'un GPU intégré (coût de remplissage, décision D-11).
 2. **Discipline GPU** sans attendre la machine réelle : atlas uniques par couche, appels de rendu regroupés, surdessin limité, aucun shader coûteux en plein écran.
-3. **Validation sur une machine bureautique réelle** à la fin des phases 2 et 3 (décision D-11).
+3. **Validation sur une machine bureautique réelle** : aucune n'est disponible (D-11) ; elle viendra de testeurs équipés de PC modestes (risque R21). D'ici là, le monde est rendu à la résolution des pixels sources ([ADR 0011](adr/0011-render-the-world-at-source-pixel-resolution.md)), ce qui divise le remplissage par zoom².
 
 | Domaine | Cible |
 |---|---|
-| Images par seconde | **60 stables** en 1080p sur la référence : temps de frame médian ≤ 16,7 ms (1000/60 ; la limite automatique est de 16,8 ms, car les navigateurs arrondissent les horodatages à 0,1 ms), 99e centile ≤ 20 ms, aucune saccade perceptible en déplacement de caméra ; logique et rendu ≤ 8 ms sur le poste de développement à CPU ×4 |
+| Images par seconde | **60 stables** en 1080p sur la référence : temps de frame médian ≤ 16,7 ms (1000/60 ; la limite automatique est de 16,8 ms, car les navigateurs arrondissent les horodatages à 0,1 ms), 99e centile ≤ 20 ms, aucune saccade perceptible en déplacement de caméra ; logique et rendu ≤ 8 ms sur le poste de développement à CPU ×4 ; 99e centile ≤ 20 ms en rendu GPU logiciel |
 | Chargement initial | ≤ 10 Mo compressés avant l'écran titre interactif ; ≤ 5 s sur une connexion de 50 Mbit/s |
 | Mémoire client | ≤ 300 Mo (tas JS et textures) |
 | Réseau | ≤ 5 Ko/s descendant par joueur, île pleine |

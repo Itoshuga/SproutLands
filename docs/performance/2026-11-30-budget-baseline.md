@@ -1,6 +1,6 @@
 # Budgets de performance — mesure de référence du 2026-11-30
 
-> Produite par `pnpm perf` (lot 1.9), sur le code du commit `b02172c`.
+> Produite par `pnpm perf` (lot 1.9). Première mesure au commit `b02172c` ; mise à jour au commit `78df591` (GPU logiciel, [ADR 0011](../architecture/adr/0011-render-the-world-at-source-pixel-resolution.md)).
 > Poste : Intel Core i7-14700KF (28 fils), 32 Go, Node 24.21, PostgreSQL 18 local (Docker).
 > Budgets : [architecture cible §15](../architecture/target-architecture.md#15-budgets-de-performance).
 
@@ -10,20 +10,21 @@ Cette mesure sert de **point de comparaison** : une régression se voit en relan
 
 | Budget | Limite | Mesure | État | Conditions |
 |---|---|---|---|---|
-| Temps de frame médian | ≤ 16,8 ms | 16,7 ms | respecté | Essai de rendu PixiJS, île 10 × 10, 100 entités, 1920 × 1080, CPU ralenti ×4 |
+| Temps de frame médian | ≤ 16,8 ms | 16,7 ms | respecté | Essai de rendu PixiJS, île 10 × 10, 100 entités, 1920 × 1080, monde en basse résolution (ADR 0011), CPU ralenti ×4 |
 | Temps de frame, 99e centile | ≤ 20 ms | 16,8 ms | respecté | Idem ; aucune image au-delà de 20 ms |
-| Logique et rendu par image, 99e centile | ≤ 8 ms | 3,7 ms | respecté | Idem |
+| Logique et rendu par image, 99e centile | ≤ 8 ms | 4,2 ms | respecté | Idem |
+| Temps de frame, 99e centile, GPU logiciel | ≤ 20 ms | 16,8 ms | respecté | Rendu SwiftShader, CPU ×1 ; 66,6 ms en pleine résolution, d’où l’ADR 0011 |
 | Mémoire client | ≤ 300 Mo | 26,6 Mo | respecté | Tas JS 22,6 Mo + atlas 4 Mo |
 | Téléchargement initial | ≤ 10 Mo | — | non mesuré | Pas de client joueur avant la phase 2 |
 | Débit descendant par joueur | ≤ 5 Ko/s | 0,58 Ko/s | respecté | Essai de salle d'île, Colyseus, 4 îles × 8 bots actifs, 20 s |
 | Réveil d'une île, 95e centile | ≤ 1 500 ms | 16 ms | respecté | Île maximale (H-09), 8 personnages ; **part persistance seule** |
-| Sauvegarde atomique, 95e centile | ≤ 50 ms | 34 ms | respecté | Île maximale (H-09), 8 inventaires, 100 sauvegardes |
+| Sauvegarde atomique, 95e centile | ≤ 50 ms | 34 à 42 ms | respecté | Île maximale (H-09), 8 inventaires, 100 sauvegardes ; écart entre deux exécutions |
 | Île vide déchargée | 0 salle | — | non mesuré | Salles de production en phase 2 ; garanti par conception (ADR 0004) |
 
 ## Ce que la mesure apprend
 
-1. **Le rendu a une marge confortable.** 3,7 ms de calcul par image à CPU ×4 pour un budget de 8 ms. Le frein restera le GPU intégré, que seule la machine réelle peut valider (D-11).
-2. **La sauvegarde d'une île maximale tient le budget, sans grande marge.** Elle prend 34 ms, sur une machine puissante avec une base locale. Le coût vient surtout de la taille du document : 468 Ko réécrits à chaque sauvegarde, dont environ 60 % de cultures.
+1. **Le rendu a une marge confortable côté CPU** (environ 4 ms de calcul par image à CPU ×4, pour 8 ms permis). **Côté GPU, le remplissage était le vrai risque** : en rendu logiciel, la pleine résolution tombait à 30 images par seconde. Rendre le monde à la résolution des pixels sources rétablit 60 images par seconde stables ([ADR 0011](../architecture/adr/0011-render-the-world-at-source-pixel-resolution.md)).
+2. **La sauvegarde d'une île maximale tient le budget, sans grande marge.** Elle prend de 34 à 42 ms selon l'exécution, sur une machine puissante avec une base locale. Le coût vient surtout de la taille du document : 468 Ko réécrits à chaque sauvegarde, dont environ 60 % de cultures.
 3. **Le pire cas dépasse le budget.** Quand 8 îles maximales sauvegardent au même instant, le p95 atteint 54 ms (médiane 31 ms). Ce cas reste hors budget, mais il est réaliste sans précaution. D'où le nouveau risque **R20** : volume d'écriture des sauvegardes complètes. Les mesures prévues :
    - ne sauvegarder qu'une île modifiée ;
    - étaler les sauvegardes ;

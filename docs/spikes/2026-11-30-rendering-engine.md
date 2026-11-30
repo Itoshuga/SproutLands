@@ -107,3 +107,20 @@ L'**autotile** est juste dans les deux moteurs : rivages arrondis avec écume, c
 2. **Le canvas est fidèle par construction** : il partage l'atlas, l'extrusion, l'échelle entière et l'arrondi au pixel du monde. En DOM, chaque élément demande des contournements (image séparée par sprite, ajustement fin de la ligne de base du texte), fragiles selon le navigateur et le moteur de rendu des polices du système.
 3. **Le DOM apporte gratuitement l'accessibilité** (boutons sémantiques, focus natif) et la saisie de texte, que le canvas n'offre pas.
 4. **Décision** ([ADR 0008](../architecture/adr/0008-game-ui-rendered-in-canvas.md)) : les interfaces de jeu en pixel art sont **rendues dans le canvas**. Elles s'accompagnent d'un **gestionnaire de focus unique** pour le clavier et la manette, d'une **couche sémantique DOM invisible** pour les technologies d'assistance, et de **champs DOM natifs** pour la saisie de texte (chat, nommage, connexion).
+
+---
+
+## Suivi — rendu en basse résolution (décision D-11)
+
+> Reproduire : `pnpm assets:build`, puis `pnpm --filter @cozy/spike-rendering measure:lowres`. Décision : [ADR 0011](../architecture/adr/0011-render-the-world-at-source-pixel-resolution.md).
+
+Faute de PC bureautique (D-11), la scène PixiJS a été mesurée avec un second substitut pessimiste : le **rendu WebGL logiciel** (SwiftShader), qui dessine sur le CPU. Le mode `lowres=1` rend le monde à un pixel par pixel source (480 × 270 au zoom ×4), puis le navigateur l'agrandit par 4 en plus proche voisin.
+
+| Configuration (1920 × 1080, zoom ×4, 100 entités) | Médiane | 99e centile | Images > 20 ms | Calcul JS (p99) | Blocs 4 × 4 non uniformes |
+|---|---|---|---|---|---|
+| GPU réel (RX 6950 XT), CPU ×4, pleine résolution | 16,7 ms | 16,8 ms | 0 | 4,1 ms | 0 |
+| GPU réel, CPU ×4, basse résolution | 16,7 ms | 16,8 ms | 0 | 4,3 ms | 0 |
+| GPU logiciel, pleine résolution | 33,3 ms | 66,6 ms | 252 | 1,7 ms | 0 |
+| GPU logiciel, basse résolution | 16,7 ms | 16,8 ms | 0 | 1,3 ms | 0 |
+
+**Lecture** : en rendu logiciel, le coût vient du remplissage des pixels écran (eau, terrains et entités superposés), pas du JavaScript. Rendre le monde à la résolution des pixels sources divise ce remplissage par 16 et rétablit 60 images par seconde stables, avec une image identique. La règle est adoptée par l'[ADR 0011](../architecture/adr/0011-render-the-world-at-source-pixel-resolution.md).
