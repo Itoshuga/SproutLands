@@ -37,9 +37,10 @@ export function createIslandRoutes(deps: IslandRoutesDependencies): (request: Re
 
   async function me(request: Request): Promise<Response> {
     if (request.method !== 'GET') return jsonResponse(405, { error: 'method_not_allowed' });
+    // Asking "who am I" while signed out is a normal question, not an error.
     const account = await auth.session(request);
-    if (!account) return jsonResponse(401, { error: 'unauthenticated' });
-    return jsonResponse(200, { email: account.email, player: await findPlayer(db, account.accountId) });
+    if (!account) return jsonResponse(200, { signedIn: false });
+    return jsonResponse(200, { signedIn: true, email: account.email, player: await findPlayer(db, account.accountId) });
   }
 
   async function create(request: Request): Promise<Response> {

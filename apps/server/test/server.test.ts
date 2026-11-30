@@ -167,7 +167,7 @@ describe.skipIf(!DATABASE_URL)('server application on PostgreSQL', () => {
       email: string;
       player: unknown;
     };
-    expect(me).toEqual({ email: 'eve@example.com', player: null });
+    expect(me).toEqual({ signedIn: true, email: 'eve@example.com', player: null });
 
     const invalid = await post('/api/island', cookie, { characterName: 'E', islandName: 'Île@home' });
     expect([invalid.status, await invalid.json()]).toEqual([
@@ -203,7 +203,7 @@ describe.skipIf(!DATABASE_URL)('server application on PostgreSQL', () => {
   it('refuses island creation without a session or from a foreign origin', async () => {
     const names = { characterName: 'Gus', islandName: 'Île Verte' };
     expect((await post('/api/island', '', names)).status).toBe(401);
-    expect((await fetch(`${base}/api/me`)).status).toBe(401);
+    expect(await (await fetch(`${base}/api/me`)).json()).toEqual({ signedIn: false });
     const cookie = await signIn('gus@example.com');
     expect((await post('/api/island', cookie, names, 'https://evil.example')).status).toBe(403);
   });
