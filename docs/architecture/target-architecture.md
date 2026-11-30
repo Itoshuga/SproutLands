@@ -101,6 +101,18 @@ Règles de dépendance : `shared` ne dépend de rien. `content` ne dépend que d
 
 ### 6.1 API HTTP
 
+Routes en place (lots 1.7, 2.1 et 2.3, `apps/server`) :
+
+| Route | Rôle |
+|---|---|
+| `GET /api/health` | 200 si la base répond, 503 sinon |
+| `/api/auth/*` | Lien magique, session, déconnexion (Better Auth) |
+| `GET /api/me` | `{ signedIn: false }`, ou l'e-mail, le personnage et l'île du compte |
+| `POST /api/island` | Création de l'île unique : 201 si elle est créée, 200 avec l'île existante sinon |
+| `POST /api/game/ticket` | Ticket de connexion au jeu, pour sa propre île |
+
+Les mutations exigent une session et une origine de confiance. Les noms sont normalisés et validés par les règles partagées (`packages/shared/src/names.ts`).
+
 Comptes et sessions, création de l'île unique, invitations (code révocable, stocké haché), rôles et permissions, émission du ticket de connexion au jeu. Toutes les mutations sont transactionnelles et acceptent une clé d'idempotence.
 
 ### 6.2 Cycle de vie d'une salle d'île
@@ -139,6 +151,7 @@ stateDiagram-v2
 
 - Chaque requête porte un `requestId` client. La salle garde les derniers identifiants traités par joueur et renvoie le même résultat en cas de réémission. Pour le niveau A, la clé est aussi stockée en base (contrainte d'unicité).
 - Une déconnexion conserve l'entité du joueur pendant un délai (proposé : 30 s). À la reconnexion, le client reçoit un instantané complet, puis les deltas.
+- **Création de l'île** : l'île est unique par compte, donc l'opération est idempotente par nature. La transaction verrouille la ligne du compte, ce qui sérialise les requêtes concurrentes ; toute requête répétée reçoit l'île existante, et les contraintes d'unicité restent le dernier rempart (testé : dix requêtes simultanées, une seule île). Un registre générique de clés d'idempotence arrivera avec la première opération de niveau A qui n'est pas unique par compte (extensions, phase 4).
 - Un personnage ne peut être présent que dans **une seule** salle à la fois (verrou de session). C'est ce qui permet à la salle d'être l'unique écrivain de son inventaire personnel.
 
 ## 7. Modèle réseau
