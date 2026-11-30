@@ -1,4 +1,6 @@
 // Measurement harness shared by both engines and driven by scripts/measure.ts through `window.spike`.
+// Frame statistics come from @cozy/telemetry's FrameMonitor, the one the game client will use.
+import { FrameMonitor } from '@cozy/telemetry';
 
 export interface FrameStats {
   frames: number;
@@ -44,10 +46,6 @@ export function webglRenderer(): string {
   return info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : String(gl.getParameter(gl.RENDERER));
 }
 
-function percentile(sorted: number[], p: number): number {
-  return sorted[Math.min(sorted.length - 1, Math.floor((p / 100) * sorted.length))] ?? 0;
-}
-
 // Counts WebGL draw calls. Installed when this module loads, before any engine creates its context.
 let drawCalls = 0;
 for (const proto of [WebGL2RenderingContext.prototype, WebGLRenderingContext.prototype]) {
@@ -61,57 +59,53 @@ for (const proto of [WebGL2RenderingContext.prototype, WebGLRenderingContext.pro
   }
 }
 
-let workStart = -1;
-let workSamples: number[] | null = null;
+let monitor: FrameMonitor | null = null;
 
 /** Engines call these around their per-frame update and render. */
 export const work = {
-  start: (): void => {
-    workStart = performance.now();
-  },
-  end: (): void => {
-    if (workStart >= 0 && workSamples) workSamples.push(performance.now() - workStart);
-    workStart = -1;
-  },
+  start: (): void => monitor?.beginWork(performance.now()),
+  end: (): void => monitor?.endWork(performance.now()),
 };
+
+// A hidden tab stops rendering: the gap is not a hitch the player saw.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) monitor?.pause();
+});
 
 /**
  * Records requestAnimationFrame intervals (what the player perceives, capped by the display refresh
  * rate) and the engine's CPU work per frame (which reveals the remaining headroom).
  */
 export function measureFrames(durationMs: number): Promise<FrameStats> {
-  workSamples = [];
+  const current = new FrameMonitor({ capacity: Math.ceil(durationMs / 1000) * 500 }); // up to 500 Hz displays
+  monitor = current;
   const drawCallsAtStart = drawCalls;
   return new Promise((resolve) => {
-    const deltas: number[] = [];
-    let last = -1;
     let start = -1;
     const tick = (now: number): void => {
       if (start < 0) start = now;
-      if (last >= 0) deltas.push(now - last);
-      last = now;
+      current.frame(now);
       if (now - start < durationMs) {
         requestAnimationFrame(tick);
         return;
       }
-      const sorted = [...deltas].sort((a, b) => a - b);
-      const workSorted = [...(workSamples ?? [])].sort((a, b) => a - b);
-      workSamples = null;
+      monitor = null;
+      const report = current.report();
       const memory = (performance as Performance & { memory?: { usedJSHeapSize: number } }).memory;
       const round = (n: number): number => Math.round(n * 100) / 100;
       resolve({
-        frames: deltas.length,
-        workMedianMs: round(percentile(workSorted, 50)),
-        workP95Ms: round(percentile(workSorted, 95)),
-        workP99Ms: round(percentile(workSorted, 99)),
-        workMaxMs: round(workSorted.at(-1) ?? 0),
-        medianMs: round(percentile(sorted, 50)),
-        p95Ms: round(percentile(sorted, 95)),
-        p99Ms: round(percentile(sorted, 99)),
-        maxMs: round(sorted.at(-1) ?? 0),
-        over20Ms: deltas.filter((d) => d > 20).length,
-        fps: round((deltas.length * 1000) / (now - start)),
-        drawCallsPerFrame: round((drawCalls - drawCallsAtStart) / Math.max(1, deltas.length)),
+        frames: report.frames,
+        workMedianMs: round(report.workMs.p50),
+        workP95Ms: round(report.workMs.p95),
+        workP99Ms: round(report.workMs.p99),
+        workMaxMs: round(report.workMs.max),
+        medianMs: round(report.frameMs.p50),
+        p95Ms: round(report.frameMs.p95),
+        p99Ms: round(report.frameMs.p99),
+        maxMs: round(report.frameMs.max),
+        over20Ms: report.over20Ms,
+        fps: round((report.frames * 1000) / (now - start)),
+        drawCallsPerFrame: round((drawCalls - drawCallsAtStart) / Math.max(1, report.frames)),
         heapMb: memory ? round(memory.usedJSHeapSize / 1048576) : null,
       });
     };

@@ -1,0 +1,12 @@
+{
+  "name": "@cozy/telemetry",
+  "private": true,
+  "description": "Measurement primitives shared by the client and the server: frame monitor, metrics registry (Prometheus text format), performance budgets. No dependency, no platform API.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p ."
+  }
+}

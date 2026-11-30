@@ -216,6 +216,8 @@ importers:
 
   packages/shared: {}
 
+  packages/telemetry: {}
+
   spikes/island-room:
     dependencies:
       '@colyseus/core':
@@ -255,6 +257,9 @@ importers:
       '@cozy/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      '@cozy/telemetry':
+        specifier: workspace:*
+        version: link:../../packages/telemetry
       phaser:
         specifier: ^4.2.1
         version: 4.2.1

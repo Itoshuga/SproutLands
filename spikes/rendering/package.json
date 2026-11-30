@@ -13,6 +13,7 @@
     "@cozy/asset-pipeline": "workspace:*",
     "@cozy/image-io": "workspace:*",
     "@cozy/shared": "workspace:*",
+    "@cozy/telemetry": "workspace:*",
     "phaser": "^4.2.1",
     "pixi.js": "^8.23.0"
   },
