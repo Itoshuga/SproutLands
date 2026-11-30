@@ -1,0 +1,108 @@
+# Roadmap de production
+
+> Statut : proposition (2026-11-30), à confronter aux décisions en attente ([registre](decision-log.md)). Les phases suivent CLAUDE.md §22. La qualité, les tests, les licences et le multijoueur s'appliquent **dès la première ligne de code**, et non en fin de phase.
+> Chaque phase se termine par une **revue** : démonstration jouable, tests exécutés (commandes et résultats consignés), mise à jour des documents, ADR acceptés.
+
+## 0. Vue d'ensemble et dépendances
+
+```mermaid
+flowchart TD
+  P0[Phase 0 — Audit et préproduction ✅] --> P1[Phase 1 — Fondations et spikes]
+  P1 --> P2[Phase 2 — Monde, personnage, multijoueur natif]
+  P2 --> P3[Phase 3 — Vertical slice]
+  P3 --> P4[Phase 4 — Construction et extensions]
+  P3 --> P5[Phase 5 — Progression]
+  P4 --> P6[Phase 6 — Économie interne]
+  P5 --> P6
+  P6 --> P7[Phase 7 — Élevage, pêche, automatisation]
+  P6 --> P8[Phase 8 — Communauté]
+  P7 --> P9[Phase 9 — Polish et lancement]
+  P8 --> P9
+  P9 --> PC[Phase commerciale]
+  A[Piste art originale : paper doll, PNJ, eau, particules, glyphes] -.-> P3
+  A -.-> P5
+  S[Piste audio : identité sonore] -.-> P3
+  L[Piste licences : preuves, confirmations écrites] -.-> P3
+  L -.-> P9
+```
+
+## Phase 0 — Audit et préproduction ✅ (cette livraison)
+
+Livrables : audit technique, inventaire des assets et outil d'audit testé, registre des licences, architecture cible, ADR, modèle de données, GDD v0.1, roadmap, registre des risques et des décisions.
+
+## Phase 1 — Fondations et spikes
+
+**Préalables (décisions du porteur du projet)** : visibilité du dépôt (L1), accord pour lancer les spikes sur la stack proposée (ADR 0003), configuration PC de référence, disponibilité d'Aseprite pour les exports.
+
+| Lot | Contenu | Critères d'acceptation |
+|---|---|---|
+| 1.1 Socle du dépôt | Workspaces pnpm, TypeScript strict, lint et format, Vitest, CI GitHub Actions (typage, lint, tests), README de développement | CI verte sur une PR de démonstration ; une commande unique lance les tests |
+| 1.2 Spike rendu (T1, T2) | Île 10 × 10 en couches avec autotile 47, eau animée, 100 entités animées, zoom entier ; panneau d'inventaire en DOM et en canvas | Rapport chiffré (temps de frame, mémoire, netteté par captures à ×2–×6) ; ADR 0003 et 0005 acceptés ou remplacés |
+| 1.3 Spike salle d'île (T3, T4) | Salle d'île avec bail et époque, checkpoint atomique, 8 bots, crash et reprise | Rapport chiffré (mémoire et CPU par salle, latence, durée de checkpoint) ; scénario « ancien détenteur réveillé » rejeté ; ADR 0004 accepté ou remplacé |
+| 1.4 Pipeline d'assets v0 | Manifeste source (identifiants stables, régions, pivots, animations, provenance), atlas avec extrusion, traitement audio, contrôles bloquants ; export du minage | Le build échoue pour un asset sans provenance, un pivot manquant ou un glyphe manquant ; les atlas ne contiennent que les sprites référencés |
+| 1.5 Contenu | Schémas (objets, cultures, recettes, outils), validation, `content_version` | Contenu invalide rejeté au build et au démarrage serveur, avec un message précis |
+| 1.6 Persistance | PostgreSQL (Docker Compose), migrations, tables compte, île, baux, sessions | Tests d'intégration sur base réelle ; **une restauration de sauvegarde exécutée et documentée** |
+| 1.7 Authentification | Solution retenue (T5), session, ticket WebSocket à usage unique | Connexion, déconnexion, ticket expiré refusé, aucun secret dans le bundle client (vérifié) |
+| 1.8 Outils internes | Visualiseur de sprites et d'animations alimenté par le manifeste ; routes de développement protégées | Toutes les animations du personnage lisibles avec leur pivot ; outils absents du build joueur (vérifié) |
+| 1.9 Instrumentation | Compteur de temps de frame côté client, métriques des salles côté serveur | Budgets de l'architecture mesurables automatiquement |
+
+## Phase 2 — Monde, personnage, multijoueur natif
+
+| Objectif | Critères d'acceptation |
+|---|---|
+| Île de départ 10 × 10 composée à la main, océan vivant (écume animée, scintillements), rivages corrects | Revue visuelle ; aucun raccord incohérent (outil d'aperçu) |
+| Caméra, déplacement fluide, collisions, animations des 4 directions, sélection de case | Ressenti validé en *playtest* interne ; pas de flou ni de scintillement de caméra (captures automatisées) |
+| Création de l'île unique, sauvegarde, reconnexion | Une seule île par compte même en cas de double clic ou de requêtes répétées (test) |
+| Présence multijoueur : prédiction locale, interpolation des distants, réconciliation | Jouable à 150 ms de latence et 2 % de perte (simulateur réseau) ; triche de vitesse rejetée (test) |
+| Déchargement et réveil d'île | Réveil ≤ 1,5 s (p95) ; île vide sans coût processeur (mesure) |
+| 8 joueurs | 60 images par seconde avec 8 joueurs sur la configuration de référence |
+
+## Phase 3 — Boucle fondamentale (*vertical slice*)
+
+Périmètre et critères : [GDD §5](../design/game-design-document.md#5-vertical-slice-phase-3--périmètre).
+Prérequis : **solution de police française** (extension ou police OFL), **premiers sons originaux ou sous licence vérifiée**, statut de licence des assets utilisés.
+
+Tests obligatoires : récolte concurrente, réémission après coupure, crash pendant un checkpoint, déconnexion du propriétaire, réveil d'île froide, progression hors ligne (horloge simulée), conservation des objets (tests de propriété).
+
+## Phase 4 — Construction et extensions
+
+Placement, déplacement et retrait avec aperçu ; maison modulaire (tileset bois) ; décoration ; **modules d'extension** (interface, coût, conditions, gabarits faits main) ; permissions collectives.
+Acceptation : raccords testés automatiquement pour chaque gabarit et chaque côté ; 8 joueurs construisant simultanément sans conflit ni perte ; extension refusée hors règles (test) ; sauvegarde et restauration d'une île étendue.
+
+## Phase 5 — Progression
+
+Métiers et compétences (complémentaires, sans bloquer le jeu en solo), recettes, collections, quêtes légères, succès, **cosmétiques gratuits** et système « paper doll » ; début de la vie du monde (cycle jour/nuit).
+Acceptation : progression non linéaire vérifiée (plusieurs chemins d'objectifs) ; un joueur solo peut tout débloquer ; cosmétiques gratuits de qualité dans chaque famille.
+
+## Phase 6 — Économie interne
+
+Monnaie, ventes aux PNJ, sources et puits documentés, journal en partie double, tableau de bord des flux, équilibrage par données. Les échanges entre joueurs ne viennent **qu'après** les tests d'intégrité et de sécurité.
+Acceptation : registre toujours équilibré (audit automatique) ; simulation économique sur des joueurs synthétiques sans dérive inflationniste au-delà du seuil fixé.
+
+## Phase 7 — Élevage, pêche, automatisation
+
+Poules et vaches (assets présents), pêche (assets Early Access : licence à confirmer), machines de transformation, gestion hors ligne des productions.
+Acceptation : production hors ligne exacte (horloge simulée) ; les machines ne rendent pas l'action manuelle obsolète (revue d'équilibrage).
+
+## Phase 8 — Communauté
+
+Bateau (assets présents), hub, visites d'îles avec autorisations, signalement et blocage, événements ; marché public seulement après validation de sécurité et d'équilibre.
+Acceptation : séparation stricte des instances privées et publiques ; tests de charge sur plusieurs îles et un hub.
+
+## Phase 9 — Polish, validation, lancement
+
+UX, audio complet, direction artistique originale, accessibilité, localisation, sécurité (revue), tests de charge (plusieurs îles × 8 joueurs), télémétrie minimale, déploiement, procédures d'exploitation.
+Acceptation : le jeu est **intéressant sans aucune monétisation** (*playtests*) ; toutes les licences sont levées pour les assets publiés.
+
+## Phase commerciale (distincte)
+
+Boutique cosmétique, packs fondateurs, soutien mensuel. Seulement après la validation juridique (protection des consommateurs, fiscalité, mineurs, RGPD) et l'absence vérifiée de tout avantage mécanique.
+
+## Pistes transverses
+
+| Piste | Échéance critique | Contenu |
+|---|---|---|
+| Art original | Avant la phase 3 (eau, particules, glyphes), la phase 5 (paper doll, PNJ) et la phase commerciale (cosmétiques) | Palette maîtresse, conventions, création dans le style du pack |
+| Audio | Avant la phase 3 | Sons d'outils, de pas, de récolte, d'interface, d'ambiance ; puis musique |
+| Licences | Avant toute version publique | Preuves d'achat, confirmation écrite Early Access et audio, crédits |
+| Accessibilité et localisation | Dès la phase 1 (architecture), contrôlées à chaque phase | Touches remappables, AZERTY/QWERTY, taille d'interface, réduction des effets, informations non dépendantes de la couleur |
