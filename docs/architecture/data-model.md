@@ -1,0 +1,368 @@
+# Modèle de données (proposition)
+
+> Statut : **proposition** de préproduction (2026-11-30), à affiner pendant la phase 1. Les esquisses SQL visent PostgreSQL et servent à fixer les frontières, les clés et les contraintes, pas la syntaxe définitive.
+> Contexte : [architecture cible](target-architecture.md), [ADR 0004](adr/0004-authoritative-island-rooms-and-durable-checkpoints.md).
+
+## 1. Domaines et responsabilités d'écriture
+
+| Domaine | Contenu | Qui écrit |
+|---|---|---|
+| Identité / compte | Compte, identités de connexion, sessions, préférences de compte | API HTTP (module d'authentification) |
+| Personnage | Apparence, inventaire personnel, barre d'outils, compétences, recettes connues, collections, quêtes, succès | La salle qui détient le verrou de session du personnage |
+| Île | Terrain, modules, objets placés, cultures, ressources, coffres | La salle qui détient le bail de l'île |
+| Accès | Membres, rôles, permissions, invitations, bannissements | API HTTP (transactions de niveau A) ; la salle applique les changements à chaud |
+| Économie | Soldes, journal en partie double | Salle ou API, toujours en transaction de niveau A |
+| Contenu | Définitions d'objets, cultures, recettes, outils, gabarits de modules | Dépôt Git (`packages/content`), versionné ; jamais modifié en base |
+| Cosmétique (futur) | Catalogue cosmétique, droits (*entitlements*) | Attributions gratuites par le serveur de jeu ; achats par le processus de paiement serveur (phase commerciale) |
+| Audit | Journal des actions sensibles (rôles, invitations, extensions, suppressions, restaurations) | API et salles |
+
+**Identifiants** : les entités persistantes ont un UUID (v7, triable dans le temps). Les définitions de contenu ont un **identifiant texte stable** (`crop.carrot`, `item.wood`) qui ne change jamais une fois publié. Un renommage se fait par migration explicite.
+
+## 2. Esquisse relationnelle
+
+### 2.1 Compte et personnage
+
+```sql
+create table accounts (
+  id          uuid primary key,
+  status      text not null check (status in ('active', 'suspended', 'pending_deletion', 'deleted')),
+  locale      text not null default 'fr',
+  created_at  timestamptz not null default now(),
+  deleted_at  timestamptz
+);
+
+-- E-mail, OAuth et sessions relèvent du module d'authentification : l'e-mail n'est stocké qu'ici.
+create table auth_identities (
+  provider    text not null,              -- 'email', 'discord', 'google'…
+  subject     text not null,              -- identifiant chez le fournisseur ou e-mail normalisé
+  account_id  uuid not null references accounts (id),
+  primary key (provider, subject)
+);
+
+-- Un personnage par compte au lancement ; table distincte pour pouvoir évoluer.
+create table characters (
+  id            uuid primary key,
+  account_id    uuid not null unique references accounts (id),
+  display_name  text not null,
+  appearance    jsonb not null,           -- couches visuelles : identifiants cosmétiques gratuits ou possédés
+  created_at    timestamptz not null default now()
+);
+
+-- État personnel écrit au checkpoint par la salle qui détient le verrou de session.
+create table character_state (
+  character_id    uuid primary key references characters (id),
+  schema_version  int not null,
+  inventory       jsonb not null,         -- emplacement → { item, qty, data }
+  toolbar         jsonb not null,
+  skills          jsonb not null,         -- { skill_id: xp }
+  unlocks         jsonb not null,         -- recettes connues, entrées de collection découvertes
+  quests          jsonb not null,
+  updated_at      timestamptz not null
+);
+```
+
+L'inventaire est stocké en **document**. Il est toujours lu et écrit d'un bloc, dans la même transaction que l'île : c'est ce qui garantit la conservation des objets. Les quantités et la capacité sont validées par `packages/shared`. Les analyses passent par des agrégats, pas par des requêtes sur chaque emplacement.
+
+### 2.2 Île, modules et baux
+
+```sql
+create table islands (
+  id                uuid primary key,
+  owner_account_id  uuid not null unique references accounts (id),   -- une seule île par compte
+  name              text not null,
+  seed              bigint not null,
+  status            text not null check (status in ('active', 'pending_deletion', 'deleted')),
+  created_at        timestamptz not null default now()
+);
+
+create table island_state (
+  island_id        uuid primary key references islands (id),
+  schema_version   int not null,
+  content_version  text not null,
+  state_version    bigint not null,        -- incrémenté à chaque checkpoint
+  document         jsonb not null,         -- état du monde (§3)
+  saved_at         timestamptz not null
+);
+
+-- Points de restauration (rétention limitée, ex. 7 jours glissants plus un point avant chaque migration).
+create table island_state_snapshots (
+  island_id      uuid not null references islands (id),
+  state_version  bigint not null,
+  document       jsonb not null,
+  reason         text not null check (reason in ('periodic', 'before_migration', 'before_restore', 'manual')),
+  created_at     timestamptz not null default now(),
+  primary key (island_id, state_version)
+);
+
+-- Registre faisant foi des modules débloqués (opération de niveau A, coût traçable).
+create table island_modules (
+  island_id         uuid not null references islands (id),
+  mx                int not null,
+  my                int not null,
+  template_id       text not null,         -- gabarit de contenu du module
+  unlocked_at       timestamptz not null,
+  unlocked_by       uuid references characters (id),
+  ledger_entry_id   uuid references ledger_entries (id),
+  primary key (island_id, mx, my)
+);
+
+-- Écrivain unique (ADR 0004) : jetons de clôture strictement croissants.
+create table island_leases (
+  island_id   uuid primary key references islands (id),
+  holder_id   text not null,               -- processus et salle
+  epoch       bigint not null,
+  expires_at  timestamptz not null
+);
+
+create table character_sessions (
+  character_id  uuid primary key references characters (id),
+  island_id     uuid not null references islands (id),
+  holder_id     text not null,
+  epoch         bigint not null,
+  expires_at    timestamptz not null
+);
+```
+
+`island_modules` et le document d'île sont écrits dans la **même transaction**. Au chargement, une incohérence (module listé sans terrain, ou l'inverse) bloque l'île et déclenche une alerte : on ne corrige jamais silencieusement.
+
+### 2.3 Accès et permissions
+
+```sql
+create table island_members (
+  island_id    uuid not null references islands (id),
+  account_id   uuid not null references accounts (id),
+  role         text not null check (role in ('owner', 'member', 'visitor')),
+  permissions  int not null,               -- masque : BUILD, HARVEST, USE_SHARED_CHESTS, INVITE, MANAGE
+  added_by     uuid references accounts (id),
+  added_at     timestamptz not null default now(),
+  primary key (island_id, account_id)
+);
+
+create table island_invites (
+  id           uuid primary key,
+  island_id    uuid not null references islands (id),
+  code_hash    bytea not null unique,      -- le code en clair n'est jamais stocké
+  role         text not null check (role in ('member', 'visitor')),
+  permissions  int not null,
+  max_uses     int,
+  uses         int not null default 0,
+  expires_at   timestamptz,
+  revoked_at   timestamptz,
+  created_by   uuid not null references accounts (id),
+  created_at   timestamptz not null default now()
+);
+
+create table island_bans (
+  island_id   uuid not null references islands (id),
+  account_id  uuid not null references accounts (id),
+  reason      text,
+  created_at  timestamptz not null default now(),
+  primary key (island_id, account_id)
+);
+
+create table audit_log (
+  id           uuid primary key,
+  island_id    uuid references islands (id),
+  actor        uuid references accounts (id),
+  action       text not null,              -- 'role_changed', 'invite_revoked', 'module_unlocked', 'island_restored'…
+  details      jsonb not null,
+  occurred_at  timestamptz not null default now()
+);
+```
+
+Permissions par défaut (proposition) :
+
+| Permission | Propriétaire | Membre | Visiteur |
+|---|---|---|---|
+| Se déplacer, interagir sans modifier | ✓ | ✓ | ✓ |
+| Récolter, cultiver | ✓ | ✓ | — |
+| Construire, placer, retirer | ✓ | ✓ (réglable) | — |
+| Utiliser les coffres partagés | ✓ | ✓ (réglable) | — |
+| Inviter | ✓ | réglable | — |
+| Gérer (rôles, extensions, réglages) | ✓ | — | — |
+| Supprimer l'île | ✓ (confirmation forte) | — | — |
+
+La révocation d'un membre prend effet **immédiatement** : la salle est notifiée, retire les permissions et éjecte le joueur s'il est connecté.
+
+### 2.4 Économie (registre en partie double)
+
+```sql
+create table currency_accounts (
+  id           uuid primary key,
+  owner_kind   text not null check (owner_kind in ('character', 'island', 'system')),
+  owner_id     uuid,                         -- null pour les comptes système
+  system_code  text unique,                  -- 'source.npc_shop', 'sink.expansion'… (owner_kind = 'system')
+  currency     text not null,                -- 'gold'
+  balance      bigint not null,
+  check (owner_kind = 'system' or balance >= 0),
+  check ((owner_kind = 'system') = (system_code is not null))
+);
+
+create table ledger_entries (
+  id               uuid primary key,
+  idempotency_key  text not null unique,     -- une opération n'est appliquée qu'une fois
+  kind             text not null,            -- 'npc_sale', 'quest_reward', 'craft_fee', 'module_unlock', 'transfer'…
+  island_id        uuid references islands (id),
+  actor            uuid references characters (id),
+  content_version  text not null,
+  details          jsonb not null,
+  occurred_at      timestamptz not null default now()
+);
+
+create table ledger_lines (
+  entry_id             uuid not null references ledger_entries (id),
+  currency_account_id  uuid not null references currency_accounts (id),
+  delta                bigint not null,
+  primary key (entry_id, currency_account_id)
+);
+-- Invariant : pour chaque écriture, somme(delta) = 0 (contrôlé dans la transaction et par un audit périodique).
+```
+
+- Les **comptes système** matérialisent les sources (création de monnaie) et les puits (retrait). Leur solde cumulé mesure directement l'inflation.
+- Les transferts d'objets de valeur (échanges, coffres partagés) sont tracés dans un journal `item_transfers` de même principe : clé d'idempotence, acteur, objet, quantité, origine, destination.
+- **Trésorerie d'île** : le schéma la permet (`owner_kind = 'island'`), mais son existence relève d'une décision de design (registre des décisions).
+
+### 2.5 Droits cosmétiques (conçus maintenant, implémentés en phase commerciale)
+
+```sql
+create table entitlements (
+  id             uuid primary key,
+  account_id     uuid not null references accounts (id),
+  cosmetic_id    text not null,             -- identifiant stable du catalogue cosmétique
+  source         text not null check (source in ('earned', 'purchase', 'event', 'founder_pack', 'compensation')),
+  source_ref     text,                      -- quête, achat, événement…
+  granted_at     timestamptz not null default now(),
+  revoked_at     timestamptz,
+  revoke_reason  text,
+  unique (account_id, cosmetic_id, source, source_ref)
+);
+-- Phase commerciale uniquement : purchases (provider_payment_id unique), payment_events (provider_event_id unique).
+```
+
+Ces tables sont **séparées de l'inventaire de jeu**. Aucune table de gameplay ne référence un achat. Aucun chemin de code ne convertit un droit ou un achat en monnaie, en ressource ou en capacité. Un objet cosmétique placé sur une île coopérative mémorise `placed_by` et `cosmetic_id`. Si son propriétaire quitte l'île ou perd le droit, l'objet est rendu au stockage de son propriétaire, et non transféré (règle à confirmer avant la boutique).
+
+## 3. Document d'état d'île
+
+```jsonc
+{
+  "schemaVersion": 1,
+  "contentVersion": "0.1.0",
+  "spawn": { "x": 4, "y": 6 },                      // zone d'arrivée sûre
+  "dock":  { "x": 9, "y": 5, "facing": "east" },    // emplacement réservé au futur bateau
+  "modules": {
+    "0,0": {
+      "templateId": "module.start",
+      "terrain": {                                  // couches 10 × 10, encodage compact (RLE puis base64)
+        "ground": "…",                              // sable/terre (masque terrestre du module)
+        "grass": "…", "darkGrass": "…", "tilled": "…", "path": "…"
+      }
+    }
+  },
+  "objects": [                                       // tout ce qui a une emprise et un identifiant
+    {
+      "id": "0190…", "def": "station.workbench", "x": 6, "y": 3,
+      "placedBy": "<account>", "ownership": { "kind": "island" }
+    },
+    {
+      "id": "0191…", "def": "storage.chest.oak", "x": 2, "y": 7,
+      "ownership": { "kind": "shared" }, "inventory": [ { "item": "item.wood", "qty": 12 } ]
+    }
+  ],
+  "crops": [
+    {
+      "x": 5, "y": 6, "def": "crop.carrot", "plantedBy": "<character>",
+      "progressMs": 180000, "progressUpdatedAt": "2026-11-30T10:00:00Z", "wateredUntil": "2026-11-30T14:00:00Z"
+    }
+  ],
+  "resources": [
+    { "x": 1, "y": 2, "def": "resource.tree.oak", "hp": 3, "respawnAt": null }
+  ]
+}
+```
+
+- **Rattrapage d'une culture** : `progressMs += durée de chevauchement entre [progressUpdatedAt, maintenant] et [.., wateredUntil]`. Une culture non arrosée **met sa croissance en pause** et ne meurt pas. Fonction pure, testée avec des horloges simulées.
+- **Rendu du terrain** : les tuiles d'autotile (47 variantes) ne sont **pas stockées**. Elles sont calculées à partir des couches et du masque terrestre de toute l'île, ce qui garantit des raccords continus après extension.
+
+## 4. Coordonnées et règles d'extension
+
+- Coordonnées de tuile globales entières `(tx, ty)`. Un module couvre `mx·10 ≤ tx < mx·10 + 10`. Le module de départ est `(0, 0)`.
+- **Placement d'un module** (validé côté serveur, niveau A) :
+  1. Le module n'existe pas encore.
+  2. Il est adjacent orthogonalement à au moins un module existant (l'île reste connexe).
+  3. Il est dans les bornes `|mx|, |my| ≤ R` (R configurable).
+  4. Les conditions de déblocage (progression) sont remplies et le coût est payé, avec une écriture au registre.
+- **Composition** : le terrain d'un nouveau module provient d'un **gabarit** choisi de façon déterministe (graine de l'île et position). Les gabarits sont conçus à la main pour la qualité de level design. Ajouter un module ne modifie **que** le nouveau module : les objets et cultures existants ne sont jamais déplacés ni écrasés. Seul l'affichage des rivages voisins est recalculé.
+- **Contrôle automatique** : pour chaque gabarit et chaque côté, un test et un outil d'aperçu vérifient que le raccord ne produit ni tuile orpheline ni rivage incohérent.
+
+## 5. Progression personnelle et progression d'île
+
+| Élément | Portée | Remarque |
+|---|---|---|
+| Inventaire, barre d'outils | Personnel | Suit le joueur d'île en île |
+| Compétences, recettes connues, collections, quêtes, succès | Personnel | — |
+| Monnaie | Personnel ; trésorerie d'île optionnelle | Décision de design en attente |
+| Terrain, modules, objets placés, cultures, ressources | Île | — |
+| Coffres partagés | Île | Contributions et retraits journalisés |
+| Coffres personnels placés | Emplacement : île ; contenu : propriétaire | Accès réservé au propriétaire |
+| Améliorations d'île (bâtiments débloqués) | Île | — |
+| Apparence, droits cosmétiques | Compte | Jamais transférables au lancement |
+
+## 6. Contenu piloté par les données (exemples)
+
+```json
+{
+  "id": "crop.carrot",
+  "seedItem": "item.seed.carrot",
+  "produce": { "item": "item.carrot", "min": 1, "max": 2 },
+  "growthMs": 600000,
+  "stages": [
+    { "atProgress": 0.0, "sprite": "crop.carrot.stage0" },
+    { "atProgress": 0.25, "sprite": "crop.carrot.stage1" },
+    { "atProgress": 0.5, "sprite": "crop.carrot.stage2" },
+    { "atProgress": 0.75, "sprite": "crop.carrot.stage3" },
+    { "atProgress": 1.0, "sprite": "crop.carrot.ripe" }
+  ],
+  "regrows": false
+}
+```
+
+```json
+{
+  "id": "recipe.planks",
+  "station": "station.workbench",
+  "inputs": [{ "item": "item.wood", "qty": 2 }],
+  "outputs": [{ "item": "item.planks", "qty": 1 }],
+  "unlock": { "kind": "default" }
+}
+```
+
+Chaque référence (`item.*`, `sprite`) est vérifiée au build : contenu → manifeste d'assets → registre de provenance.
+
+## 7. Invariants et lieu de leur garantie
+
+| # | Invariant | Garanti par |
+|---|---|---|
+| I1 | Une seule île par compte | `unique (islands.owner_account_id)` |
+| I2 | 8 joueurs simultanés au plus par île | Réservation de place dans la salle, plus un test de charge |
+| I3 | Un personnage dans une seule salle | `character_sessions` (clé primaire et époque) |
+| I4 | Un seul écrivain par île | `island_leases.epoch` vérifié à chaque écriture |
+| I5 | Aucun objet créé ni détruit involontairement | Checkpoint atomique île + personnages ; tests de propriété (sommes avant/après) |
+| I6 | Une ressource unique n'est obtenue qu'une fois | Traitement séquentiel dans la salle ; test de récolte concurrente |
+| I7 | Solde joueur ≥ 0, registre équilibré | `check`, somme des lignes nulle, audit périodique |
+| I8 | Une opération de niveau A n'est appliquée qu'une fois | `unique (idempotency_key)` |
+| I9 | Aucun droit payant attribué par le client | Seul le processus de paiement serveur peut écrire `source = 'purchase'` |
+| I10 | Aucune conversion premium → progression | Tables séparées, aucune dépendance de code ; test d'équivalence gratuit/payant |
+| I11 | Codes d'invitation jamais en clair, révocation immédiate | `code_hash`, notification de la salle |
+
+## 8. Versionnement et migrations
+
+- **Schéma SQL** : migrations numérotées et appliquées au déploiement, testées sur une copie anonymisée des données avant la production.
+- **Documents** (`island_state`, `character_state`) : un `schema_version` par document et des fonctions de migration pures `vN → vN+1`. Une **bibliothèque de documents de référence** (un par version passée) est rejouée en test à chaque modification.
+- **Contenu** : une `content_version` est enregistrée dans chaque document. Un contenu retiré (objet supprimé) passe par une table de remplacement explicite, et n'est jamais simplement perdu.
+- Un instantané `before_migration` est pris avant toute migration en masse.
+
+## 9. Données personnelles et conservation
+
+- Données minimales : l'e-mail et les identités OAuth restent dans le domaine d'authentification ; pas de nom réel ni de date de naissance, sauf exigence légale (protection des mineurs, à faire valider juridiquement).
+- **Suppression de compte** : statut `pending_deletion` avec délai et confirmation forte, puis suppression de l'île et anonymisation de l'acteur dans les journaux. Les agrégats économiques anonymes sont conservés.
+- Journaux techniques : rétention courte (proposition : 30 jours). Instantanés d'île : rétention bornée (proposition : 7 jours plus les points de migration).
