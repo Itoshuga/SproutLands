@@ -22,7 +22,8 @@
     "content:lock": "pnpm --filter @cozy/content run lock",
     "db:migrate": "pnpm --filter @cozy/persistence run migrate",
     "db:drill": "pnpm --filter @cozy/persistence run drill",
-    "devtools": "pnpm --filter @cozy/devtools run dev"
+    "devtools": "pnpm --filter @cozy/devtools run dev",
+    "perf": "pnpm --filter @cozy/perf run perf"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

@@ -1,6 +1,6 @@
 // Development tools must never reach players (CLAUDE.md §19): no player-facing application may depend on
 // them, directly or as a dev dependency that a bundler could pull in.
-export const DEV_ONLY_PACKAGES: readonly string[] = ['@cozy/devtools'];
+export const DEV_ONLY_PACKAGES: readonly string[] = ['@cozy/devtools', '@cozy/perf'];
 
 export interface Manifest {
   readonly path: string;

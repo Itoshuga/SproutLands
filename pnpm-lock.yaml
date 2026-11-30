@@ -304,6 +304,25 @@ importers:
 
   tools/image-io: {}
 
+  tools/perf:
+    dependencies:
+      '@cozy/persistence':
+        specifier: workspace:*
+        version: link:../../packages/persistence
+      '@cozy/telemetry':
+        specifier: workspace:*
+        version: link:../../packages/telemetry
+      kysely:
+        specifier: ^0.28.20
+        version: 0.28.20
+    devDependencies:
+      playwright:
+        specifier: ^1.65.1
+        version: 1.65.1
+      vite:
+        specifier: ^8.3.8
+        version: 8.3.8(@types/node@24.19.2)
+
   tools/repo-guard: {}
 
 packages:

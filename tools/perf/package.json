@@ -1,0 +1,19 @@
+{
+  "name": "@cozy/perf",
+  "private": true,
+  "description": "Automatic measurement of the architecture performance budgets (lot 1.9). Development only, never shipped.",
+  "type": "module",
+  "scripts": {
+    "perf": "node --env-file-if-exists=../../.env --max-http-header-size=65536 scripts/perf.ts",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@cozy/persistence": "workspace:*",
+    "@cozy/telemetry": "workspace:*",
+    "kysely": "^0.28.20"
+  },
+  "devDependencies": {
+    "playwright": "^1.65.1",
+    "vite": "^8.3.8"
+  }
+}
