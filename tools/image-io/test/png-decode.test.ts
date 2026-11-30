@@ -1,6 +1,6 @@
 import { deflateSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
-import { decodePng } from '../src/lib/png.ts';
+import { decodePng } from '../src/png-decode.ts';
 
 // --- Minimal PNG encoder used to build fixtures covering every decoder branch ------------------
 

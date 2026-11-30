@@ -1,0 +1,12 @@
+{
+  "name": "@cozy/image-io",
+  "private": true,
+  "description": "Dependency-free PNG decoding/encoding and RGBA pixel operations for build tools.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p ."
+  }
+}

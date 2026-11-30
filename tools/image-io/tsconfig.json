@@ -1,0 +1,10 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node"],
+    // Pixel loops index typed arrays whose bounds are checked by construction (see assertInside);
+    // unchecked indexed access is relaxed for this binary-processing package only.
+    "noUncheckedIndexedAccess": false
+  },
+  "include": ["src", "test"]
+}

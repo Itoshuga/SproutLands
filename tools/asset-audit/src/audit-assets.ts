@@ -19,7 +19,7 @@ import {
   readWavMetadata,
   type WavMetadata,
 } from './lib/media.ts';
-import { decodePng } from './lib/png.ts';
+import { decodePng } from '@cozy/image-io';
 
 const TOOL_VERSION = 1;
 const GRID_CANDIDATES = [8, 16, 24, 32, 48, 64, 96, 128];

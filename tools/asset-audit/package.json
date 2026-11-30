@@ -6,5 +6,8 @@
   "scripts": {
     "audit": "node src/audit-assets.ts",
     "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@cozy/image-io": "workspace:*"
   }
 }
