@@ -1,0 +1,10 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node"],
+    // Binary decoders index typed arrays in hot loops whose bounds are checked by construction;
+    // unchecked indexed access is relaxed here only. Gameplay code keeps the strict default.
+    "noUncheckedIndexedAccess": false
+  },
+  "include": ["src", "test"]
+}

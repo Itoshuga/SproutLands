@@ -1,22 +1,30 @@
 // Lightweight metadata readers for GIF previews, WAV sound effects and TrueType fonts.
-// They only parse container structures; no pixel, audio or glyph data is decoded.
+// They parse container structures; WAV samples are scanned for levels, nothing else is decoded.
+
+export interface GifMetadata {
+  width: number;
+  height: number;
+  frameCount: number;
+  delaysMs: number[];
+  loops: number | null;
+}
 
 /** GIF: logical size, frame count and per-frame delays (from Graphic Control Extensions). */
-export function readGifMetadata(buf) {
+export function readGifMetadata(buf: Buffer): GifMetadata {
   const signature = buf.toString('latin1', 0, 6);
   if (signature !== 'GIF87a' && signature !== 'GIF89a') throw new Error('Not a GIF file');
   const width = buf.readUInt16LE(6);
   const height = buf.readUInt16LE(8);
-  const packed = buf[10];
+  const packed = buf.readUInt8(10);
   let offset = 13;
   if (packed & 0x80) offset += 3 * (1 << ((packed & 0x07) + 1));
 
-  const delaysMs = [];
+  const delaysMs: number[] = [];
   let pendingDelay = 0;
   let frameCount = 0;
-  let loops = null;
+  let loops: number | null = null;
 
-  const skipSubBlocks = (start) => {
+  const skipSubBlocks = (start: number): number => {
     let o = start;
     while (o < buf.length && buf[o] !== 0) o += buf[o] + 1;
     return o + 1;
@@ -48,15 +56,44 @@ export function readGifMetadata(buf) {
   return { width, height, frameCount, delaysMs, loops };
 }
 
+export interface WavSignal {
+  peakDbfs: number | null;
+  silenceThresholdDbfs: number;
+  audibleStartMs: number | null;
+  audibleEndMs: number | null;
+  trailingSilenceMs: number;
+  channelsIdentical: boolean;
+}
+
+export interface WavMetadata {
+  format: string | null;
+  channels: number;
+  sampleRate: number;
+  bitsPerSample: number;
+  durationMs: number | null;
+  info: Record<string, string>;
+  chunks: string[];
+  signal: WavSignal | null;
+}
+
 /**
  * WAV (RIFF/WAVE): format, duration, LIST/INFO metadata (artist, copyright, software...) and,
  * for PCM/float data, a signal analysis: peak level, audible span and whether channels are identical.
  */
-export function readWavMetadata(buf) {
+export function readWavMetadata(buf: Buffer): WavMetadata {
   if (buf.toString('latin1', 0, 4) !== 'RIFF' || buf.toString('latin1', 8, 12) !== 'WAVE') {
     throw new Error('Not a RIFF/WAVE file');
   }
-  const meta = { format: null, channels: null, sampleRate: null, bitsPerSample: null, durationMs: null, info: {}, chunks: [], signal: null };
+  const meta: WavMetadata = {
+    format: null,
+    channels: 0,
+    sampleRate: 0,
+    bitsPerSample: 0,
+    durationMs: null,
+    info: {},
+    chunks: [],
+    signal: null,
+  };
   let byteRate = 0;
   let dataSize = 0;
   let dataOffset = -1;
@@ -68,7 +105,14 @@ export function readWavMetadata(buf) {
     meta.chunks.push(id.trim());
     if (id === 'fmt ') {
       const formatCode = buf.readUInt16LE(body);
-      meta.format = formatCode === 1 ? 'PCM' : formatCode === 3 ? 'IEEE float' : formatCode === 0xfffe ? 'extensible' : `0x${formatCode.toString(16)}`;
+      meta.format =
+        formatCode === 1
+          ? 'PCM'
+          : formatCode === 3
+            ? 'IEEE float'
+            : formatCode === 0xfffe
+              ? 'extensible'
+              : `0x${formatCode.toString(16)}`;
       meta.channels = buf.readUInt16LE(body + 2);
       meta.sampleRate = buf.readUInt32LE(body + 4);
       byteRate = buf.readUInt32LE(body + 8);
@@ -97,11 +141,21 @@ export function readWavMetadata(buf) {
 const SILENCE_THRESHOLD_DBFS = -50;
 
 /** Peak level, audible span (above -50 dBFS) and channel identity. Returns null for unsupported encodings. */
-export function analyzeSamples(buf, offset, size, { format, channels, sampleRate, bitsPerSample }) {
+export function analyzeSamples(
+  buf: Buffer,
+  offset: number,
+  size: number,
+  {
+    format,
+    channels,
+    sampleRate,
+    bitsPerSample,
+  }: Pick<WavMetadata, 'format' | 'channels' | 'sampleRate' | 'bitsPerSample'>,
+): WavSignal | null {
   const bytesPerSample = bitsPerSample / 8;
-  let read;
+  let read: (o: number) => number;
   if (format === 'IEEE float' && bitsPerSample === 32) read = (o) => buf.readFloatLE(o);
-  else if (format === 'PCM' && bitsPerSample === 8) read = (o) => (buf[o] - 128) / 128;
+  else if (format === 'PCM' && bitsPerSample === 8) read = (o) => (buf.readUInt8(o) - 128) / 128;
   else if (format === 'PCM' && bitsPerSample === 16) read = (o) => buf.readInt16LE(o) / 32768;
   else if (format === 'PCM' && bitsPerSample === 24) read = (o) => buf.readIntLE(o, 3) / 8388608;
   else if (format === 'PCM' && bitsPerSample === 32) read = (o) => buf.readInt32LE(o) / 2147483648;
@@ -130,7 +184,7 @@ export function analyzeSamples(buf, offset, size, { format, channels, sampleRate
       last = f;
     }
   }
-  const toMs = (frame) => Math.round((frame / sampleRate) * 1000);
+  const toMs = (frame: number): number => Math.round((frame / sampleRate) * 1000);
   return {
     peakDbfs: peak > 0 ? Math.round(20 * Math.log10(peak) * 10) / 10 : null,
     silenceThresholdDbfs: SILENCE_THRESHOLD_DBFS,
@@ -141,46 +195,79 @@ export function analyzeSamples(buf, offset, size, { format, channels, sampleRate
   };
 }
 
-const NAME_IDS = {
-  0: 'copyright', 1: 'family', 2: 'subfamily', 3: 'uniqueId', 4: 'fullName', 5: 'version',
-  6: 'postscriptName', 7: 'trademark', 8: 'manufacturer', 9: 'designer', 10: 'description',
-  11: 'vendorUrl', 12: 'designerUrl', 13: 'license', 14: 'licenseUrl',
+const NAME_IDS: Readonly<Record<number, string>> = {
+  0: 'copyright',
+  1: 'family',
+  2: 'subfamily',
+  3: 'uniqueId',
+  4: 'fullName',
+  5: 'version',
+  6: 'postscriptName',
+  7: 'trademark',
+  8: 'manufacturer',
+  9: 'designer',
+  10: 'description',
+  11: 'vendorUrl',
+  12: 'designerUrl',
+  13: 'license',
+  14: 'licenseUrl',
 };
 
 // Characters a French-language UI cannot do without (accents, ligatures, guillemets, euro sign, apostrophe).
 const FRENCH_CHARACTERS = 'àâäæçéèêëîïôœùûüÿÀÂÄÆÇÉÈÊËÎÏÔŒÙÛÜŸ«»€’';
 
+export interface FontMetadata {
+  tables: string[];
+  names: Record<string, string>;
+  unitsPerEm: number | null;
+  embedding: { fsType: number; meaning: string } | null;
+  coverage: { mappedCodePoints: number; missingPrintableAscii: string; missingFrench: string } | null;
+}
+
 /**
  * TrueType/OpenType: naming table (copyright, licence...), units per em, OS/2 embedding flags and
  * character coverage (missing printable ASCII and French characters), read from the cmap table.
  */
-export function readFontMetadata(buf) {
+export function readFontMetadata(buf: Buffer): FontMetadata {
   const numTables = buf.readUInt16BE(4);
-  const tables = {};
+  const tables: Record<string, { offset: number; length: number }> = {};
   for (let i = 0; i < numTables; i++) {
     const record = 12 + i * 16;
-    tables[buf.toString('latin1', record, record + 4)] = { offset: buf.readUInt32BE(record + 8), length: buf.readUInt32BE(record + 12) };
+    tables[buf.toString('latin1', record, record + 4)] = {
+      offset: buf.readUInt32BE(record + 8),
+      length: buf.readUInt32BE(record + 12),
+    };
   }
-  const meta = { tables: Object.keys(tables).sort(), names: {}, unitsPerEm: null, embedding: null, coverage: null };
+  const meta: FontMetadata = {
+    tables: Object.keys(tables).sort(),
+    names: {},
+    unitsPerEm: null,
+    embedding: null,
+    coverage: null,
+  };
 
-  if (tables.cmap) {
-    const codePoints = readCmapCodePoints(buf, tables.cmap.offset);
-    const missingAscii = [];
+  const cmap = tables['cmap'];
+  if (cmap) {
+    const codePoints = readCmapCodePoints(buf, cmap.offset);
+    const missingAscii: string[] = [];
     for (let cp = 0x20; cp <= 0x7e; cp++) if (!codePoints.has(cp)) missingAscii.push(String.fromCodePoint(cp));
     meta.coverage = {
       mappedCodePoints: codePoints.size,
       missingPrintableAscii: missingAscii.join(''),
-      missingFrench: [...FRENCH_CHARACTERS].filter((ch) => !codePoints.has(ch.codePointAt(0))).join(''),
+      missingFrench: [...FRENCH_CHARACTERS].filter((ch) => !codePoints.has(ch.codePointAt(0) ?? -1)).join(''),
     };
   }
 
-  if (tables.head) meta.unitsPerEm = buf.readUInt16BE(tables.head.offset + 18);
-  if (tables['OS/2']) {
-    const fsType = buf.readUInt16BE(tables['OS/2'].offset + 8);
+  const head = tables['head'];
+  if (head) meta.unitsPerEm = buf.readUInt16BE(head.offset + 18);
+  const os2 = tables['OS/2'];
+  if (os2) {
+    const fsType = buf.readUInt16BE(os2.offset + 8);
     meta.embedding = { fsType, meaning: describeFsType(fsType) };
   }
-  if (tables.name) {
-    const base = tables.name.offset;
+  const name = tables['name'];
+  if (name) {
+    const base = name.offset;
     const count = buf.readUInt16BE(base + 2);
     const stringOffset = base + buf.readUInt16BE(base + 4);
     for (let i = 0; i < count; i++) {
@@ -190,9 +277,9 @@ export function readFontMetadata(buf) {
       const length = buf.readUInt16BE(r + 8);
       const start = stringOffset + buf.readUInt16BE(r + 10);
       const key = NAME_IDS[nameId] ?? `name${nameId}`;
-      let value;
+      let value: string;
       if (platformId === 3 || platformId === 0) {
-        const chars = [];
+        const chars: number[] = [];
         for (let o = start; o + 1 < start + length; o += 2) chars.push(buf.readUInt16BE(o));
         value = String.fromCharCode(...chars);
       } else {
@@ -205,8 +292,8 @@ export function readFontMetadata(buf) {
 }
 
 /** Union of the code points mapped by every format 4 (BMP) and format 12 (full Unicode) cmap subtable. */
-function readCmapCodePoints(buf, base) {
-  const codePoints = new Set();
+function readCmapCodePoints(buf: Buffer, base: number): Set<number> {
+  const codePoints = new Set<number>();
   const subtableCount = buf.readUInt16BE(base + 2);
   for (let i = 0; i < subtableCount; i++) {
     const subtable = base + buf.readUInt32BE(base + 4 + i * 8 + 4);
@@ -233,9 +320,9 @@ function readCmapCodePoints(buf, base) {
   return codePoints;
 }
 
-function describeFsType(fsType) {
+function describeFsType(fsType: number): string {
   if (fsType === 0) return 'installable (no embedding restriction declared)';
-  const flags = [];
+  const flags: string[] = [];
   if (fsType & 0x0002) flags.push('restricted license embedding');
   if (fsType & 0x0004) flags.push('preview & print embedding');
   if (fsType & 0x0008) flags.push('editable embedding');

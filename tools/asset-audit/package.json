@@ -1,0 +1,10 @@
+{
+  "name": "@cozy/asset-audit",
+  "private": true,
+  "description": "Deterministic metadata inventory of the licensed asset packs (no pixels are copied).",
+  "type": "module",
+  "scripts": {
+    "audit": "node src/audit-assets.ts",
+    "typecheck": "tsc --noEmit -p ."
+  }
+}

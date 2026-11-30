@@ -1,0 +1,10 @@
+{
+  // Root-level configuration files only (ESLint, Vitest). Workspace packages have their own tsconfig.
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "allowJs": true,
+    "checkJs": true
+  },
+  "include": ["*.js", "*.ts"]
+}

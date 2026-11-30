@@ -1,0 +1,9 @@
+# Licensed raw packs (never formatted, never committed)
+assets/
+
+# Generated files
+docs/assets/generated/
+pnpm-lock.yaml
+
+# Prose documents are written by hand: Prettier would re-pad every Markdown table and bloat diffs.
+*.md
