@@ -232,7 +232,7 @@ Après découpe, conversion en mono, normalisation et compression (Ogg/Opus), l'
 | Personnalisation du personnage (tenues, coiffures, chapeaux, accessoires) et cosmétiques | **Non** : sprite unique | Système « paper doll » original : couches dessinées sur les 192 images du sprite Premium, ou ancrage d'accessoires par table de décalages par image. **Gros chantier artistique**, à cadrer tôt. |
 | PNJ (marchands, habitants) | Non | Créations originales dans le style du pack |
 | Compagnons cosmétiques | Non (les animaux sont du bétail) | Créations originales (obligatoires pour la boutique, CLAUDE.md §7) |
-| Eau « vivante » (écume animée sur les rivages, reflets, profondeur) | Partiel : eau unie animée et liseré fixe sur le sable | Superposition d'écume animée, scintillements, variation de profondeur (shader ou tuiles originales) |
+| Eau « vivante » (écume animée sur les rivages, reflets, profondeur) | Partiel : eau unie animée et liseré fixe sur le sable | **En partie traité** (lot 2.2) : vaguelettes d'écume et scintillements originaux, dessinés en code dans le client. Reste la variation de profondeur |
 | Cycle jour/nuit, éclairage | Non | Teinte globale par palette et shader, sprites de lumière (bougies et feux existants) |
 | Météo (pluie, vent, ombres de nuages) | Flocons et icônes uniquement | Particules et superpositions originales |
 | Particules de *game feel* (poussière, feuilles, éclats, éclaboussures) | Partiel (gouttes d'arrosoir, feuilles de chute d'arbre, éclaboussures de pêche) | Petit jeu de particules original |

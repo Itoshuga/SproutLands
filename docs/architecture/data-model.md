@@ -264,42 +264,43 @@ Ces tables sont **séparées de l'inventaire de jeu**. Aucune table de gameplay 
 
 ## 3. Document d'état d'île
 
+Mis en œuvre au lot 2.2 (`packages/shared/src/island`), **version de schéma 1** :
+
 ```jsonc
 {
   "schemaVersion": 1,
-  "contentVersion": "0.1.0",
-  "spawn": { "x": 4, "y": 6 },                      // zone d'arrivée sûre
-  "dock":  { "x": 9, "y": 5, "facing": "east" },    // emplacement réservé au futur bateau
+  "contentVersion": "0.2.0",
+  "spawn": { "x": 8, "y": 7 },                      // zone d'arrivée sûre (tuile globale)
+  "dock":  { "x": 9, "y": 7, "facing": "east" },    // tuile de rivage du futur bateau ; le ponton part vers "facing"
   "modules": {
     "0,0": {
       "templateId": "module.start",
-      "terrain": {                                  // couches 10 × 10, encodage compact (RLE puis base64)
-        "ground": "…",                              // sable/terre (masque terrestre du module)
-        "grass": "…", "darkGrass": "…", "tilled": "…", "path": "…"
+      "terrain": {                                  // une couche = 100 bits (ligne par ligne), en base64url : 18 caractères
+        "ground": "…", "grass": "…", "darkGrass": "…"
       }
     }
   },
-  "objects": [                                       // tout ce qui a une emprise et un identifiant
-    {
-      "id": "0190…", "def": "station.workbench", "x": 6, "y": 3,
-      "placedBy": "<account>", "ownership": { "kind": "island" }
-    },
-    {
-      "id": "0191…", "def": "storage.chest.oak", "x": 2, "y": 7,
-      "ownership": { "kind": "shared" }, "inventory": [ { "item": "item.wood", "qty": 12 } ]
-    }
+  "resources": [                                     // ressources naturelles ; (x, y) = tuile en bas à gauche de l'emprise
+    { "id": "0190…", "def": "resource.tree.oak", "x": 2, "y": 3 }
   ],
-  "crops": [
-    {
-      "x": 5, "y": 6, "def": "crop.carrot", "plantedBy": "<character>",
-      "progressMs": 180000, "progressUpdatedAt": "2026-11-30T10:00:00Z", "wateredUntil": "2026-11-30T14:00:00Z"
-    }
-  ],
-  "resources": [
-    { "x": 1, "y": 2, "def": "resource.tree.oak", "hp": 3, "respawnAt": null }
+  "decor": [                                         // éléments purement visuels sur l'eau, à 4 tuiles au plus de la terre
+    { "id": "0191…", "def": "decor.lily", "x": 11, "y": 2 }
   ]
 }
 ```
+
+- **Encodage du terrain** : un champ de bits suffit (13 octets par couche et par module). L'encodage RLE envisagé à l'origine n'apporte rien à cette taille. Le décodage n'accepte que la forme canonique.
+- **Couches** : sable (`ground`), herbe, herbe foncée. Chacune est contenue dans la précédente, **avec une marge d'une tuile** : l'herbe ne touche jamais le rivage, dont la tuile de sable porte le liseré d'écume, et l'herbe foncée ne laisse jamais voir le sable. La terre labourée et les chemins rejoindront le schéma en version 2 (phase 3), avec les cultures et les objets placés, par une migration du document.
+- **Validation** (`validateIslandDocument`, à la création, au chargement et pour chaque gabarit dans `pnpm content:check`) :
+  - raccords des couches ;
+  - terre d'un seul tenant ;
+  - modules connectés et dans le rayon d'extension (R = 3, hypothèse H-09) ;
+  - ponton face à l'eau libre, avec trois tuiles d'eau pour le ponton et la barque ;
+  - arrivée dégagée ;
+  - emprises bloquantes sans chevauchement ;
+  - définitions connues ;
+  - décors sur l'eau, près de la terre.
+- **Gabarits** : écrits en texte, 10 lignes de 10 caractères (`~` eau, `s` sable, `g` herbe, `d` herbe foncée), avec leurs placements (`packages/content/data/modules/`).
 
 - **Rattrapage d'une culture** : `progressMs += durée de chevauchement entre [progressUpdatedAt, maintenant] et [.., wateredUntil]`. Une culture non arrosée **met sa croissance en pause** et ne meurt pas. Fonction pure, testée avec des horloges simulées.
 - **Rendu du terrain** : les tuiles d'autotile (47 variantes) ne sont **pas stockées**. Elles sont calculées à partir des couches et du masque terrestre de toute l'île, ce qui garantit des raccords continus après extension.
@@ -312,8 +313,10 @@ Ces tables sont **séparées de l'inventaire de jeu**. Aucune table de gameplay 
   2. Il est adjacent orthogonalement à au moins un module existant (l'île reste connexe).
   3. Il est dans les bornes `|mx|, |my| ≤ R` (R configurable).
   4. Les conditions de déblocage (progression) sont remplies et le coût est payé, avec une écriture au registre.
+  5. Il ne recouvre pas les tuiles d'eau du ponton : l'emplacement du bateau reste toujours accessible (règle révélée par l'outil d'aperçu, lot 2.2).
+  6. Les décors marins qu'il recouvre disparaissent avec l'eau ; les ressources et les constructions ne sont jamais touchées.
 - **Composition** : le terrain d'un nouveau module provient d'un **gabarit** choisi de façon déterministe (graine de l'île et position). Les gabarits sont conçus à la main pour la qualité de level design. Ajouter un module ne modifie **que** le nouveau module : les objets et cultures existants ne sont jamais déplacés ni écrasés. Seul l'affichage des rivages voisins est recalculé.
-- **Contrôle automatique** : pour chaque gabarit et chaque côté, un test et un outil d'aperçu vérifient que le raccord ne produit ni tuile orpheline ni rivage incohérent.
+- **Contrôle automatique** : pour chaque gabarit, `pnpm content:check` applique les règles de raccord, et le visualiseur (`pnpm devtools`, section « modules d'île ») montre le module seul ou entouré de voisins, avec le verdict des règles. Le test du visualiseur compare ces aperçus à des captures de référence locales. Les autotiles sont calculés sur l'île entière : un rivage disparaît à la jonction de deux modules.
 
 ## 5. Progression personnelle et progression d'île
 

@@ -90,11 +90,12 @@ Le visualiseur liste toutes les entrées de l'atlas :
 - **jeux de sprites** : grille avec le nom et le pivot de chaque sprite ;
 - **tilesets** : index de chaque tuile et masque d'autotile blob-47 (`m` = masque, `′` = variante) ;
 - **polices** : épreuve de texte français et tableau des glyphes, caractères composés en orange (D-05) ;
+- **modules d'île** : chaque gabarit seul, ou entouré de modules voisins pour vérifier les raccords de rivage, avec le verdict des règles de raccord ;
 - **provenance** : pack, entrée du registre des licences, fichier source et empreinte.
 
 Le pivot est la croix rouge, le cadre doré est le rectangle de l'image ; `+`/`−` changent le zoom (entier). L'adresse `#identifiant` ouvre directement une entrée, par exemple `#character.player%2Fwalk.down`.
 
-`pnpm --filter @cozy/devtools smoke` ouvre chaque entrée dans Chromium et vérifie qu'elle s'affiche avec son pivot et sa provenance (captures dans `build/devtools/`). Ce test a besoin des packs sous licence : il ne tourne pas en CI.
+`pnpm --filter @cozy/devtools smoke` ouvre chaque entrée dans Chromium et vérifie qu'elle s'affiche avec son pivot et sa provenance (captures dans `build/devtools/`). Il compare aussi les aperçus de modules à des captures de référence locales (`build/devtools/reference/`, jamais commitées) ; `--update-reference` accepte un nouveau rendu volontaire. Ce test a besoin des packs sous licence : il ne tourne pas en CI.
 
 **Règles** : les outils écoutent sur `127.0.0.1` uniquement, ne sont jamais construits ni déployés pour les joueurs, et aucune application de `apps/` ne peut en dépendre (vérifié par `pnpm guard`).
 
