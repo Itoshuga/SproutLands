@@ -195,7 +195,7 @@ Murs et sols de grotte orange, rails et wagonnets, interrupteur, accessoires, ob
 | Caractères français | **Aucun** : ni `é è à ç ù â ê î ô û ë ï ü ÿ œ æ`, ni majuscules accentuées, ni `« » € ’` |
 | Métadonnées | Pas de copyright ni de texte de licence dans la table `name` ; drapeau OS/2 `fsType` = 4 (« preview & print ») |
 
-**Conséquence** : ces polices ne peuvent pas afficher une interface en français. La licence Premium autorise la modification. Deux options : étendre les polices avec les glyphes manquants (création originale dans le même style), ou adopter une police pixel sous licence libre (OFL) à couverture Latin-1 étendue, compatible avec le style. **Décision à prendre avant la phase 3** (voir le registre des décisions).
+**Conséquence** : ces polices ne peuvent pas afficher une interface en français. La licence Premium autorise la modification. Deux options : étendre les polices avec les glyphes manquants (création originale dans le même style), ou adopter une police pixel sous licence libre (OFL) à couverture Latin-1 étendue, compatible avec le style. **Décision à prendre avant la phase 3** (voir le registre des décisions). Le contrôle automatique des glyphes (`pnpm content:check`) indique ce qui manque : 38 caractères pour couvrir le français, dont 4 utilisés par les textes actuels (É â é û).
 
 ### 5.12 Audio — `Audio/`
 

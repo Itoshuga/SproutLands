@@ -61,6 +61,21 @@ create table character_state (
 );
 ```
 
+Ouverture d'une connexion de jeu (lot 1.7, migration 0002). Indépendant de la solution d'authentification (D-08) : l'API authentifie le compte, puis délivre un ticket que le serveur de jeu consomme à l'ouverture du WebSocket.
+
+```sql
+create table connection_tickets (
+  token_hash   bytea primary key,           -- SHA-256 du jeton : le jeton lui-même n'est jamais stocké
+  account_id   uuid not null references accounts (id),
+  island_id    uuid not null references islands (id),  -- valable pour cette île seulement
+  expires_at   timestamptz not null,        -- horloge de la base ; 30 s par défaut
+  consumed_at  timestamptz,                 -- usage unique
+  created_at   timestamptz not null default now()
+);
+```
+
+Le jeton fait 256 bits aléatoires. Seul un compte actif en obtient un, et sa consommation est un seul `UPDATE` conditionnel, qui revérifie aussi le statut du compte : parmi plusieurs tentatives simultanées, une seule réussit. Un ticket expiré, rejoué, destiné à une autre île ou appartenant à un compte suspendu est refusé, sans que le client sache pourquoi.
+
 L'inventaire est stocké en **document**. Il est toujours lu et écrit d'un bloc, dans la même transaction que l'île : c'est ce qui garantit la conservation des objets. Les quantités et la capacité sont validées par `packages/shared`. Les analyses passent par des agrégats, pas par des requêtes sur chaque emplacement.
 
 ### 2.2 Île, modules et baux

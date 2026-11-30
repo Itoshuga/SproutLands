@@ -26,11 +26,12 @@
 
 - Un identifiant de sprite renommé ou supprimé est une modification visible et revue dans le manifeste.
 - Le build complet n'est possible qu'avec les packs en local (poste de développement ou environnement privé). La CI publique teste le pipeline uniquement sur des packs synthétiques.
-- L'atlas v0 fait 1024 × 512 px (404 images de sprites, 342 uniques). Le rognage des cellules vides du personnage pourrait le réduire environ de moitié : optimisation reportée, à décider sur mesure.
+- L'atlas v0 faisait 1024 × 512 px (404 images de sprites, 342 uniques) ; le contenu du lot 1.5 le porte à 1024 × 1024 (600 images). Le rognage des cellules vides du personnage pourrait le réduire environ de moitié : optimisation reportée, à décider sur mesure.
 - Restent à faire, pour une version ultérieure du lot 1.4 :
   - traitement audio (découpe, mono, normalisation, encodage), qui demande un encodeur à choisir et dépend de la licence de l'audio ;
-  - contrôle de couverture des glyphes, qui dépend de la décision D-05 sur la police française ;
   - découpage en plusieurs atlas quand le contenu dépassera 2048 px.
+
+- **Contrôle des glyphes** (ajouté au lot 1.4) : les polices sont déclarées dans le manifeste (`manifest/fonts.ts`), comme `selected` ou `candidate`. L'audit enregistre la liste des caractères que chaque police dessine réellement : glyphe différent de .notdef et contour non vide. `pnpm content:check` compare chaque texte traduit à cette liste, donc sans les polices sous licence et aussi en CI. Un caractère manquant dans la police retenue fait échouer le contrôle ; les candidates sont seulement signalées, jusqu'à la décision D-05.
 
 ## Alternatives écartées
 
