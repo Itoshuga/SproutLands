@@ -1,0 +1,22 @@
+# Local development services only. Never used in production: credentials below are public on purpose.
+name: cozy-skyblock
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: cozy
+      POSTGRES_PASSWORD: cozy-dev-only
+      POSTGRES_DB: cozy
+    ports:
+      - '127.0.0.1:54329:5432' # loopback only, uncommon port to avoid clashing with a local PostgreSQL
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U cozy -d cozy']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  postgres-data:
