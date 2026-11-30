@@ -9,7 +9,8 @@
 | D-01 | Le dépôt GitHub est **public**. Les packs bruts n'y entrent jamais ; les archives d'origine et les factures sont conservées hors du dépôt, dans un stockage privé. | 2026-11-30 | [ADR 0002](../architecture/adr/0002-licensed-raw-assets-out-of-version-control.md) |
 | D-02 | Feu vert pour les spikes de la phase 1 sur la stack proposée (ADR 0003) | 2026-11-30 | [Roadmap, phase 1](roadmap.md#phase-1--fondations-et-spikes) |
 | D-03 | Cible de performance : **60 images par seconde stables en 1080p sur un PC bureautique** (GPU intégré). Le poste de développement, très puissant, n'est pas représentatif. | 2026-11-30 | [Architecture cible §15](../architecture/target-architecture.md#15-budgets-de-performance) |
-| D-04 | Aseprite est disponible (licence possédée ; version 1.3.18.6 détectée, utilisable en ligne de commande) | 2026-11-30 | Pipeline d'assets (lot 1.4) |
+| D-04 | Aseprite est disponible (licence possédée ; version 1.3.18.6 détectée, utilisable en ligne de commande) | 2026-11-30 | [ADR 0006](../architecture/adr/0006-asset-pipeline-and-atlas-format.md) |
+| D-12 | L'historique Git déjà publié est conservé tel quel, sans réécriture. Le porteur du projet pousse lui-même à la fin de chaque étape. | 2026-11-30 | — |
 
 ## Décisions attendues du porteur du projet
 
@@ -22,8 +23,6 @@
 | D-09 | Nom définitif du jeu | Recherche d'antériorité avant toute communication publique ; « Sprout Lands » est exclu (nom du pack) | Communication publique | **En attente** |
 | D-10 | Questions de design G1 à G8 (temps de jeu, saisons, arrosage, récolte coopérative, trésorerie d'île, personnage, rivages, repousse) | Recommandations dans le [GDD §7](../design/game-design-document.md#7-questions-de-design-ouvertes) | Phases 3 à 6 | **En attente** |
 | D-11 | Machine de validation réelle de classe bureautique (prêt, achat d'occasion ou poste tiers) | Indispensable : le ralentissement CPU simulé ne reproduit pas un GPU intégré. Validation sur machine réelle à la fin des phases 2 et 3. | Fin de la phase 2 | **En attente** |
-| D-12 | Auteur des commits déjà publiés (« Lucas Michon » et e-mail personnel, visibles publiquement) | Réécriture de l'historique avec force push, éventuellement vers l'adresse *noreply* de GitHub, à décider avant que d'autres personnes clonent le dépôt | — | **En attente** |
-
 ## Confirmations externes (licences, juridique)
 
 Voir les questions L1 à L6 du [registre des licences](../legal/third-party-register.md#3-questions-nécessitant-une-validation-externe). L1 (dépôt public) et L2 (preuves d'achat) sont réglées. Restent ouvertes : licence écrite des contenus Early Access et de l'audio, usage web free-to-play, cosmétiques dérivés, crédits. S'y ajoutent les obligations RGPD, de protection des mineurs et de protection des consommateurs, à faire valider avant le lancement.

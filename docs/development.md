@@ -24,6 +24,17 @@ pnpm check            # garde du dépôt + typage + lint + format + tests : à f
 | `pnpm format` / `pnpm format:check` | Prettier (code, JSON, YAML ; le Markdown est exclu, car rédigé à la main) |
 | `pnpm guard` | Refuse tout fichier image, audio, police ou source d'art suivi par Git hors des dossiers d'assets possédés |
 | `pnpm assets:audit` | Régénère l'inventaire des packs (`docs/assets/generated/`) ; nécessite `assets/` en local |
+| `pnpm assets:build [--mode release]` | Construit l'atlas de jeu dans `build/assets/` ([ADR 0006](architecture/adr/0006-asset-pipeline-and-atlas-format.md)) ; nécessite `assets/` et Aseprite |
+
+### Configuration locale (`.env`)
+
+Copier `.env.example` en `.env` (jamais commité) et renseigner `ASEPRITE_PATH`, par exemple `D:\SteamLibrary\steamapps\common\Aseprite\Aseprite.exe` pour une installation Steam hors du disque système. Le pipeline lit ce fichier automatiquement.
+
+### Ajouter un sprite
+
+1. Déclarer l'entrée dans `tools/asset-pipeline/src/manifest/sprites.ts` : pack, fichier, grille, pivot et animations, avec les faits mesurés (durées lues dans la source Aseprite, pivot mesuré).
+2. `pnpm assets:build` signale en une fois tout identifiant invalide, toute région hors image ou vide, toute licence incompatible et tout fichier différent de la version auditée.
+3. Si le fichier source est nouveau ou a changé, relancer d'abord `pnpm assets:audit` et relire le diff du manifeste généré.
 
 ## Organisation du workspace
 
@@ -33,6 +44,8 @@ Voir l'[architecture cible §4](architecture/target-architecture.md#4-organisati
 |---|---|
 | `tools/asset-audit` (`@cozy/asset-audit`) | Inventaire déterministe des packs sous licence |
 | `tools/repo-guard` (`@cozy/repo-guard`) | Garde exécutée en CI contre la publication d'assets sous licence |
+| `tools/image-io` (`@cozy/image-io`) | Décodage et encodage PNG, opérations RGBA (sans dépendance) |
+| `tools/asset-pipeline` (`@cozy/asset-pipeline`) | Manifeste des sprites et construction de l'atlas |
 
 ## Conventions TypeScript
 
@@ -40,7 +53,7 @@ Voir l'[architecture cible §4](architecture/target-architecture.md#4-organisati
 - Conséquences, vérifiées par le compilateur :
   - imports relatifs **avec l'extension `.ts`** ;
   - uniquement de la syntaxe effaçable (`erasableSyntaxOnly`) : pas d'`enum`, de `namespace` ni de propriétés de paramètres. Utiliser des objets `as const` et des unions.
-- **Strict maximal** (`tsconfig.base.json`) : `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `noImplicitOverride`. Seule exception documentée : les décodeurs binaires de `tools/asset-audit` relâchent `noUncheckedIndexedAccess`.
+- **Strict maximal** (`tsconfig.base.json`) : `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `noImplicitOverride`. Les paquets sont consommés sous forme de sources : un paquet importé par d'autres doit donc passer avec ces réglages. Seule exception documentée : `tools/asset-audit`, qu'aucun autre paquet n'importe, relâche `noUncheckedIndexedAccess` pour ses lecteurs binaires.
 - **TypeScript 6.0** : TypeScript 7 (portage natif) n'est pas encore pris en charge par typescript-eslint, qui exige `<6.1.0`. Migration dès que cette prise en charge sera publiée.
 - Promesses : toute promesse doit être attendue ou gérée (`no-floating-promises`). Une erreur réseau ou de persistance ne doit jamais disparaître silencieusement.
 

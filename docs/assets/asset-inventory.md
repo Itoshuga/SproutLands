@@ -62,7 +62,8 @@ Aucun numéro de version n'est indiqué dans les fichiers. L'empreinte SHA-256 d
 | Grille | Toutes les planches de terrain et la grande majorité des objets sont des multiples de 16 px. Grille Aseprite déclarée : 16 × 16 dans les 18 sources. | Mesuré |
 | Personnage | Cellules de 48 × 48 px. Le corps occupe x ∈ [17, 30], y ∈ [14, 31] dans la cellule, soit la tuile centrale (16–32) de la grille 3 × 3. | Mesuré |
 | Pivot proposé | **(24, 32)** dans la cellule : centre bas de la tuile centrale, au niveau des pieds. Il aligne le personnage sur la grille du monde et sert de clé de tri en profondeur (*y-sort*). | Proposé |
-| Directions | 4 directions. Les rangées « profil » sont des **miroirs horizontaux exacts** l'une de l'autre (vérifié sur les rangées 2/3, 6/7 et 10/11). | Mesuré |
+| Directions | 4 directions, dans l'ordre **bas, haut, droite, gauche** pour chaque bloc d'action (vérifié visuellement : la rangée 2 regarde vers la droite). Les deux rangées de profil sont des **miroirs horizontaux exacts** (vérifié sur les rangées 2/3, 6/7 et 10/11). | Mesuré |
+| Pivot de l'arbre | (24, 43) dans la cellule de 48 × 48 de `tree_sprites.png` : la base opaque du tronc est sur la rangée 42, entre x = 23 et 24 | Mesuré |
 | Cadence | Personnage, arbres, objets animés : **100 ms** par image. Animaux : **120 ms**. Eau : **500 ms** (4 images, boucle de 2 s). Valeurs lues dans les sources Aseprite. | Mesuré |
 | Tags Aseprite | Absents des sources du personnage et des animaux : les animations y sont séparées **par calques**. Seuls les monstres d'Halloween ont des tags. Le découpage devra donc être décrit dans nos propres manifestes d'animation. | Mesuré |
 | Transparence | Alpha binaire pour les sprites. Les pixels semi-transparents sont réservés aux ombres portées (arbres, maisons, objets) ; les ombres des maisons du Village sont des fichiers séparés. | Mesuré |
