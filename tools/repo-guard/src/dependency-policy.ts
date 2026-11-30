@@ -9,6 +9,8 @@ export const SERVER_ONLY_PACKAGES: readonly string[] = [
   '@cozy/persistence',
   '@cozy/server',
   'better-auth',
+  '@colyseus/core',
+  '@colyseus/ws-transport',
   'kysely',
   'pg',
 ];
