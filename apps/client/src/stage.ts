@@ -33,7 +33,9 @@ export class GameStage {
 
   private constructor(app: Application) {
     this.app = app;
-    this.#target = RenderTexture.create({ width: 1, height: 1 });
+    // Nearest sampling, explicitly: the stage exists before the assets set the default (ADR 0005), and a
+    // smoothed enlargement would blur every pixel of the world.
+    this.#target = RenderTexture.create({ width: 1, height: 1, scaleMode: 'nearest' });
     this.#view = new Sprite(this.#target);
     app.stage.addChild(this.#view, this.ui);
     // Render the world into its target before the application renders the stage (LOW priority).
