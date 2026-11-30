@@ -7,7 +7,7 @@
 
 | Domaine | Contenu | Qui écrit |
 |---|---|---|
-| Identité / compte | Compte, identités de connexion, sessions, préférences de compte | API HTTP (module d'authentification) |
+| Identité / compte | Compte, identités de connexion, sessions, préférences de compte | API HTTP (`packages/auth`, Better Auth) |
 | Personnage | Apparence, inventaire personnel, barre d'outils, compétences, recettes connues, collections, quêtes, succès | La salle qui détient le verrou de session du personnage |
 | Île | Terrain, modules, objets placés, cultures, ressources, coffres | La salle qui détient le bail de l'île |
 | Accès | Membres, rôles, permissions, invitations, bannissements | API HTTP (transactions de niveau A) ; la salle applique les changements à chaud |
@@ -31,13 +31,19 @@ create table accounts (
   deleted_at  timestamptz
 );
 
--- E-mail, OAuth et sessions relèvent du module d'authentification : l'e-mail n'est stocké qu'ici.
-create table auth_identities (
-  provider    text not null,              -- 'email', 'discord', 'google'…
-  subject     text not null,              -- identifiant chez le fournisseur ou e-mail normalisé
-  account_id  uuid not null references accounts (id),
-  primary key (provider, subject)
+-- Identité (migration 0003, décision D-08) : tables de Better Auth, auto-hébergée dans notre base.
+-- L'e-mail n'est stocké qu'ici. Le compte de jeu (accounts) porte le même identifiant et naît avec l'identité.
+create table auth_users (
+  id              uuid primary key,
+  name            text not null,          -- inutilisé (vide) : le nom affiché est celui du personnage
+  email           text not null unique,   -- normalisé en minuscules
+  email_verified  boolean not null,
+  image           text,
+  created_at      timestamptz not null,
+  updated_at      timestamptz not null
 );
+-- auth_sessions (jeton du cookie, expiration à 30 jours, adresse IP et agent utilisateur pour la sécurité),
+-- auth_accounts (fournisseurs externes, plus tard) et auth_verifications (liens magiques hachés, 10 min).
 
 -- Un personnage par compte au lancement ; table distincte pour pouvoir évoluer.
 create table characters (

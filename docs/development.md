@@ -127,6 +127,7 @@ Voir l'[architecture cible §4](architecture/target-architecture.md#4-organisati
 | `tools/perf` (`@cozy/perf`) | Mesure automatique des budgets de performance (jamais livré) |
 | `packages/telemetry` (`@cozy/telemetry`) | Moniteur de frames, registre de métriques (Prometheus), budgets ; sans dépendance |
 | `packages/content` (`@cozy/content`) | Contenu data-driven : schémas, validation, version ([ADR 0010](architecture/adr/0010-data-driven-content-format-and-versioning.md)) |
+| `packages/auth` (`@cozy/auth`) | Connexion par lien magique, sessions, tickets de connexion au jeu (Better Auth, serveur uniquement) |
 | `packages/persistence` (`@cozy/persistence`) | Migrations, baux, sauvegardes atomiques, restauration ([ADR 0004](architecture/adr/0004-authoritative-island-rooms-and-durable-checkpoints.md)) |
 
 ## Conventions TypeScript

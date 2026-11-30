@@ -24,6 +24,7 @@
 | # | Sujet | Proposition | Bloque | Statut |
 |---|---|---|---|---|
 | D-09 | Nom définitif du jeu | Recherche d'antériorité avant toute communication publique ; « Sprout Lands » est exclu (nom du pack) | Communication publique | **En attente** |
+| D-14 | Service d'envoi des e-mails de connexion en production (prestataire d'e-mails transactionnels dans l'UE, ou serveur SMTP de l'hébergeur) | Choisir avec l'hébergement (D-07) ; vérifier le RGPD et la délivrabilité | Ouverture publique | **En attente** |
 ## Confirmations externes (licences, juridique)
 
 Voir les questions L1 à L6 du [registre des licences](../legal/third-party-register.md#3-questions-nécessitant-une-validation-externe). L1 (dépôt public) et L2 (preuves d'achat) sont réglées. Restent ouvertes : licence écrite des contenus Early Access et de l'audio, usage web free-to-play, cosmétiques dérivés, crédits. S'y ajoutent les obligations RGPD, de protection des mineurs et de protection des consommateurs, à faire valider avant le lancement.

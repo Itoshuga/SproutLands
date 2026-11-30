@@ -229,5 +229,5 @@ Le poste de développement est très puissant ; ses mesures ne valent pas valida
 | T2 | UI en DOM ou en canvas : rendu pixel-perfect et navigation manette | Spike d'un panneau d'inventaire dans les deux approches |
 | T3 | Colyseus ou WebSocket nu : coût, reconnexion, sérialisation des tuiles | Spike salle d'île + bot de charge |
 | T4 | Format de l'état d'île : JSONB ou binaire compressé | Mesure sur une île maximale |
-| T5 | Solution d'authentification et hébergement (UE) | Décision avec le porteur du projet (budget, RGPD) |
+| T5 | ~~Solution d'authentification et hébergement (UE)~~ | **Tranché** : Better Auth auto-hébergée, lien magique par e-mail (D-08) ; VM UE, PostgreSQL managé et CDN (D-07) |
 | T6 | Fenêtre de checkpoint acceptable (5 s, 10 s ?) | Test de crash et retour de jeu |
