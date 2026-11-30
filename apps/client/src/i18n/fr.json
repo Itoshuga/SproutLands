@@ -9,7 +9,16 @@
   "signin.sent.back": "Changer d’adresse",
   "error.rate": "Trop de demandes : réessaie dans une minute.",
   "error.network": "Le serveur ne répond pas. Réessaie dans un instant.",
-  "home.title": "Te voilà connecté !",
-  "home.body": "Ton île t’attend : sa création arrive très bientôt.",
-  "home.signout": "Se déconnecter"
+  "home.title": "Bienvenue sur {island} !",
+  "home.signout": "Se déconnecter",
+  "create.title": "Ton île t’attend",
+  "create.prompt": "Choisis le nom de ton personnage et celui de ton île. Tes invités les verront.",
+  "create.character": "Nom du personnage",
+  "create.island": "Nom de l’île",
+  "create.submit": "Créer mon île",
+  "name.too-short": "{field} : au moins {min} caractères.",
+  "name.too-long": "{field} : {max} caractères au plus.",
+  "name.characters": "{field} : lettres, chiffres, espaces, apostrophes et tirets seulement.",
+  "name.format": "{field} : une lettre au moins, sans ponctuation au début, à la fin ni répétée.",
+  "home.body": "{character}, ton île est prête. Tu pourras bientôt y poser le pied."
 }

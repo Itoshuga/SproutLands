@@ -2,6 +2,7 @@ import { FONT_DECLARATIONS } from '@cozy/asset-pipeline/fonts';
 import { checkFontCoverage } from '@cozy/asset-pipeline/glyphs';
 import { describe, expect, it } from 'vitest';
 import { MESSAGES, t } from '../src/i18n/index.ts';
+import { NAME_ALPHABET } from '@cozy/shared';
 import { computeScales } from '../src/scales.ts';
 import { wrap } from '../src/ui/layout.ts';
 
@@ -9,6 +10,10 @@ describe('interface strings', () => {
   it('can all be drawn with every game font (placeholders aside)', () => {
     const texts = Object.values(MESSAGES).map((m) => m.replace(/\{\w+\}/g, ''));
     expect(checkFontCoverage(FONT_DECLARATIONS, texts)).toEqual([]);
+  });
+
+  it('let players choose only names that every font can draw', () => {
+    expect(checkFontCoverage(FONT_DECLARATIONS, [NAME_ALPHABET])).toEqual([]);
   });
 
   it('fill placeholders and leave unknown ones visible', () => {

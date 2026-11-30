@@ -79,9 +79,29 @@ try {
     () => /https?:\/\/\S+\/api\/auth\/magic-link\/verify\?\S+/.exec(serverOutput)?.[0],
   );
   await page.goto(link);
+  // First visit: the unique island is created here.
+  await page.waitForSelector('#a11y button:text("Créer mon île")');
+  const [character, island] = [page.locator('input.field').nth(0), page.locator('input.field').nth(1)];
+  await character.fill('Zoé');
+  await island.fill('Île@home'); // refused locally, with a message
+  await island.press('Enter');
+  await island.fill('L’Île aux Pins');
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${outDir}/3-create-island.png` });
+  await island.press('Enter');
+  await island.press('Enter').catch(() => undefined); // double submit: still one island
   await page.waitForSelector('#a11y button:text("Se déconnecter")');
   await page.waitForTimeout(500);
-  await page.screenshot({ path: `${outDir}/3-signed-in.png` });
+  await page.screenshot({ path: `${outDir}/4-home.png` });
+  const me = (await page.evaluate(() => fetch('/api/me').then((r) => r.json() as Promise<unknown>))) as {
+    player: { islandName: string } | null;
+  };
+  if (me.player?.islandName !== "L'Île aux Pins") throw new Error(`unexpected player: ${JSON.stringify(me)}`);
+
+  // Coming back skips the creation: the island already exists.
+  await page.reload();
+  await page.waitForSelector('#a11y button:text("Se déconnecter")');
+  if ((await page.locator('input.field').count()) !== 0) throw new Error('creation screen shown again');
 
   // Keyboard path through the semantic layer: Tab to the button, Enter to sign out.
   await page.focus('#a11y button');
@@ -94,7 +114,7 @@ try {
 
   if (errors.length > 0) throw new Error(`Browser errors:\n  - ${errors.join('\n  - ')}`);
   console.log(
-    `E2E sign-in passed: link requested, followed, session opened, signed out (screenshots in build/client/)`,
+    `E2E passed: link followed, island created once (double submit), home after reload, signed out (screenshots in build/client/)`,
   );
 } finally {
   await browser.close();
