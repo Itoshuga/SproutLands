@@ -84,4 +84,60 @@ Hypothèses H-01, H-02 et H-03. La comparaison Colyseus / WebSocket nu (T3) fait
 
 - Mesures en local : sans latence réseau réelle, avec PostgreSQL sous Docker Desktop. Elles seront refaites sur l'infrastructure cible.
 - Les opérations de niveau A (sauvegarde synchrone avant confirmation) ne sont pas encore exercées.
-- **Partie 2** : la même salle derrière Colyseus, pour comparer coût, reconnexion et sérialisation à ce transport minimal (T3).
+- **Partie 2** (ci-dessous) : la même salle derrière Colyseus (T3).
+
+---
+
+# Partie 2 — Transport : Colyseus 0.18 ou WebSocket minimal (question T3)
+
+> Reproduire : `pnpm --filter @cozy/spike-island-room load -- --islands 10 --seconds 30 --colyseus`, avec `--crash` en option. Décision : [ADR 0009](../architecture/adr/0009-colyseus-transport-around-a-transport-free-core.md).
+
+## Protocole
+
+- **Même cœur** `IslandRoom`, mêmes bots, mêmes mesures. Côté Colyseus :
+  - une salle par île (`filterBy(['island'])`) ;
+  - positions en **état de schéma**, envoyé en patchs binaires différentiels à 10 Hz ;
+  - actions sous forme de messages, avec réponse à l'émetteur.
+- **Concurrence au démarrage** : si le matchmaking crée deux salles pour la même île, la seconde échoue sur le bail et son client réessaie. Le bail garantit l'écrivain unique, quel que soit le comportement du matchmaking.
+
+## Résultats
+
+| Mesure (10 îles, 80 bots, 30 s) | WebSocket minimal | Colyseus 0.18 |
+|---|---|---|
+| **Débit descendant par joueur** | 5,81 Ko/s (JSON, positions complètes) | **0,57 Ko/s** (binaire, différentiel) |
+| Latence d'une action, p50 / p99 | 1,0 / 4,3 ms | 2,4 / 9,4 ms |
+| CPU du serveur, moyenne | 4,8 % | 3,8 % |
+| Mémoire au repos → en charge | 71 → 87 Mo | 89 → 102 Mo |
+| Connexion des 80 joueurs | 85 ms | 287 ms |
+| Conservation (sans crash) | 817 = 817 | 794 = 794 |
+
+| Mesure (25 îles, 200 bots) | WebSocket minimal | Colyseus 0.18 |
+|---|---|---|
+| Latence p99 | 5,9 ms | 10,7 ms |
+| CPU moyen / max | 9,2 % / 28 % | 9,1 % / 26 % |
+| Mémoire en charge | 106 Mo (≈ 1,4 Mo par île) | 135 Mo (≈ 1,9 Mo par île) |
+| Débit par joueur | 5,83 Ko/s | 0,57 Ko/s |
+| Conservation | 2011 = 2011 | 1979 = 1979 |
+
+**Crash (SIGKILL, instant aléatoire dans la période de sauvegarde)** :
+
+| Transport | Récoltes perdues / fenêtre | Dupliquées | Reprise |
+|---|---|---|---|
+| Colyseus | 87 / 131 ; 46 / 138 | 0 | 12,6 s ; 13,8 s |
+| WebSocket | 100 / 145 ; 98 / 155 | 0 | 12,2 s ; 11,2 s |
+
+## Ce que l'essai a appris en chemin
+
+- **Chaîne d'approvisionnement** : le méta-paquet `colyseus` tire uWebSockets.js **depuis un dépôt GitHub**, que pnpm refuse à juste titre. Les paquets modulaires (`@colyseus/core`, `ws-transport`, `schema`, `sdk`) suffisent. Le script de compilation native de `msgpackr-extract` est refusé explicitement ; le repli en JavaScript fonctionne.
+- **API mouvante** : Colyseus est en version 0.x et son API change d'une version mineure à l'autre. Exemple : la v5 du schéma remplace les chaînes de type par des constructeurs `t.int16()`.
+- **Deux erreurs de mesure corrigées** :
+  - **reprise faussement instantanée** : la reconnexion automatique du SDK retarde l'événement de départ, et mes bots restaient comptés comme connectés ;
+  - **pertes systématiquement nulles ou maximales** : le crash tombait toujours à la même phase du cycle de sauvegarde. Il est désormais aléatoire, et les pertes couvrent tout l'intervalle attendu.
+
+## Conclusions
+
+1. **L'intégrité ne dépend pas du transport** : le cœur garantit l'écrivain unique, l'atomicité et la conservation derrière les deux transports.
+2. **Colyseus résout d'emblée le dépassement de débit** (÷10 grâce à l'état binaire différentiel). Il apporte aussi le matchmaking, les jetons de reconnexion et un SDK client, ainsi qu'une voie de passage à plusieurs processus (présence partagée).
+3. **Son coût est modéré** : environ 5 ms de latence en plus (sans effet perceptible pour des gestes de ferme), environ 18 Mo de mémoire de base et 0,5 Mo de plus par île.
+4. **Ses risques sont maîtrisables** : API pré-1.0 et dépendances à surveiller. Le cœur reste sans aucune dépendance à Colyseus, si bien qu'un retour à un transport maison reste possible ; c'est démontré par cet essai.
+5. **Décision** : **Colyseus 0.18 en paquets modulaires**, autour d'un cœur indépendant du transport ([ADR 0009](../architecture/adr/0009-colyseus-transport-around-a-transport-free-core.md)).

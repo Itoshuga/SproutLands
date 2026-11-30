@@ -102,7 +102,7 @@ Revue MPL-2.0 : copyleft faible au niveau du fichier, qui ne s'applique qu'en ca
 
 **Essai de rendu** (`spikes/rendering`, jamais livré) : phaser 4.2.1 (MIT), pixi.js 8.23.0 (MIT), vite 8.3.8 (MIT), playwright 1.65.1 (Apache-2.0). Toutes les dépendances transitives du workspace (`pnpm licenses list --recursive`, 2026-11-30) sont sous licence permissive, sauf `lightningcss` (MPL-2.0, déjà revue). Les « agent skills » proposés par phaser et pixi.js à l'installation n'ont **pas** été approuvés : contenus tiers non vérifiés, inutiles au fonctionnement.
 
-**Essai du serveur d'île** (`spikes/island-room`, jamais livré) : pg 8.23.1 (MIT), ws 8.23 (MIT), @types/pg et @types/ws (MIT). Image Docker de développement `postgres:18-alpine` (licence PostgreSQL, permissive).
+**Essai du serveur d'île** (`spikes/island-room`, jamais livré) : pg 8.23.1 (MIT), ws 8.23 (MIT), @types/pg et @types/ws (MIT), @colyseus/core 0.18.29, @colyseus/ws-transport 0.18.5, @colyseus/schema 5.0, @colyseus/sdk 0.18.10 (tous MIT). Le méta-paquet `colyseus` est écarté (dépendance tirée depuis GitHub). Le script natif de msgpackr-extract (MIT) est refusé ; son repli en JavaScript est utilisé. Image Docker de développement `postgres:18-alpine` (licence PostgreSQL, permissive).
 
 **Dépendances d'exécution** (livrées aux joueurs ou au serveur) : aucune pour l'instant. pixi.js (MIT) le deviendra avec le client (ADR 0007).
 
