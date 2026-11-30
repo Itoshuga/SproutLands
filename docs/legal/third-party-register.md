@@ -1,0 +1,97 @@
+# Registre des ressources tierces et des licences
+
+> Statut : **provisoire**. Ce registre documente des constats et des précautions opérationnelles ; **il ne constitue pas un avis juridique**. Les points marqués « validation externe » doivent être confirmés par l'autrice ou par un conseil juridique avant toute exploitation commerciale.
+> Dernier relevé des pages de licence : 2026-11-30.
+
+## 1. Règles opérationnelles (applicables dès maintenant)
+
+1. **Aucun pack brut dans Git.** Le dossier `assets/` est ignoré (voir [ADR 0002](../architecture/adr/0002-licensed-raw-assets-out-of-version-control.md)). Les licences interdisent la redistribution « même modifiée ». Pousser les packs sur un dépôt distant, surtout public, serait une redistribution.
+2. **Le client web ne reçoit que des atlas construits**, limités aux sprites effectivement utilisés : jamais d'archive, de planche de travail complète, de fichier `.aseprite` ni de listing de fichiers. On ne peut pas empêcher l'extraction d'un asset livré au navigateur ; on évite seulement de distribuer les packs comme produits autonomes.
+3. **Chaque asset embarqué a une entrée de provenance** dans le manifeste du pipeline (pack, fichier source, empreinte SHA-256, modifications). Le build échoue sinon (à implémenter en phase 1).
+4. **Crédit** : un écran de crédits en jeu et une page de crédits mentionnent « Cup Nooble » (https://cupnooble.itch.io/), comme le demandent les deux licences.
+5. **Les assets au statut « suspendu » ou « à confirmer »** peuvent servir au prototypage interne, mais ne doivent figurer dans aucune version publique, ni démo, ni bande-annonce tant que leur statut n'est pas levé.
+6. **Les cosmétiques commerciaux** (boutique) seront des **créations originales du projet**, conformément à CLAUDE.md §7–8, même si la licence Premium autorise l'usage commercial.
+
+## 2. Registre par source
+
+### R-01 — Sprout Lands — Asset Pack (Premium)
+
+| Champ | Valeur |
+|---|---|
+| Autrice | Cup Nooble |
+| Source | https://cupnooble.itch.io/sprout-lands-asset-pack |
+| Dossiers locaux | `Characters/`, `Animals/`, `Objects/`, `Tilesets/`, `Sprout Lands color pallet/` |
+| Version | Non numérotée (page « In development »). Empreinte : SHA-256 de chaque fichier dans `docs/assets/generated/asset-manifest.json` |
+| Palier | Premium (prix minimal 3,99 USD), déduit de la présence des fichiers premium |
+| Preuve d'achat | **À fournir** : reçu itch.io (date, montant, compte), archive `.zip` d'origine et sa date de téléchargement |
+| Modifications | Aucune à ce jour |
+| Statut | **Autorisé (usage commercial) sous réserve de la preuve d'achat** |
+
+Licence citée (Premium) :
+> « Premium version license (paying at least $3.99): This asset pack can be used in any commercial or non-commercial project, you may modify the assets as you wish. This asset pack can't be resold or redistributed even if modified »
+> « Please Credit : Cup Nooble or use (this link) »
+
+Licence de la version gratuite (pour mémoire) :
+> « This asset pack can be used in any non-commercial project, you may modify the asset as you wish. This asset pack can't be used in any commercial project, resold/redistributed, even if modified »
+
+Point d'attention : les fichiers du palier gratuit (`Basic Charakter*`, `Free Chicken Sprites.png`, `Free Cow Sprites.png`) sont couverts par la licence Premium **s'ils proviennent de l'archive Premium**. S'ils ont été obtenus par le téléchargement gratuit, la licence non commerciale s'applique. À vérifier avec les archives d'origine.
+
+### R-02 — Sprout Lands — UI Pack (Premium)
+
+| Champ | Valeur |
+|---|---|
+| Autrice | Cup Nooble |
+| Source | https://cupnooble.itch.io/sprout-lands-ui-pack |
+| Dossiers locaux | `UI Sprites/`, `emojis/` (mise à jour « Emoji -UI- Update » du 2024-08-02), `fonts/` (l'autrice indique que la police figure dans les deux packs) |
+| Version | Non numérotée ; empreinte SHA-256 par fichier |
+| Palier | Premium (prix minimal 3,99 USD), déduit de `Teemo premium emote animations…` |
+| Preuve d'achat | **À fournir** |
+| Modifications | Aucune ; extension des polices envisagée (glyphes accentués), ce que la licence permet |
+| Statut | **Autorisé (usage commercial) sous réserve de la preuve d'achat** |
+
+Licence citée (Premium) :
+> « This asset pack can be used in any commercial or non-commercial project, you may modify the assets as you wish. This asset pack can't be resold or redistributed even if modified. And credit to the artist is greatly appreciated ^^ »
+
+Points d'attention :
+- Les polices TTF ne contiennent ni copyright ni licence dans leurs métadonnées, et déclarent un `fsType` « preview & print ». Il faudra confirmer avec l'autrice que leur diffusion sous forme de police web (WOFF2) dans le jeu est couverte.
+- Certains émojis évoquent des consoles de marques tierces. Ils sont exclus par précaution (propriété intellectuelle de tiers).
+
+### R-03 — Contenus « Early Access » et audio (probablement le *Free Gift « sorry for the delay »*)
+
+| Champ | Valeur |
+|---|---|
+| Autrice | Cup Nooble |
+| Source probable | https://cupnooble.itch.io/sorry-package (archive `Sprout Sorry pack.zip`). La page Patreon n'a pas pu être lue. |
+| Dossiers locaux | `Early Access/` (Dungeon Pack, halloween, Ocean Pack, Plant update 2, Sprout winter, Village pack), `Audio/` (supposé : la page annonce des « sound effects ») |
+| Version | Contenu évolutif : la page précise que des assets « will be added, changed, and some removed over time » |
+| Licence | **Aucune licence formelle sur la page.** Seuls des commentaires de l'autrice existent : « yes it can ^.^ ! » et « yes, you can use the sorry pack in a commercial game ^^ ! » |
+| Statut | **Suspendu pour toute version publique**, en attente d'une confirmation écrite. Usage autorisé pour le prototypage interne. |
+
+Actions requises (validation externe) :
+1. Confirmer l'origine exacte de ces dossiers : Patreon, sorry pack ou autre.
+2. Obtenir de l'autrice une **confirmation écrite** couvrant l'usage commercial dans un jeu web free-to-play avec achats cosmétiques. L'archiver (courriel ou capture datée) dans un stockage privé.
+3. Archiver une copie datée des commentaires publics cités.
+4. Confirmer l'origine des 22 fichiers audio, qui ne portent aucune métadonnée.
+
+### R-04 — Dossier `Tests/`
+
+| Champ | Valeur |
+|---|---|
+| Contenu | Essais de personnage 8 directions ; `free_character_spritesheet_by-cupnooble.png` (personnage humain, cellules de 32 px) |
+| Origine | Indéterminée |
+| Statut | **Exclu** : provenance non établie et échelle incompatible |
+
+### R-05 — Dépendances logicielles
+
+Aucune pour l'instant : l'outil d'audit n'utilise que la bibliothèque standard de Node.js. Ce registre sera complété à chaque ajout de dépendance (nom, version, licence SPDX, usage). Seules les licences permissives compatibles avec un usage commercial fermé seront acceptées sans revue (MIT, BSD, Apache-2.0, ISC, OFL pour les polices) ; toute autre licence passe par une revue.
+
+## 3. Questions nécessitant une validation externe
+
+| # | Question | Pourquoi | Bloque |
+|---|---|---|---|
+| L1 | Le dépôt GitHub distant est-il privé ? | Les packs ne doivent jamais y être poussés (ADR 0002) ; détermine aussi la stratégie de stockage privé des packs | Tout push qui inclurait des assets |
+| L2 | Preuves d'achat des packs Premium | Seule la version Premium autorise l'usage commercial | Toute version publique |
+| L3 | Licence écrite pour les contenus Early Access et l'audio | Aucune licence formelle publiée | Leur usage public |
+| L4 | Un jeu **navigateur** free-to-play avec achats cosmétiques est-il couvert, y compris la diffusion des polices en WOFF2 ? | Les assets sont livrés au client ; la licence ne mentionne pas explicitement le web | Lancement public |
+| L5 | Peut-on vendre des cosmétiques **dérivés** des sprites du pack (recoloration, accessoire) ? | Risque d'être assimilé à une revente d'asset modifié | Boutique ; d'ici là, cosmétiques payants 100 % originaux |
+| L6 | Obligations de crédit exactes | « Please credit » : format et emplacement à confirmer | Lancement |
