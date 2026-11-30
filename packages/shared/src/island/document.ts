@@ -1,0 +1,203 @@
+// The island state document (data model §3), schema version 1: terrain modules, spawn, dock, natural
+// resources and sea decor. Crops and placed objects join in phase 3 (schema version 2, with a migration).
+// `validateIslandDocument` enforces the joining rules that keep shores coherent.
+import {
+  IslandTerrain,
+  MAX_MODULE_RADIUS,
+  moduleKey,
+  parseModuleKey,
+  TERRAIN_LAYERS,
+  type TerrainLayer,
+} from './terrain.ts';
+
+export type Facing = 'north' | 'east' | 'south' | 'west';
+export const FACING_STEP: Readonly<Record<Facing, readonly [number, number]>> = {
+  north: [0, -1],
+  east: [1, 0],
+  south: [0, 1],
+  west: [-1, 0],
+};
+
+export interface TilePoint {
+  readonly x: number;
+  readonly y: number;
+}
+
+export interface IslandModule {
+  readonly templateId: string;
+  readonly terrain: Readonly<Record<TerrainLayer, string>>;
+}
+
+/** A natural resource or a decor element; (x, y) is the bottom-left tile of its footprint. */
+export interface PlacedThing extends TilePoint {
+  readonly id: string;
+  readonly def: string;
+}
+
+export interface IslandDocument {
+  readonly schemaVersion: 1;
+  readonly contentVersion: string;
+  readonly spawn: TilePoint;
+  /** Shore tile where the future boat docks; the pier extends from it towards `facing`. */
+  readonly dock: TilePoint & { readonly facing: Facing };
+  readonly modules: Readonly<Record<string, IslandModule>>;
+  readonly resources: readonly PlacedThing[];
+  /** Purely visual elements on the water around the island. */
+  readonly decor: readonly PlacedThing[];
+}
+
+/** What validation needs to know about a definition (from @cozy/content). */
+export interface PlacementRule {
+  readonly footprint: { readonly width: number; readonly height: number };
+  readonly blocking: boolean;
+  /** Where it may stand: any land, grass only, or open water near the island. */
+  readonly on: 'ground' | 'grass' | 'water';
+}
+export type PlacementCatalog = (def: string) => PlacementRule | undefined;
+
+/** Tiles of the pier and the moored boat beyond the dock tile: they must stay open water. */
+export const DOCK_WATER_TILES = 3;
+/** Sea decor stays within this many tiles of the land (Chebyshev distance). */
+export const DECOR_REACH = 4;
+
+const NEIGHBOURS_8 = [-1, 0, 1]
+  .flatMap((dy) => [-1, 0, 1].map((dx) => [dx, dy] as const))
+  .filter(([dx, dy]) => dx || dy);
+
+export function footprintTiles(thing: TilePoint, rule: PlacementRule): TilePoint[] {
+  const tiles: TilePoint[] = [];
+  for (let dy = 0; dy < rule.footprint.height; dy++)
+    for (let dx = 0; dx < rule.footprint.width; dx++) tiles.push({ x: thing.x + dx, y: thing.y - dy });
+  return tiles;
+}
+
+export function validateIslandDocument(doc: IslandDocument, catalog: PlacementCatalog): string[] {
+  const problems: string[] = [];
+  if (doc.schemaVersion !== 1) return [`unsupported schema version ${String(doc.schemaVersion)}`];
+
+  // Modules: valid keys, within the extension radius, orthogonally connected to the starting module.
+  const keys = Object.keys(doc.modules);
+  for (const key of keys) {
+    const at = parseModuleKey(key);
+    if (!at) problems.push(`module "${key}": invalid key`);
+    else if (Math.abs(at.mx) > MAX_MODULE_RADIUS || Math.abs(at.my) > MAX_MODULE_RADIUS)
+      problems.push(`module ${key}: beyond the extension radius ${MAX_MODULE_RADIUS}`);
+    const module = doc.modules[key];
+    if (!module?.templateId) problems.push(`module ${key}: missing template`);
+    const layers = Object.keys(module?.terrain ?? {}).sort();
+    if (layers.join() !== [...TERRAIN_LAYERS].sort().join())
+      problems.push(`module ${key}: layers must be ${TERRAIN_LAYERS.join(', ')}`);
+  }
+  if (!doc.modules[moduleKey(0, 0)]) problems.push('the starting module 0,0 is missing');
+  const reached = new Set([moduleKey(0, 0)]);
+  const queue = [{ mx: 0, my: 0 }];
+  while (queue.length > 0) {
+    const { mx, my } = queue.shift() ?? { mx: 0, my: 0 };
+    for (const [dx, dy] of Object.values(FACING_STEP)) {
+      const key = moduleKey(mx + dx, my + dy);
+      if (doc.modules[key] && !reached.has(key)) {
+        reached.add(key);
+        queue.push({ mx: mx + dx, my: my + dy });
+      }
+    }
+  }
+  for (const key of keys) if (!reached.has(key)) problems.push(`module ${key}: not connected to the island`);
+  if (problems.length > 0) return problems;
+
+  let terrain: IslandTerrain;
+  try {
+    terrain = new IslandTerrain(doc.modules);
+  } catch (error) {
+    return [error instanceof Error ? error.message : String(error)];
+  }
+
+  // Joining rules. Each layer lies inside the one below, with a one-tile margin all around, so that no
+  // grass edge ever covers a shore (the sand tile carries the foam line) and no dark grass edge shows bare
+  // sand. A layer bit outside its parent would simply never be drawn: it is reported too.
+  for (const { x, y } of terrain.tiles()) {
+    for (const [upper, lower] of [
+      ['grass', 'ground'],
+      ['darkGrass', 'grass'],
+    ] as const) {
+      if (!terrain.has(upper, x, y)) continue;
+      if (!terrain.has(lower, x, y)) problems.push(`tile ${x},${y}: ${upper} outside ${lower}`);
+      else if (NEIGHBOURS_8.some(([dx, dy]) => !terrain.has(lower, x + dx, y + dy)))
+        problems.push(`tile ${x},${y}: ${upper} must have ${lower} on all 8 sides (incoherent edge)`);
+    }
+  }
+  const land = [...terrain.landTiles()];
+  // The land is one orthogonally connected piece: no islet, no tile joined only by a corner.
+  if (land.length === 0) problems.push('the island has no land');
+  const seen = new Set<string>();
+  let pieces = 0;
+  for (const start of land) {
+    if (seen.has(`${start.x},${start.y}`)) continue;
+    pieces++;
+    seen.add(`${start.x},${start.y}`);
+    const stack = [start];
+    while (stack.length > 0) {
+      const { x, y } = stack.pop() ?? start;
+      for (const [dx, dy] of Object.values(FACING_STEP)) {
+        const key = `${x + dx},${y + dy}`;
+        if (terrain.isLand(x + dx, y + dy) && !seen.has(key)) {
+          seen.add(key);
+          stack.push({ x: x + dx, y: y + dy });
+        }
+      }
+    }
+  }
+  if (pieces > 1) problems.push(`the land is split into ${pieces} pieces`);
+
+  // Dock: a shore tile facing open water for the pier and the boat.
+  const [fx, fy] = FACING_STEP[doc.dock.facing] ?? [0, 0];
+  if (!terrain.isLand(doc.dock.x, doc.dock.y)) problems.push('dock: not on land');
+  for (let i = 1; i <= DOCK_WATER_TILES; i++) {
+    if (terrain.isLand(doc.dock.x + fx * i, doc.dock.y + fy * i))
+      problems.push(`dock: tile ${i} towards ${doc.dock.facing} must be water`);
+  }
+  const dockTiles = new Set(
+    Array.from({ length: DOCK_WATER_TILES + 1 }, (_, i) => `${doc.dock.x + fx * i},${doc.dock.y + fy * i}`),
+  );
+
+  // Resources and decor: known definitions, allowed ground, no overlap between blocking footprints.
+  const blocked = new Map<string, string>();
+  const ids = new Set<string>();
+  for (const [kind, things] of [
+    ['resource', doc.resources],
+    ['decor', doc.decor],
+  ] as const) {
+    for (const thing of things) {
+      const label = `${kind} ${thing.id} (${thing.def})`;
+      if (ids.has(thing.id)) problems.push(`${label}: duplicate id`);
+      ids.add(thing.id);
+      const rule = catalog(thing.def);
+      if (!rule) {
+        problems.push(`${label}: unknown definition`);
+        continue;
+      }
+      if ((kind === 'decor') !== (rule.on === 'water'))
+        problems.push(`${label}: ${kind === 'decor' ? 'decor stands on water' : 'resources stand on land'}`);
+      for (const tile of footprintTiles(thing, rule)) {
+        const at = `${tile.x},${tile.y}`;
+        if (rule.on === 'water') {
+          if (terrain.isLand(tile.x, tile.y)) problems.push(`${label}: tile ${at} is land`);
+          const near = land.some((l) => Math.max(Math.abs(l.x - tile.x), Math.abs(l.y - tile.y)) <= DECOR_REACH);
+          if (!near) problems.push(`${label}: tile ${at} is farther than ${DECOR_REACH} tiles from the land`);
+        } else if (!terrain.has(rule.on, tile.x, tile.y)) {
+          problems.push(`${label}: tile ${at} is not ${rule.on}`);
+        }
+        if (dockTiles.has(at)) problems.push(`${label}: tile ${at} is on the dock`);
+        if (rule.blocking) {
+          const other = blocked.get(at);
+          if (other) problems.push(`${label}: overlaps ${other} at ${at}`);
+          blocked.set(at, thing.id);
+        }
+      }
+    }
+  }
+
+  // Spawn: open land, so that a player never arrives inside a tree.
+  if (!terrain.isLand(doc.spawn.x, doc.spawn.y)) problems.push('spawn: not on land');
+  if (blocked.has(`${doc.spawn.x},${doc.spawn.y}`)) problems.push('spawn: occupied by a blocking resource');
+  return problems;
+}
