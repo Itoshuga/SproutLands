@@ -1,0 +1,19 @@
+{
+  "name": "@cozy/auth",
+  "private": true,
+  "description": "Identity domain: e-mail magic-link sign-in, sessions and game connection tickets (decision D-08). Server only.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p .",
+    "schema": "node --env-file-if-exists=../../.env scripts/print-schema.ts"
+  },
+  "dependencies": {
+    "@cozy/persistence": "workspace:*",
+    "better-auth": "^1.7.27",
+    "kysely": "^0.28.20",
+    "pg": "^8.23.1"
+  }
+}
