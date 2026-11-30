@@ -1,6 +1,6 @@
 // `pnpm dev`: starts the API server and the game client together, with prefixed logs; Ctrl+C stops both.
 // Checks the prerequisites first, so that a missing step gives a clear instruction instead of a crash.
-import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
+import { type ChildProcess, execFileSync, spawn, type SpawnOptions } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { createConnection } from 'node:net';
 import { fileURLToPath } from 'node:url';
@@ -38,11 +38,13 @@ const COLOURS = { server: '\x1b[36m', client: '\x1b[35m' } as const;
 const children: ChildProcess[] = [];
 
 function start(name: keyof typeof COLOURS, filter: string): void {
-  const child = spawn('pnpm', ['--filter', filter, 'run', 'dev'], {
-    cwd: root,
-    shell: process.platform === 'win32', // pnpm is a .cmd script on Windows
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
+  // pnpm is a .cmd script on Windows, which needs a shell: pass one constant command line there.
+  const command = `pnpm --filter ${filter} run dev`;
+  const options: SpawnOptions = { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] };
+  const child =
+    process.platform === 'win32'
+      ? spawn(command, { ...options, shell: true })
+      : spawn('pnpm', ['--filter', filter, 'run', 'dev'], options);
   const prefix = `${COLOURS[name]}[${name}]\x1b[0m `;
   const forward = (target: NodeJS.WriteStream) => (chunk: Buffer) =>
     target.write(chunk.toString().replace(/^(?=.)/gm, prefix));
