@@ -36,6 +36,13 @@ export const BUDGETS = [
     conditions: 'Poste de développement, CPU ralenti ×4',
   },
   {
+    id: 'client.frame.p99.softwareGpu',
+    label: 'Temps de frame, 99e centile, GPU logiciel',
+    limit: 20,
+    unit: 'ms',
+    conditions: 'Chromium 1920×1080, rendu WebGL logiciel (SwiftShader) : substitut pessimiste d’un GPU intégré (D-11)',
+  },
+  {
     id: 'client.memory',
     label: 'Mémoire client (tas JS et textures)',
     limit: 300,
