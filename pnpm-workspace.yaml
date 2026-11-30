@@ -7,3 +7,8 @@ packages:
 # Supply-chain hygiene: never install a package version published less than 7 days ago
 # (value in minutes). Freshly published malicious versions are usually caught within days.
 minimumReleaseAge: 10080
+
+# Native build scripts of dependencies never run unless reviewed and listed here.
+# msgpackr-extract only accelerates MessagePack (used by Colyseus) and has a pure-JS fallback.
+allowBuilds:
+  msgpackr-extract: false

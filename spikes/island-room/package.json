@@ -8,6 +8,10 @@
     "typecheck": "tsc --noEmit -p ."
   },
   "dependencies": {
+    "@colyseus/core": "^0.18.29",
+    "@colyseus/schema": "^5.0.50",
+    "@colyseus/sdk": "^0.18.10",
+    "@colyseus/ws-transport": "^0.18.5",
     "pg": "^8.23.1",
     "ws": "^8.23.0"
   },

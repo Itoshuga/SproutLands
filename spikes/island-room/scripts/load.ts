@@ -18,6 +18,7 @@ const arg = (name: string, fallback: number): number => {
 const ISLANDS = arg('islands', 10);
 const SECONDS = arg('seconds', 30);
 const CRASH = process.argv.includes('--crash');
+const TRANSPORT = process.argv.includes('--colyseus') ? 'colyseus' : 'ws';
 const CHECKPOINT_MS = 5_000; // must match server-ws.ts
 const PORT = 2567 + Math.floor(Math.random() * 1000);
 const url = process.env['DATABASE_URL'];
@@ -40,7 +41,7 @@ interface Metrics {
 }
 const samples: Metrics[] = [];
 async function startServer(): Promise<ChildProcess> {
-  const child = fork(fileURLToPath(new URL('../src/server-ws.ts', import.meta.url)), {
+  const child = fork(fileURLToPath(new URL(`../src/server-${TRANSPORT}.ts`, import.meta.url)), {
     env: { ...process.env, PORT: String(PORT), SCHEMA: schema },
   });
   child.on('message', (m: Metrics) => {
@@ -120,17 +121,95 @@ function bot(island: string): Promise<void> {
   return firstJoined;
 }
 
+// The Colyseus SDK captures globalThis.WebSocket when imported: count received bytes through a subclass.
+const NativeWebSocket = globalThis.WebSocket;
+globalThis.WebSocket = class CountingWebSocket extends NativeWebSocket {
+  constructor(...args: ConstructorParameters<typeof NativeWebSocket>) {
+    super(...args);
+    this.addEventListener('message', (event: MessageEvent) => {
+      const data: unknown = event.data;
+      if (data instanceof ArrayBuffer) bytesReceived += data.byteLength;
+      else if (typeof data === 'string') bytesReceived += Buffer.byteLength(data);
+    });
+  }
+};
+const { Client } = await import('@colyseus/sdk');
+
+function colyseusBot(island: string): Promise<void> {
+  const character = randomUUID();
+  characters.push(character);
+  const pending = new Map<string, { sent: number; kind: string }>();
+  let room: Awaited<ReturnType<InstanceType<typeof Client>['joinOrCreate']>> | undefined;
+  let x = Math.random() * 160;
+  let y = Math.random() * 160;
+  let n = 0;
+  let firstJoin: (() => void) | undefined;
+  const firstJoined = new Promise<void>((resolve) => (firstJoin = resolve));
+  const retry = (): void => {
+    if (!stopping) setTimeout(() => void connect(), 500);
+  };
+  const connect = async (): Promise<void> => {
+    try {
+      const joinedRoom = await new Client(`ws://127.0.0.1:${PORT}`).joinOrCreate('island', { island, character });
+      room = joinedRoom;
+      joined.add(character);
+      firstJoin?.();
+      joinedRoom.onMessage('result', (message: { id: string; ok: boolean }) => {
+        const request = pending.get(message.id);
+        if (!request) return;
+        pending.delete(message.id);
+        rtts.push(performance.now() - request.sent);
+        if (message.ok && request.kind === 'harvest') confirmedHarvestTimes.push(performance.now());
+        if (!message.ok) refused++;
+      });
+      joinedRoom.onLeave(() => {
+        joined.delete(character);
+        pending.clear();
+        room = undefined;
+        retry();
+      });
+    } catch {
+      retry(); // island still held by a crashed server's lease, or room being created elsewhere
+    }
+  };
+  setInterval(() => {
+    if (!room || !joined.has(character)) return;
+    x = Math.max(0, Math.min(160, x + (Math.random() - 0.5) * 8));
+    y = Math.max(0, Math.min(160, y + (Math.random() - 0.5) * 8));
+    room.send('move', { x, y });
+  }, 100);
+  setInterval(() => {
+    if (!room || !joined.has(character)) return;
+    const kind = n % 2 === 0 ? 'harvest' : 'plant';
+    const id = `${kind}-${n++}`;
+    pending.set(id, { sent: performance.now(), kind });
+    const cell = Math.floor(Math.random() * ISLAND_SIZE * ISLAND_SIZE);
+    room.send(kind, { id, x: cell % ISLAND_SIZE, y: Math.floor(cell / ISLAND_SIZE) });
+  }, 1000);
+  void connect();
+  return firstJoined;
+}
+
 const joinStarted = performance.now();
-await Promise.all(islands.flatMap((island) => Array.from({ length: MAX_PLAYERS }, () => bot(island))));
+await Promise.all(
+  islands.flatMap((island) =>
+    Array.from({ length: MAX_PLAYERS }, () => (TRANSPORT === 'colyseus' ? colyseusBot(island) : bot(island))),
+  ),
+);
 const joinMs = performance.now() - joinStarted;
 const bytesAtStart = bytesReceived;
 const samplesAtStart = samples.length;
 
 let crash: { atMs: number; recoveredAfterMs: number; harvestsInLastWindow: number } | undefined;
 if (CRASH) {
-  await sleep((SECONDS * 1000) / 2);
+  // Random phase within the checkpoint period: a crash right after a checkpoint loses nothing, one right
+  // before it loses the whole period. Sampling the phase avoids measuring only one end of that range.
+  await sleep((SECONDS * 1000) / 2 + Math.random() * CHECKPOINT_MS);
   const crashAt = performance.now();
   server.kill('SIGKILL'); // no final checkpoint, leases left to expire
+  // Every player is disconnected now, even if a client library has not noticed yet (Colyseus SDK
+  // reconnection attempts delay its onLeave): recovery counts only fresh joins.
+  joined.clear();
   server = await startServer();
   while (joined.size < characters.length) await sleep(100);
   crash = {
@@ -174,6 +253,7 @@ const avg = (values: number[]): number =>
 const checkpoints = loaded.flatMap((m) => m.checkpointMs).sort((a, b) => a - b);
 const conservationOk = crash ? lost >= 0 && lost <= crash.harvestsInLastWindow : lost === 0;
 const result = {
+  transport: TRANSPORT,
   islands: ISLANDS,
   bots: ISLANDS * MAX_PLAYERS,
   seconds: SECONDS,
@@ -200,7 +280,7 @@ const result = {
 };
 mkdirSync(`${repoRoot}build/spikes/island-room`, { recursive: true });
 writeFileSync(
-  `${repoRoot}build/spikes/island-room/load-${ISLANDS}${CRASH ? '-crash' : ''}.json`,
+  `${repoRoot}build/spikes/island-room/load-${TRANSPORT}-${ISLANDS}${CRASH ? '-crash' : ''}.json`,
   `${JSON.stringify(result, null, 2)}\n`,
 );
 console.log(JSON.stringify(result, null, 2));
