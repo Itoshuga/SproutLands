@@ -1,9 +1,9 @@
 // The island room core on a real PostgreSQL: exclusive lease, capacity, sessions, fencing after a crash,
-// refusal of a corrupt island, and the wake time.
+// refusal of a corrupt island, the wake time, and authoritative movement (speed hacks gain nothing).
 import { randomUUID } from 'node:crypto';
 import { loadContent } from '@cozy/content';
 import { createDatabase, createIsland, type Db, FencedError, migrateToLatest } from '@cozy/persistence';
-import { createIslandDocument } from '@cozy/shared';
+import { collides, createIslandDocument, MOVEMENT, type MoveMessage, SUBPIXELS } from '@cozy/shared';
 import { summarize } from '@cozy/telemetry';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -62,12 +62,71 @@ describe.skipIf(!DATABASE_URL)('island room core on PostgreSQL', () => {
     const guests = await Promise.all(Array.from({ length: MAX_PLAYERS }, (_, i) => newPlayer(`Invité ${i}`)));
     const core = await IslandCore.open(db, owner.islandId, options('room'));
     const first = await core.join(owner.characterId, 'Ana');
-    expect(first).toMatchObject({ x: core.document.spawn.x * 16 + 8, y: core.document.spawn.y * 16 + 14 });
+    expect(first).toMatchObject({
+      x: (core.document.spawn.x * 16 + 8) * SUBPIXELS,
+      y: (core.document.spawn.y * 16 + 14) * SUBPIXELS,
+      facing: 'down',
+      motion: 'idle',
+    });
     expect(await core.join(owner.characterId, 'Ana')).toBe(first); // a second tab: still one presence
     for (const guest of guests.slice(0, MAX_PLAYERS - 1)) await core.join(guest.characterId, 'Invité');
     expect(core.players.size).toBe(MAX_PLAYERS);
     const last = guests.at(-1);
     await expect(core.join(last?.characterId ?? '', 'Invité')).rejects.toThrow(/full/);
+    await core.close();
+  });
+
+  it('moves characters from their inputs, at most one step per fixed step', async () => {
+    const zoe = await newPlayer('Zoé');
+    const core = await IslandCore.open(db, zoe.islandId, options('room'));
+    const me = await core.join(zoe.characterId, 'Zoé');
+    const spawn = { x: me.x, y: me.y };
+    const step = (seq: number, dx: -1 | 0 | 1, dy: -1 | 0 | 1 = 0): MoveMessage => ({ seq, dx, dy, run: false });
+    const walk = (MOVEMENT.walkSpeed * MOVEMENT.stepMs * SUBPIXELS) / 1000;
+
+    // A steady client: one input per 50 ms, every one applied.
+    let now = 1_000;
+    for (let seq = 1; seq <= 20; seq++, now += MOVEMENT.stepMs)
+      expect(core.move(zoe.characterId, step(seq, 0, -1), now)).toBe('moved');
+    expect(me).toMatchObject({ x: spawn.x, y: spawn.y - 20 * walk, facing: 'up', motion: 'walk', seq: 20 });
+
+    // A speed hack: 200 inputs at once. Only the burst passes; the rest are dropped but acknowledged.
+    const before = me.y;
+    const outcomes = Array.from({ length: 200 }, (_, i) => core.move(zoe.characterId, step(21 + i, 0, 1), now));
+    expect(outcomes.filter((o) => o === 'moved').length).toBeLessThanOrEqual(MOVEMENT.burstSteps + 1);
+    expect(me.y - before).toBeLessThanOrEqual((MOVEMENT.burstSteps + 1) * walk);
+    expect(me.seq).toBe(220);
+    // Over one second, never more than the steady rate (plus the burst): 20 steps per second.
+    let moved = 0;
+    for (let i = 0; i < 400; i++) if (core.move(zoe.characterId, step(221 + i, 1), now + i * 2.5) === 'moved') moved++;
+    expect(moved).toBeLessThanOrEqual(1000 / MOVEMENT.stepMs + 1);
+
+    // Replayed or out-of-order inputs are ignored; a stop shows the character idle where it stands.
+    expect(core.move(zoe.characterId, step(5, -1), now + 2_000)).toBe('ignored');
+    const stopped = { x: me.x, y: me.y };
+    expect(core.move(zoe.characterId, step(1_000, 0), now + 2_000)).toBe('moved');
+    expect(me).toMatchObject({ ...stopped, motion: 'idle' });
+    await core.close();
+  });
+
+  it('never lets a character into the sea, however long it walks', async () => {
+    const zoe = await newPlayer('Zoé');
+    const core = await IslandCore.open(db, zoe.islandId, options('room'));
+    const me = await core.join(zoe.characterId, 'Zoé');
+    let seq = 0;
+    let now = 0;
+    for (const [dx, dy] of [
+      [-1, 0],
+      [0, 1],
+      [1, 0],
+      [0, -1],
+      [1, 1],
+      [-1, -1],
+    ] as const) {
+      for (let i = 0; i < 400; i++)
+        core.move(zoe.characterId, { seq: ++seq, dx, dy, run: true }, (now += MOVEMENT.stepMs));
+      expect(collides(core.collisions, me.x, me.y)).toBe(false);
+    }
     await core.close();
   });
 

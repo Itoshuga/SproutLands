@@ -2,12 +2,12 @@
 // cold → loading (lease, load, validation) → active → draining (grace period after the last player) →
 // saving → cold. An empty island costs nothing once unloaded: no room, no timer, no lease.
 import { consumeConnectionTicket, type Db, findPlayer } from '@cozy/persistence';
-import { GAME_CODES, ISLAND_MESSAGE } from '@cozy/shared';
+import { DIRECTIONS, GAME_CODES, ISLAND_MESSAGE, MOTIONS, MOVE_MESSAGE, parseMoveMessage } from '@cozy/shared';
 import type { Content } from '@cozy/content';
 import type { IslandRoomMetrics } from '@cozy/telemetry';
 import { type Client, Room, ServerError } from '@colyseus/core';
 import { type MapSchema, schema, t } from '@colyseus/schema';
-import { IslandCore, IslandUnavailableError, MAX_PLAYERS } from './island-core.ts';
+import { IslandCore, IslandUnavailableError, MAX_PLAYERS, type PresentPlayer } from './island-core.ts';
 
 export interface RoomTimings {
   /** Save period of tier B changes (ADR 0004). */
@@ -45,7 +45,23 @@ interface SeatAuth {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TICKET = /^[A-Za-z0-9_-]{43}$/;
 
-const PlayerState = schema({ name: t.string(), x: t.int16(), y: t.int16() }, 'PlayerState');
+/**
+ * What every client sees of a present character. Positions in sixteenths of a source pixel (exact replays
+ * of the prediction), facing and motion as indexes of DIRECTIONS and MOTIONS, seq the last input received.
+ */
+const PlayerState = schema(
+  { name: t.string(), x: t.number(), y: t.number(), facing: t.uint8(), motion: t.uint8(), seq: t.number() },
+  'PlayerState',
+);
+type PlayerView = InstanceType<typeof PlayerState>;
+
+function mirror(view: PlayerView, player: PresentPlayer): void {
+  view.x = player.x;
+  view.y = player.y;
+  view.facing = DIRECTIONS.indexOf(player.facing);
+  view.motion = MOTIONS.indexOf(player.motion);
+  view.seq = player.seq;
+}
 const IslandState = schema({ players: t.map(PlayerState) }, 'IslandState');
 type Players = MapSchema<InstanceType<typeof PlayerState>>;
 
@@ -57,7 +73,7 @@ export function islandRoomClass(deps: IslandRoomDependencies) {
   return class IslandRoom extends Room {
     override maxClients = MAX_PLAYERS;
     override autoDispose = false; // the grace period decides when an empty room unloads
-    override patchRate = 100; // state patches at 10 Hz
+    override patchRate = 50; // state patches at 20 Hz, one per movement step
 
     #core: IslandCore | undefined;
     #timers: NodeJS.Timeout[] = [];
@@ -98,6 +114,19 @@ export function islandRoomClass(deps: IslandRoomDependencies) {
       deps.metrics.roomsActive.inc();
       this.setState(new IslandState());
       const core = this.#core;
+      this.onMessage(MOVE_MESSAGE, (client: Client, raw: unknown) => {
+        const auth = client.auth as SeatAuth | undefined;
+        const view = (this.state as { players: Players }).players.get(client.sessionId);
+        const input = parseMoveMessage(raw);
+        if (!auth || !view || !input) {
+          deps.metrics.rejectedMessages.inc();
+          return;
+        }
+        const outcome = core.move(auth.characterId, input, performance.now());
+        if (outcome === 'dropped') deps.metrics.rejectedMessages.inc(); // faster than the step rate
+        const player = core.players.get(auth.characterId);
+        if (outcome !== 'ignored' && player) mirror(view, player);
+      });
       this.#timers.push(
         setInterval(() => void this.#save(), deps.timings.checkpointMs),
         setInterval(() => {
@@ -118,9 +147,10 @@ export function islandRoomClass(deps: IslandRoomDependencies) {
       if (core.players.has(auth.characterId)) throw new ServerError(GAME_CODES.alreadyHere, 'already on the island');
       try {
         const player = await core.join(auth.characterId, auth.characterName);
-        const state = new PlayerState();
-        Object.assign(state, { name: player.characterName, x: player.x, y: player.y });
-        (this.state as { players: Players }).players.set(client.sessionId, state);
+        const view = new PlayerState();
+        view.name = player.characterName;
+        mirror(view, player);
+        (this.state as { players: Players }).players.set(client.sessionId, view);
       } catch (error) {
         throw new ServerError(
           error instanceof IslandUnavailableError && error.message.includes('full')

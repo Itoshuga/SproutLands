@@ -4,7 +4,18 @@ import { randomUUID } from 'node:crypto';
 import { Client, type Room } from '@colyseus/sdk';
 import { loadContent } from '@cozy/content';
 import { createDatabase, createIsland, type Db, issueConnectionTicket, migrateToLatest } from '@cozy/persistence';
-import { createIslandDocument, GAME_CODES, ISLAND_MESSAGE, ISLAND_ROOM, type IslandDocument } from '@cozy/shared';
+import {
+  createIslandDocument,
+  DIRECTIONS,
+  GAME_CODES,
+  ISLAND_MESSAGE,
+  ISLAND_ROOM,
+  type IslandDocument,
+  MOTIONS,
+  MOVE_MESSAGE,
+  MOVEMENT,
+  SUBPIXELS,
+} from '@cozy/shared';
 import { createIslandRoomMetrics, type IslandRoomMetrics, MetricsRegistry } from '@cozy/telemetry';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -22,7 +33,7 @@ const until = async (what: string, probe: () => boolean | Promise<boolean>, time
 };
 
 interface Players {
-  get(id: string): { name: string; x: number; y: number } | undefined;
+  get(id: string): { name: string; x: number; y: number; facing: number; motion: number; seq: number } | undefined;
   readonly size: number;
 }
 
@@ -97,9 +108,36 @@ describe.skipIf(!DATABASE_URL)('game server on PostgreSQL', () => {
     expect(document.modules['0,0']?.templateId).toBe('module.start');
     await until('the state', () => (room.state as { players?: Players }).players?.get(room.sessionId) !== undefined);
     const me = (room.state as { players: Players }).players.get(room.sessionId);
-    expect(me).toMatchObject({ name: 'Zoé', x: document.spawn.x * 16 + 8, y: document.spawn.y * 16 + 14 });
+    expect(me).toMatchObject({
+      name: 'Zoé',
+      x: (document.spawn.x * 16 + 8) * SUBPIXELS,
+      y: (document.spawn.y * 16 + 14) * SUBPIXELS,
+    });
     expect(metrics.roomsActive.value).toBeGreaterThanOrEqual(1);
     expect(metrics.wakeSeconds.count).toBeGreaterThanOrEqual(1);
+    await room.leave();
+  });
+
+  it('moves the character from its inputs, and rejects positions and malformed inputs', async () => {
+    const sam = await newPlayer('Sam');
+    const { room } = await enter(sam);
+    const mine = () => (room.state as { players?: Players }).players?.get(room.sessionId);
+    await until('the state', () => mine() !== undefined);
+    const start = { ...mine() };
+    const rejected = metrics.rejectedMessages.value;
+    room.send(MOVE_MESSAGE, { seq: 1, dx: 1, dy: 0, run: false });
+    room.send(MOVE_MESSAGE, { seq: 2, dx: 1, dy: 0, run: false });
+    room.send(MOVE_MESSAGE, { x: 9999, y: 9999 }); // a position declared by the client: never applied
+    room.send(MOVE_MESSAGE, { seq: 3, dx: 5, dy: 0, run: false });
+    await until('the moves', () => mine()?.seq === 2);
+    const step = (MOVEMENT.walkSpeed * MOVEMENT.stepMs * SUBPIXELS) / 1000;
+    expect(mine()).toMatchObject({
+      x: (start.x ?? 0) + 2 * step,
+      y: start.y,
+      facing: DIRECTIONS.indexOf('right'),
+      motion: MOTIONS.indexOf('walk'),
+    });
+    await until('the rejections', () => metrics.rejectedMessages.value >= rejected + 2);
     await room.leave();
   });
 

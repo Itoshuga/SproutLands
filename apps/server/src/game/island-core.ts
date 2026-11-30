@@ -5,6 +5,8 @@
 // - Checkpoints copy the state synchronously (a consistent cut) and persist it in one fenced transaction,
 //   serialized; a failed save keeps the changes pending for the next one.
 // - It never runs while nobody is there: the transport closes it after the grace period (lot 2.4).
+// - It moves the characters from their inputs, never from a position a client declares, at most one step
+//   per input and no faster than the fixed step rate (token bucket): a speed hack gains nothing (lot 2.5).
 import { type Content, placementCatalog } from '@cozy/content';
 import {
   acquireCharacterSession,
@@ -20,7 +22,20 @@ import {
   renewCharacterSessions,
   renewIslandLease,
 } from '@cozy/persistence';
-import { type IslandDocument, TILE, validateIslandDocument } from '@cozy/shared';
+import {
+  type CollisionMap,
+  createCollisionMap,
+  type Direction,
+  type IslandDocument,
+  type Motion,
+  motionOf,
+  MOVEMENT,
+  type MoveMessage,
+  stepMovement,
+  SUBPIXELS,
+  TILE,
+  validateIslandDocument,
+} from '@cozy/shared';
 
 export const MAX_PLAYERS = 8;
 
@@ -38,9 +53,22 @@ export interface CoreOptions {
 export interface PresentPlayer {
   readonly characterId: string;
   readonly characterName: string;
-  /** World position in source pixels (feet), set at the spawn on arrival (movement: lot 2.5). */
+  /** Feet position in sixteenths of a source pixel, at the spawn on arrival (presence: never saved). */
   x: number;
   y: number;
+  facing: Direction;
+  motion: Motion;
+  /** Number of the last movement input received, applied or dropped by the rate limit. */
+  seq: number;
+}
+
+/** What became of a movement input. */
+export type MoveOutcome = 'moved' | 'dropped' | 'ignored';
+
+/** Token bucket of a player's movement inputs: one per fixed step, a short burst tolerated. */
+interface InputBudget {
+  tokens: number;
+  refilledAt: number | undefined;
 }
 
 interface Session {
@@ -54,6 +82,8 @@ export class IslandCore {
   readonly epoch: number;
   readonly document: IslandDocument;
   readonly players = new Map<string, PresentPlayer>();
+  readonly collisions: CollisionMap;
+  readonly #budgets = new Map<string, InputBudget>();
   readonly #db: Db;
   readonly #options: CoreOptions;
   readonly #sessions = new Map<string, Session>();
@@ -78,6 +108,7 @@ export class IslandCore {
     this.epoch = epoch;
     this.document = document;
     this.#stateVersion = stateVersion;
+    this.collisions = createCollisionMap(document, placementCatalog(options.content));
   }
 
   /** Takes the lease, loads and validates the island. Throws IslandUnavailableError when another room holds it. */
@@ -128,10 +159,14 @@ export class IslandCore {
     const player: PresentPlayer = {
       characterId,
       characterName,
-      x: this.document.spawn.x * TILE + TILE / 2,
-      y: this.document.spawn.y * TILE + TILE - 2,
+      x: (this.document.spawn.x * TILE + TILE / 2) * SUBPIXELS,
+      y: (this.document.spawn.y * TILE + TILE - 2) * SUBPIXELS,
+      facing: 'down',
+      motion: 'idle',
+      seq: 0,
     };
     this.players.set(characterId, player);
+    this.#budgets.set(characterId, { tokens: MOVEMENT.burstSteps, refilledAt: undefined });
     return player;
   }
 
@@ -141,9 +176,34 @@ export class IslandCore {
     if (!session) return;
     this.#sessions.delete(characterId);
     this.players.delete(characterId);
+    this.#budgets.delete(characterId);
     this.#departed.set(characterId, session);
     await this.checkpoint().catch(() => undefined); // a failed save stays pending; the lease decides
     if (!this.#closed) await releaseCharacterSession(this.#db, characterId, this.#options.holderId, session.epoch);
+  }
+
+  /**
+   * Applies one movement input of a present character. Inputs out of order are ignored; inputs beyond the
+   * rate are dropped but acknowledged, so the client's prediction is corrected back to the server's.
+   * `now` is a monotonic clock in milliseconds.
+   */
+  move(characterId: string, input: MoveMessage, now: number): MoveOutcome {
+    const player = this.players.get(characterId);
+    const budget = this.#budgets.get(characterId);
+    if (this.#closed || !player || !budget || input.seq <= player.seq) return 'ignored';
+    if (budget.refilledAt !== undefined) {
+      budget.tokens = Math.min(MOVEMENT.burstSteps, budget.tokens + (now - budget.refilledAt) / MOVEMENT.stepMs);
+    }
+    budget.refilledAt = now;
+    player.seq = input.seq;
+    if (budget.tokens < 1) return 'dropped';
+    budget.tokens -= 1;
+    const body = stepMovement(player, input, this.collisions);
+    player.x = body.x;
+    player.y = body.y;
+    player.facing = body.facing;
+    player.motion = motionOf(input);
+    return 'moved';
   }
 
   /** Marks the island as changed (gameplay actions arrive in phase 3). */
@@ -215,6 +275,7 @@ export class IslandCore {
     await releaseIslandLease(this.#db, this.islandId, this.#options.holderId, this.epoch);
     this.#sessions.clear();
     this.players.clear();
+    this.#budgets.clear();
     this.#closed = true;
   }
 }
