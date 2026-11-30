@@ -21,7 +21,7 @@ if (!existsSync(`${repoRoot}build/assets/atlas.json`)) {
 type Metrics = Record<string, number>;
 /** Cumulative main-thread metrics of one CDP session (Performance.enable must have been sent on it). */
 async function mainThreadMetrics(session: CDPSession): Promise<Metrics> {
-  const { metrics } = (await session.send('Performance.getMetrics')) as { metrics: { name: string; value: number }[] };
+  const { metrics } = await session.send('Performance.getMetrics');
   return Object.fromEntries(metrics.map((m) => [m.name, m.value]));
 }
 
