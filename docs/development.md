@@ -26,6 +26,25 @@ pnpm check            # garde du dépôt + typage + lint + format + tests : à f
 | `pnpm assets:audit` | Régénère l'inventaire des packs (`docs/assets/generated/`) ; nécessite `assets/` en local |
 | `pnpm assets:build [--mode release]` | Construit l'atlas de jeu dans `build/assets/` ([ADR 0006](architecture/adr/0006-asset-pipeline-and-atlas-format.md)) ; nécessite `assets/` et Aseprite |
 
+### Voir l'essai de rendu (phase 1)
+
+```sh
+pnpm assets:build                                # atlas dans build/assets/
+pnpm --filter @cozy/spike-rendering dev          # serveur sur http://127.0.0.1:5179
+```
+
+Pages :
+- `http://127.0.0.1:5179/pixi.html` : moteur retenu ;
+- `http://127.0.0.1:5179/phaser.html` : comparaison.
+
+Paramètres :
+- `zoom` (par défaut 4) ;
+- `entities` (par défaut 100) ;
+- `ui=canvas` ou `ui=dom` pour afficher le panneau d'inventaire, qui se pilote aux flèches ;
+- `uiScale` (par défaut 3).
+
+Utiliser `127.0.0.1` plutôt que `localhost`. Sinon, le navigateur envoie les cookies que d'autres outils locaux ont laissés sur `localhost`, ce qui peut dépasser la taille d'en-têtes acceptée par Node (erreur HTTP 431). Le serveur relève aussi cette limite à 64 Ko par précaution.
+
 ### Configuration locale (`.env`)
 
 Copier `.env.example` en `.env` (jamais commité) et renseigner `ASEPRITE_PATH`, par exemple `D:\SteamLibrary\steamapps\common\Aseprite\Aseprite.exe` pour une installation Steam hors du disque système. Le pipeline lit ce fichier automatiquement.

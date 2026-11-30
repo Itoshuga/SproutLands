@@ -5,7 +5,9 @@ import { defineConfig } from 'vite';
 // as static files and never copied into the repository.
 export default defineConfig({
   publicDir: fileURLToPath(new URL('../../build/assets', import.meta.url)),
-  server: { port: 5179 },
+  // 127.0.0.1 rather than localhost: browsers then send none of the cookies other local tools leave on
+  // "localhost", which can exceed Node's header limit (HTTP 431).
+  server: { host: '127.0.0.1', port: 5179, strictPort: true },
   resolve: { alias: { '@licensed-assets': fileURLToPath(new URL('../../assets', import.meta.url)) } },
   build: {
     rollupOptions: {
