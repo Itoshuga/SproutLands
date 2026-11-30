@@ -1,0 +1,226 @@
+// Integration tests on a real PostgreSQL (DATABASE_URL): schema constraints, migrations, leases,
+// fenced atomic checkpoints, restore points and island restores.
+import { sql } from 'kysely';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  acquireCharacterSession,
+  acquireIslandLease,
+  checkpoint,
+  createPlayer,
+  createSnapshot,
+  type Db,
+  FencedError,
+  IslandUnavailableError,
+  listSnapshots,
+  loadInventory,
+  loadIslandState,
+  migrateToLatest,
+  migrator,
+  renewCharacterSessions,
+  restoreIsland,
+} from '../src/index.ts';
+import { DATABASE_URL, freshSchema, VERSIONS, wait } from './helpers.ts';
+
+describe.skipIf(!DATABASE_URL)('persistence on PostgreSQL', () => {
+  let db: Db;
+  let drop: () => Promise<void>;
+  let schema: string;
+  const newPlayer = (name = 'Alice') =>
+    createPlayer(db, {
+      displayName: name,
+      islandName: `Île de ${name}`,
+      document: { crops: { '1,1': 'carrot' } },
+      versions: VERSIONS,
+    });
+
+  beforeAll(async () => {
+    ({ db, drop, schema } = await freshSchema());
+  });
+  afterAll(async () => {
+    await drop();
+  });
+
+  describe('schema and migrations', () => {
+    it('creates an account with its character and island, at state version 0', async () => {
+      const { accountId, characterId, islandId } = await newPlayer();
+      const state = await loadIslandState(db, islandId);
+      expect(state).toMatchObject({ stateVersion: 0, schemaVersion: 1, contentVersion: '0.1.0' });
+      expect(await loadInventory(db, characterId)).toEqual({});
+      const island = await db
+        .selectFrom('islands')
+        .select('owner_account_id')
+        .where('id', '=', islandId)
+        .executeTakeFirstOrThrow();
+      expect(island.owner_account_id).toBe(accountId);
+    });
+
+    it('allows one island per account (database constraint, not only application code)', async () => {
+      const { accountId } = await newPlayer('Bob');
+      const second = sql`INSERT INTO islands (id, owner_account_id, name, seed, status)
+        VALUES (gen_random_uuid(), ${accountId}, 'Second', 1, 'active')`.execute(db);
+      await expect(second).rejects.toThrow(/islands_owner_account_id_key/);
+    });
+
+    it('re-running migrations is a no-op, and the initial migration rolls back cleanly', async () => {
+      expect(await migrateToLatest(db, schema)).toEqual([]);
+      const scratch = await freshSchema();
+      const { error } = await migrator(scratch.db, scratch.schema).migrateDown();
+      expect(error).toBeUndefined();
+      const { rows } = await sql<{ n: string }>`SELECT count(*) AS n FROM information_schema.tables
+        WHERE table_schema = ${scratch.schema} AND table_name NOT LIKE 'kysely_%'`.execute(scratch.db);
+      expect(Number(rows[0]?.n)).toBe(0);
+      await scratch.drop();
+    });
+  });
+
+  describe('fenced atomic checkpoints', () => {
+    it('writes the island and several inventories in one transaction', async () => {
+      const alice = await newPlayer('Carol');
+      const bob = await newPlayer('Dan');
+      const epoch = (await acquireIslandLease(db, alice.islandId, 'room-1', 10_000)) ?? 0;
+      const aliceSession =
+        (await acquireCharacterSession(db, alice.characterId, alice.islandId, 'room-1', 10_000)) ?? 0;
+      const bobSession = (await acquireCharacterSession(db, bob.characterId, alice.islandId, 'room-1', 10_000)) ?? 0;
+      const version = await checkpoint(db, {
+        ...VERSIONS,
+        islandId: alice.islandId,
+        holderId: 'room-1',
+        epoch,
+        document: { crops: {} },
+        characters: [
+          { id: alice.characterId, sessionEpoch: aliceSession, inventory: { 'item.carrot': 1 } },
+          { id: bob.characterId, sessionEpoch: bobSession, inventory: { 'item.log': 2 } },
+        ],
+      });
+      expect(version).toBe(1);
+      expect(await loadInventory(db, alice.characterId)).toEqual({ 'item.carrot': 1 });
+      expect(await loadInventory(db, bob.characterId)).toEqual({ 'item.log': 2 });
+    });
+
+    it('rolls back everything when the transaction fails half-way', async () => {
+      const p = await newPlayer('Eve');
+      const epoch = (await acquireIslandLease(db, p.islandId, 'room-1', 10_000)) ?? 0;
+      const session = (await acquireCharacterSession(db, p.characterId, p.islandId, 'room-1', 10_000)) ?? 0;
+      const attempt = checkpoint(
+        db,
+        {
+          ...VERSIONS,
+          islandId: p.islandId,
+          holderId: 'room-1',
+          epoch,
+          document: { crops: {} },
+          characters: [{ id: p.characterId, sessionEpoch: session, inventory: { 'item.carrot': 1 } }],
+        },
+        { afterIslandWrite: () => Promise.reject(new Error('simulated crash')) },
+      );
+      await expect(attempt).rejects.toThrow('simulated crash');
+      expect((await loadIslandState(db, p.islandId)).stateVersion).toBe(0);
+      expect(await loadInventory(db, p.characterId)).toEqual({});
+    });
+
+    it('rejects a writer whose island lease or character session was taken over', async () => {
+      const p = await newPlayer('Fay');
+      const stale = (await acquireIslandLease(db, p.islandId, 'room-old', 100)) ?? 0;
+      const staleSession = (await acquireCharacterSession(db, p.characterId, p.islandId, 'room-old', 100)) ?? 0;
+      await wait(200);
+      const fresh = (await acquireIslandLease(db, p.islandId, 'room-new', 10_000)) ?? 0;
+      expect(fresh).toBe(stale + 1);
+      const write = (holderId: string, epoch: number) =>
+        checkpoint(db, {
+          ...VERSIONS,
+          islandId: p.islandId,
+          holderId,
+          epoch,
+          document: {},
+          characters: [{ id: p.characterId, sessionEpoch: staleSession, inventory: { x: 1 } }],
+        });
+      await expect(write('room-old', stale)).rejects.toBeInstanceOf(FencedError); // island lease lost
+      await expect(write('room-new', fresh)).rejects.toBeInstanceOf(FencedError); // character session still the old room's
+      expect(await renewCharacterSessions(db, 'room-new', new Map([[p.characterId, staleSession]]), 10_000)).toEqual([
+        p.characterId,
+      ]);
+    });
+  });
+
+  describe('restore points and island restores', () => {
+    it('restores an unloaded island under a new version, keeping a before-restore point and an audit entry', async () => {
+      const p = await newPlayer('Gus');
+      const good = await createSnapshot(db, p.islandId, 'manual');
+      const epoch = (await acquireIslandLease(db, p.islandId, 'room-1', 10_000)) ?? 0;
+      const session = (await acquireCharacterSession(db, p.characterId, p.islandId, 'room-1', 10_000)) ?? 0;
+      await checkpoint(db, {
+        ...VERSIONS,
+        islandId: p.islandId,
+        holderId: 'room-1',
+        epoch,
+        document: { crops: {}, griefed: true },
+        characters: [{ id: p.characterId, sessionEpoch: session, inventory: { 'item.carrot': 3 } }],
+      });
+
+      // Refused while a room holds the island.
+      const busy = restoreIsland(db, {
+        islandId: p.islandId,
+        snapshotId: good,
+        operator: 'operator:test',
+        reason: 'griefing',
+        holderId: 'support',
+        leaseTtlMs: 5_000,
+      });
+      await expect(busy).rejects.toBeInstanceOf(IslandUnavailableError);
+
+      await sql`UPDATE island_leases SET expires_at = now() - interval '1 second' WHERE island_id = ${p.islandId}`.execute(
+        db,
+      );
+      const result = await restoreIsland(db, {
+        islandId: p.islandId,
+        snapshotId: good,
+        operator: 'operator:test',
+        reason: 'griefing',
+        holderId: 'support',
+        leaseTtlMs: 5_000,
+      });
+      expect(result).toMatchObject({ fromVersion: 1, toVersion: 2 });
+
+      const state = await loadIslandState(db, p.islandId);
+      expect(state.stateVersion).toBe(2); // versions only move forward
+      expect(state.document).toEqual({ crops: { '1,1': 'carrot' } });
+      expect(await loadInventory(db, p.characterId)).toEqual({ 'item.carrot': 3 }); // inventories untouched
+      expect((await listSnapshots(db, p.islandId)).map((s) => s.reason)).toEqual(['before_restore', 'manual']);
+      const audit = await db
+        .selectFrom('audit_log')
+        .selectAll()
+        .where('island_id', '=', p.islandId)
+        .executeTakeFirstOrThrow();
+      expect(audit).toMatchObject({ actor: 'operator:test', action: 'island_restored' });
+      expect(audit.details).toMatchObject({ reason: 'griefing', fromVersion: 1, toVersion: 2 });
+
+      // The room that owned the island before the restore can never write over it.
+      await expect(
+        checkpoint(db, {
+          ...VERSIONS,
+          islandId: p.islandId,
+          holderId: 'room-1',
+          epoch,
+          document: { stale: true },
+          characters: [],
+        }),
+      ).rejects.toBeInstanceOf(FencedError);
+    });
+
+    it('refuses a snapshot that belongs to another island', async () => {
+      const a = await newPlayer('Hana');
+      const b = await newPlayer('Ivo');
+      const foreign = await createSnapshot(db, b.islandId, 'manual');
+      const attempt = restoreIsland(db, {
+        islandId: a.islandId,
+        snapshotId: foreign,
+        operator: 'operator:test',
+        reason: 'test',
+        holderId: 'support',
+        leaseTtlMs: 5_000,
+      });
+      await expect(attempt).rejects.toThrow(/does not belong/);
+      expect((await loadIslandState(db, a.islandId)).stateVersion).toBe(0);
+    });
+  });
+});

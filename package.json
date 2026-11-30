@@ -19,7 +19,9 @@
     "assets:audit": "pnpm --filter @cozy/asset-audit run audit",
     "assets:build": "pnpm --filter @cozy/asset-pipeline run build",
     "content:check": "pnpm --filter @cozy/content run check",
-    "content:lock": "pnpm --filter @cozy/content run lock"
+    "content:lock": "pnpm --filter @cozy/content run lock",
+    "db:migrate": "pnpm --filter @cozy/persistence run migrate",
+    "db:drill": "pnpm --filter @cozy/persistence run drill"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

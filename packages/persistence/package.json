@@ -1,0 +1,21 @@
+{
+  "name": "@cozy/persistence",
+  "private": true,
+  "description": "PostgreSQL schema, versioned migrations and the persistence primitives of ADR 0004 (leases, fenced checkpoints, snapshots, restore).",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "migrate": "node --env-file-if-exists=../../.env scripts/migrate.ts",
+    "drill": "node --env-file-if-exists=../../.env scripts/restore-drill.ts",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "kysely": "^0.28.20",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/pg": "^8.23.1"
+  }
+}

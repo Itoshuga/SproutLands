@@ -1,0 +1,275 @@
+// Accounts, islands, fenced checkpoints, restore points and island restores.
+import { randomUUID } from 'node:crypto';
+import { sql, type Transaction } from 'kysely';
+import type { Database, Db, Inventory } from './database.ts';
+import { acquireIslandLease, releaseIslandLease } from './leases.ts';
+
+export class FencedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'FencedError';
+  }
+}
+
+export class IslandUnavailableError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'IslandUnavailableError';
+  }
+}
+
+export interface Versions {
+  readonly schemaVersion: number;
+  readonly contentVersion: string;
+}
+
+/** Creates an account with its character and its island, atomically (one island per account). */
+export async function createPlayer(
+  db: Db,
+  input: { displayName: string; islandName: string; document: unknown; versions: Versions },
+): Promise<{ accountId: string; characterId: string; islandId: string }> {
+  const accountId = randomUUID();
+  const characterId = randomUUID();
+  const islandId = randomUUID();
+  await db.transaction().execute(async (trx) => {
+    await trx.insertInto('accounts').values({ id: accountId, status: 'active', deleted_at: null }).execute();
+    await trx
+      .insertInto('characters')
+      .values({ id: characterId, account_id: accountId, display_name: input.displayName })
+      .execute();
+    await trx
+      .insertInto('character_state')
+      .values({
+        character_id: characterId,
+        schema_version: input.versions.schemaVersion,
+        content_version: input.versions.contentVersion,
+        inventory: JSON.stringify({}),
+        updated_at: sql<Date>`now()`,
+      })
+      .execute();
+    await trx
+      .insertInto('islands')
+      .values({
+        id: islandId,
+        owner_account_id: accountId,
+        name: input.islandName,
+        seed: String(Math.floor(Math.random() * 2 ** 31)),
+        status: 'active',
+      })
+      .execute();
+    await trx
+      .insertInto('island_state')
+      .values({
+        island_id: islandId,
+        schema_version: input.versions.schemaVersion,
+        content_version: input.versions.contentVersion,
+        state_version: 0,
+        document: JSON.stringify(input.document),
+        saved_at: sql<Date>`now()`,
+      })
+      .execute();
+  });
+  return { accountId, characterId, islandId };
+}
+
+export async function loadIslandState(
+  db: Db,
+  islandId: string,
+): Promise<{ document: unknown; stateVersion: number } & Versions> {
+  const row = await db.selectFrom('island_state').selectAll().where('island_id', '=', islandId).executeTakeFirst();
+  if (!row) throw new IslandUnavailableError(`island ${islandId} not found`);
+  return {
+    document: row.document,
+    stateVersion: Number(row.state_version),
+    schemaVersion: row.schema_version,
+    contentVersion: row.content_version,
+  };
+}
+
+export async function loadInventory(db: Db, characterId: string): Promise<Inventory> {
+  const row = await db
+    .selectFrom('character_state')
+    .select('inventory')
+    .where('character_id', '=', characterId)
+    .executeTakeFirst();
+  return row?.inventory ?? {};
+}
+
+async function assertIslandLease(
+  trx: Transaction<Database>,
+  islandId: string,
+  holderId: string,
+  epoch: number,
+): Promise<void> {
+  const { rows } = await sql<{ holder_id: string; epoch: string }>`
+    SELECT holder_id, epoch FROM island_leases WHERE island_id = ${islandId} FOR UPDATE`.execute(trx);
+  const lease = rows[0];
+  if (!lease || lease.holder_id !== holderId || Number(lease.epoch) !== epoch) {
+    throw new FencedError(`island ${islandId}: lease epoch ${epoch} is no longer current`);
+  }
+}
+
+export interface CheckpointInput extends Versions {
+  readonly islandId: string;
+  readonly holderId: string;
+  readonly epoch: number;
+  readonly document: unknown;
+  readonly characters: readonly { readonly id: string; readonly sessionEpoch: number; readonly inventory: Inventory }[];
+}
+
+export interface CheckpointHooks {
+  /** Test-only fault injection between the island write and the character writes. */
+  afterIslandWrite?: () => Promise<void> | void;
+}
+
+/**
+ * Writes the island and every changed character in ONE transaction, after checking under row locks
+ * that the writer still holds the island lease and each character session (fencing). Six round trips
+ * whatever the number of characters (the spike's per-character loop needed about twenty).
+ */
+export async function checkpoint(db: Db, input: CheckpointInput, hooks: CheckpointHooks = {}): Promise<number> {
+  return db.transaction().execute(async (trx) => {
+    await assertIslandLease(trx, input.islandId, input.holderId, input.epoch);
+    const updated = await trx
+      .updateTable('island_state')
+      .set({
+        document: JSON.stringify(input.document),
+        state_version: sql`state_version + 1`,
+        schema_version: input.schemaVersion,
+        content_version: input.contentVersion,
+        saved_at: sql<Date>`now()`,
+      })
+      .where('island_id', '=', input.islandId)
+      .returning('state_version')
+      .executeTakeFirstOrThrow();
+    await hooks.afterIslandWrite?.();
+
+    if (input.characters.length > 0) {
+      const ids = input.characters.map((c) => c.id);
+      const { rows } = await sql<{ character_id: string; holder_id: string; epoch: string; island_id: string }>`
+        SELECT character_id, holder_id, epoch, island_id FROM character_sessions
+        WHERE character_id = ANY(${ids}::uuid[]) FOR UPDATE`.execute(trx);
+      const sessions = new Map(rows.map((r) => [r.character_id, r]));
+      for (const character of input.characters) {
+        const s = sessions.get(character.id);
+        if (
+          !s ||
+          s.holder_id !== input.holderId ||
+          s.island_id !== input.islandId ||
+          Number(s.epoch) !== character.sessionEpoch
+        ) {
+          throw new FencedError(
+            `character ${character.id}: session epoch ${character.sessionEpoch} is no longer current`,
+          );
+        }
+      }
+      const inventories = input.characters.map((c) => JSON.stringify(c.inventory));
+      await sql`
+        INSERT INTO character_state (character_id, schema_version, content_version, inventory, updated_at)
+        SELECT id, ${input.schemaVersion}, ${input.contentVersion}, inventory, now()
+        FROM unnest(${ids}::uuid[], ${inventories}::jsonb[]) AS batch(id, inventory)
+        ON CONFLICT (character_id) DO UPDATE
+          SET inventory = EXCLUDED.inventory, schema_version = EXCLUDED.schema_version,
+              content_version = EXCLUDED.content_version, updated_at = now()`.execute(trx);
+    }
+    return Number(updated.state_version);
+  });
+}
+
+export type SnapshotReason = Database['island_state_snapshots']['reason'];
+
+/** Copies the current island state into a restore point. Returns the snapshot id. */
+export async function createSnapshot(
+  db: Db | Transaction<Database>,
+  islandId: string,
+  reason: SnapshotReason,
+): Promise<string> {
+  const { rows } = await sql<{ id: string }>`
+    INSERT INTO island_state_snapshots (island_id, state_version, schema_version, content_version, document, reason)
+    SELECT island_id, state_version, schema_version, content_version, document, ${reason}
+    FROM island_state WHERE island_id = ${islandId}
+    RETURNING id`.execute(db);
+  const row = rows[0];
+  if (!row) throw new IslandUnavailableError(`island ${islandId} not found`);
+  return row.id;
+}
+
+export async function listSnapshots(db: Db, islandId: string) {
+  return db
+    .selectFrom('island_state_snapshots')
+    .select(['id', 'state_version', 'reason', 'created_at'])
+    .where('island_id', '=', islandId)
+    .orderBy('created_at', 'desc')
+    .orderBy('id', 'desc')
+    .execute();
+}
+
+/**
+ * Support operation: puts an island back to a restore point. The island must be unloaded: the restore
+ * takes its lease (which also fences any room that might still believe it owns it), saves the current
+ * state as a "before_restore" point, writes the snapshot under a NEW state version (versions never go
+ * back) and records who did it. Character inventories are deliberately untouched (data model §9):
+ * compensations, if any, are separate traced operations.
+ */
+export async function restoreIsland(
+  db: Db,
+  input: {
+    islandId: string;
+    snapshotId: string;
+    operator: string;
+    reason: string;
+    holderId: string;
+    leaseTtlMs: number;
+  },
+): Promise<{ fromVersion: number; toVersion: number; beforeRestoreSnapshotId: string }> {
+  const epoch = await acquireIslandLease(db, input.islandId, input.holderId, input.leaseTtlMs);
+  if (epoch === null)
+    throw new IslandUnavailableError(`island ${input.islandId} is loaded: unload it before restoring`);
+  try {
+    return await db.transaction().execute(async (trx) => {
+      await assertIslandLease(trx, input.islandId, input.holderId, epoch);
+      const snapshot = await trx
+        .selectFrom('island_state_snapshots')
+        .selectAll()
+        .where('id', '=', input.snapshotId)
+        .where('island_id', '=', input.islandId)
+        .executeTakeFirst();
+      if (!snapshot)
+        throw new IslandUnavailableError(`snapshot ${input.snapshotId} does not belong to island ${input.islandId}`);
+      const current = await loadIslandState(trx, input.islandId);
+      const beforeRestoreSnapshotId = await createSnapshot(trx, input.islandId, 'before_restore');
+      const updated = await trx
+        .updateTable('island_state')
+        .set({
+          document: JSON.stringify(snapshot.document),
+          state_version: sql`state_version + 1`,
+          schema_version: snapshot.schema_version,
+          content_version: snapshot.content_version,
+          saved_at: sql<Date>`now()`,
+        })
+        .where('island_id', '=', input.islandId)
+        .returning('state_version')
+        .executeTakeFirstOrThrow();
+      const toVersion = Number(updated.state_version);
+      await trx
+        .insertInto('audit_log')
+        .values({
+          island_id: input.islandId,
+          actor: input.operator,
+          action: 'island_restored',
+          details: JSON.stringify({
+            reason: input.reason,
+            snapshotId: input.snapshotId,
+            snapshotStateVersion: Number(snapshot.state_version),
+            fromVersion: current.stateVersion,
+            toVersion,
+            beforeRestoreSnapshotId,
+          }),
+        })
+        .execute();
+      return { fromVersion: current.stateVersion, toVersion, beforeRestoreSnapshotId };
+    });
+  } finally {
+    await releaseIslandLease(db, input.islandId, input.holderId, epoch);
+  }
+}
