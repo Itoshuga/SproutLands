@@ -1,6 +1,6 @@
 # ADR 0003 — Monorepo TypeScript et stack proposée
 
-- Statut : **Proposé**. Validation attendue par le porteur du projet, puis par les spikes mesurés de la phase 1 (questions T1 à T5 de l'architecture cible). Brique « rendu client » **remplacée par l'[ADR 0007](0007-pixijs-for-world-rendering.md)** (PixiJS 8), sur mesures, le 2026-11-30. Brique « serveur de jeu » **confirmée par l'[ADR 0009](0009-colyseus-transport-around-a-transport-free-core.md)**, avec des conditions : paquets modulaires uniquement, cœur indépendant du transport.
+- Statut : **Proposé**. Validation attendue par le porteur du projet, puis par les spikes mesurés de la phase 1 (questions T1 à T5 de l'architecture cible). Brique « rendu client » **remplacée par l'[ADR 0007](0007-pixijs-for-world-rendering.md)** (PixiJS 8), sur mesures, le 2026-11-30. Brique « serveur de jeu » **confirmée par l'[ADR 0009](0009-colyseus-transport-around-a-transport-free-core.md)**, avec des conditions : paquets modulaires uniquement, cœur indépendant du transport. Brique « données » (PostgreSQL, Kysely, migrations versionnées) **mise en œuvre** dans `packages/persistence` (lot 1.6).
 - Date : 2026-11-30
 
 ## Contexte

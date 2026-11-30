@@ -13,6 +13,7 @@
 | | [architecture/adr/](architecture/adr/README.md) | Registre des décisions d'architecture |
 | Essais | [spikes/2026-11-30-rendering-engine.md](spikes/2026-11-30-rendering-engine.md) | Essai de rendu Phaser et PixiJS : mesures et décision |
 | | [spikes/2026-11-30-island-room.md](spikes/2026-11-30-island-room.md) | Essai du serveur d'île : fencing, atomicité, charge, crash |
+| Exploitation | [operations/backup-and-restore.md](operations/backup-and-restore.md) | Sauvegardes, restaurations (base et île), règles de migration |
 | Design | [design/game-design-document.md](design/game-design-document.md) | GDD v0.1, périmètre du *vertical slice* |
 | Production | [production/roadmap.md](production/roadmap.md) | Phases, dépendances, critères d'acceptation |
 | | [production/risk-register.md](production/risk-register.md) | Risques et mitigations |

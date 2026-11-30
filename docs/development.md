@@ -50,13 +50,15 @@ Utiliser `127.0.0.1` plutôt que `localhost`. Sinon, le navigateur envoie les co
 
 ```sh
 docker compose up -d --wait     # PostgreSQL 18 sur 127.0.0.1:54329 (identifiants de développement)
+pnpm db:migrate                 # applique les migrations versionnées et affiche leur état
+pnpm db:drill                   # exercice de reprise : pg_dump, restauration dans une base neuve, comparaison
 pnpm test                       # inclut les tests d'intégration si DATABASE_URL est défini dans .env
 pnpm --filter @cozy/spike-island-room load -- --islands 10 --seconds 30 [--crash] [--colyseus]
 ```
 
 Les scripts de compilation natifs des dépendances sont refusés par défaut : toute exception passe par une revue et la table `allowBuilds` de `pnpm-workspace.yaml`.
 
-Sans `DATABASE_URL`, les tests qui ont besoin de la base se désactivent d'eux-mêmes. En CI, un service PostgreSQL les exécute.
+Sans `DATABASE_URL`, les tests qui ont besoin de la base se désactivent d'eux-mêmes. Règles des migrations et procédures de restauration : [docs/operations/backup-and-restore.md](operations/backup-and-restore.md). En CI, un service PostgreSQL les exécute.
 
 ### Modifier le contenu du jeu
 

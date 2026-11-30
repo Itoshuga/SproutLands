@@ -104,7 +104,7 @@ Revue MPL-2.0 : copyleft faible au niveau du fichier, qui ne s'applique qu'en ca
 
 **Essai du serveur d'île** (`spikes/island-room`, jamais livré) : pg 8.23.1 (MIT), ws 8.23 (MIT), @types/pg et @types/ws (MIT), @colyseus/core 0.18.29, @colyseus/ws-transport 0.18.5, @colyseus/schema 5.0, @colyseus/sdk 0.18.10 (tous MIT). Le méta-paquet `colyseus` est écarté (dépendance tirée depuis GitHub). Le script natif de msgpackr-extract (MIT) est refusé ; son repli en JavaScript est utilisé. Image Docker de développement `postgres:18-alpine` (licence PostgreSQL, permissive).
 
-**Dépendances d'exécution** (livrées aux joueurs ou au serveur) : zod 4.6.7 (MIT, sans dépendance), utilisé par `@cozy/content` (ADR 0010). pixi.js (MIT) et les paquets Colyseus (MIT) s'y ajouteront avec le client et le serveur (ADR 0007 et 0009).
+**Dépendances d'exécution** (livrées aux joueurs ou au serveur) : zod 4.6.7 (MIT, sans dépendance), utilisé par `@cozy/content` (ADR 0010) ; kysely 0.28.20 (MIT, sans dépendance) et pg 8.23.1 (MIT), utilisés par `@cozy/persistence` côté serveur. pixi.js (MIT) et les paquets Colyseus (MIT) s'y ajouteront avec le client et le serveur (ADR 0007 et 0009).
 
 ## 3. Questions nécessitant une validation externe
 
