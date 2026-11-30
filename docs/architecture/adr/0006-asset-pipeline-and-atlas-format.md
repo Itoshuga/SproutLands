@@ -31,7 +31,8 @@
   - traitement audio (découpe, mono, normalisation, encodage), qui demande un encodeur à choisir et dépend de la licence de l'audio ;
   - découpage en plusieurs atlas quand le contenu dépassera 2048 px.
 
-- **Contrôle des glyphes** (ajouté au lot 1.4) : les polices sont déclarées dans le manifeste (`manifest/fonts.ts`), comme `selected` ou `candidate`. L'audit enregistre la liste des caractères que chaque police dessine réellement : glyphe différent de .notdef et contour non vide. `pnpm content:check` compare chaque texte traduit à cette liste, donc sans les polices sous licence et aussi en CI. Un caractère manquant dans la police retenue fait échouer le contrôle ; les candidates sont seulement signalées, jusqu'à la décision D-05.
+- **Polices bitmap** (lot 1.4, décision D-05 ; format d'atlas version 2) : les planches de lettres du pack sont déclarées dans `manifest/fonts.ts` (grille, épaisseur du trait, ordre des caractères). Le pipeline découpe chaque glyphe selon la couleur de l'encre, le rogne à ses colonnes d'encre et l'écrit en blanc, pour que le jeu le teinte. Il **compose** les caractères du français à partir des lettres du pack et de diacritiques originaux, définis en code en deux graisses : capitales accentuées, Œ, Æ, guillemets et points de suspension. Les polices du pack n'ont que des capitales : les minuscules accentuées et les signes typographiques (’ “ ” – ×) réutilisent des glyphes existants. La section `fonts` de l'atlas donne, pour chaque caractère, son image et son avance, ainsi que la hauteur, la ligne de base et l'interligne.
+- **Contrôle des glyphes** : les caractères qu'une police sait dessiner se déduisent de sa déclaration et des tables de composition, sans pixel. `pnpm content:check` vérifie donc, aussi en CI, que chaque texte traduit tient dans chaque police du jeu. Le symbole € n'est pas composé : le premier texte qui l'emploiera fera échouer le contrôle (boutique, phase commerciale).
 
 ## Alternatives écartées
 

@@ -46,7 +46,7 @@ Point d'attention : les fichiers du palier gratuit (`Basic Charakter*`, `Free Ch
 | Version | Non numérotée ; empreinte SHA-256 par fichier |
 | Palier | Premium (prix minimal 3,99 USD), déduit de `Teemo premium emote animations…` |
 | Preuve d'achat | **Détenue** par le porteur du projet (facture itch.io, déclaration du 2026-11-30), même règle de conservation privée que R-01 |
-| Modifications | Aucune ; extension des polices envisagée (glyphes accentués), ce que la licence permet |
+| Modifications | Polices complétées par composition (D-05) : capitales accentuées, Œ, Æ, guillemets et points de suspension, faits de lettres du pack et de diacritiques originaux. La licence Premium permet la modification ; la diffusion des polices modifiées dans le jeu est demandée par écrit à l'autrice ([demande](licence-request-cup-nooble.md), question 4) |
 | Statut | **Autorisé (usage commercial)** |
 
 Licence citée (Premium) :

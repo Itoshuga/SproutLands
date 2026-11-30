@@ -23,7 +23,7 @@ pnpm check            # garde du dépôt + typage + lint + format + tests : à f
 | `pnpm lint` | ESLint avec règles typées (aucun avertissement toléré) |
 | `pnpm format` / `pnpm format:check` | Prettier (code, JSON, YAML ; le Markdown est exclu, car rédigé à la main) |
 | `pnpm guard` | Refuse tout fichier image, audio, police ou source d'art suivi par Git hors des dossiers d'assets possédés, et toute dépendance d'une application joueur (`apps/`) envers les outils internes |
-| `pnpm content:check` / `pnpm content:lock` | Valide le contenu, ses références d'assets et la couverture des glyphes des polices déclarées ; enregistre la version après un incrément ([ADR 0010](architecture/adr/0010-data-driven-content-format-and-versioning.md)) |
+| `pnpm content:check` / `pnpm content:lock` | Valide le contenu, ses références d'assets et la couverture des glyphes des polices du jeu ; enregistre la version après un incrément ([ADR 0010](architecture/adr/0010-data-driven-content-format-and-versioning.md)) |
 | `pnpm assets:audit` | Régénère l'inventaire des packs (`docs/assets/generated/`) ; nécessite `assets/` en local |
 | `pnpm assets:build [--mode release]` | Construit l'atlas de jeu dans `build/assets/` ([ADR 0006](architecture/adr/0006-asset-pipeline-and-atlas-format.md)) ; nécessite `assets/` et Aseprite |
 | `pnpm devtools` | Visualiseur de sprites et d'animations sur http://127.0.0.1:5190 ; nécessite l'atlas construit |
@@ -60,6 +60,7 @@ Le visualiseur liste toutes les entrées de l'atlas :
 - **animations** : lecture aux durées réelles, image par image (flèches ←/→, espace pour la pause), passage d'une direction à l'autre ;
 - **jeux de sprites** : grille avec le nom et le pivot de chaque sprite ;
 - **tilesets** : index de chaque tuile et masque d'autotile blob-47 (`m` = masque, `′` = variante) ;
+- **polices** : épreuve de texte français et tableau des glyphes, caractères composés en orange (D-05) ;
 - **provenance** : pack, entrée du registre des licences, fichier source et empreinte.
 
 Le pivot est la croix rouge, le cadre doré est le rectangle de l'image ; `+`/`−` changent le zoom (entier). L'adresse `#identifiant` ouvre directement une entrée, par exemple `#character.player%2Fwalk.down`.
