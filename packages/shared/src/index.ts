@@ -34,3 +34,4 @@ export {
 } from './island/terrain.ts';
 export { type BlobTable, planTerrain, type TerrainTile, VARIANT_SHARE } from './island/terrain-plan.ts';
 export { NAME_ALPHABET, NAME_LIMITS, type NameKind, type NameProblem, nameProblem, normalizeName } from './names.ts';
+export { GAME_CODES, GAME_PATH, ISLAND_MESSAGE, ISLAND_ROOM, type IslandJoinOptions } from './protocol.ts';
