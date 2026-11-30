@@ -22,10 +22,12 @@ pnpm check            # garde du dépôt + typage + lint + format + tests : à f
 | `pnpm typecheck` | `tsc --noEmit` à la racine et dans chaque paquet |
 | `pnpm lint` | ESLint avec règles typées (aucun avertissement toléré) |
 | `pnpm format` / `pnpm format:check` | Prettier (code, JSON, YAML ; le Markdown est exclu, car rédigé à la main) |
-| `pnpm guard` | Refuse tout fichier image, audio, police ou source d'art suivi par Git hors des dossiers d'assets possédés |
+| `pnpm guard` | Refuse tout fichier image, audio, police ou source d'art suivi par Git hors des dossiers d'assets possédés, et toute dépendance d'une application joueur (`apps/`) envers les outils internes |
 | `pnpm content:check` / `pnpm content:lock` | Valide le contenu et ses références d'assets ; enregistre la version après un incrément ([ADR 0010](architecture/adr/0010-data-driven-content-format-and-versioning.md)) |
 | `pnpm assets:audit` | Régénère l'inventaire des packs (`docs/assets/generated/`) ; nécessite `assets/` en local |
 | `pnpm assets:build [--mode release]` | Construit l'atlas de jeu dans `build/assets/` ([ADR 0006](architecture/adr/0006-asset-pipeline-and-atlas-format.md)) ; nécessite `assets/` et Aseprite |
+| `pnpm devtools` | Visualiseur de sprites et d'animations sur http://127.0.0.1:5190 ; nécessite l'atlas construit |
+| `pnpm db:migrate` / `pnpm db:drill` | Applique les migrations ; exécute l'exercice de reprise ([procédures](operations/backup-and-restore.md)) |
 
 ### Voir l'essai de rendu (phase 1)
 
@@ -45,6 +47,25 @@ Paramètres :
 - `uiScale` (par défaut 3).
 
 Utiliser `127.0.0.1` plutôt que `localhost`. Sinon, le navigateur envoie les cookies que d'autres outils locaux ont laissés sur `localhost`, ce qui peut dépasser la taille d'en-têtes acceptée par Node (erreur HTTP 431). Le serveur relève aussi cette limite à 64 Ko par précaution.
+
+### Outils internes (développement uniquement)
+
+```sh
+pnpm assets:build      # l'outil lit build/assets/atlas.json
+pnpm devtools          # http://127.0.0.1:5190
+```
+
+Le visualiseur liste toutes les entrées de l'atlas :
+- **animations** : lecture aux durées réelles, image par image (flèches ←/→, espace pour la pause), passage d'une direction à l'autre ;
+- **jeux de sprites** : grille avec le nom et le pivot de chaque sprite ;
+- **tilesets** : index de chaque tuile et masque d'autotile blob-47 (`m` = masque, `′` = variante) ;
+- **provenance** : pack, entrée du registre des licences, fichier source et empreinte.
+
+Le pivot est la croix rouge, le cadre doré est le rectangle de l'image ; `+`/`−` changent le zoom (entier). L'adresse `#identifiant` ouvre directement une entrée, par exemple `#character.player%2Fwalk.down`.
+
+`pnpm --filter @cozy/devtools smoke` ouvre chaque entrée dans Chromium et vérifie qu'elle s'affiche avec son pivot et sa provenance (captures dans `build/devtools/`). Ce test a besoin des packs sous licence : il ne tourne pas en CI.
+
+**Règles** : les outils écoutent sur `127.0.0.1` uniquement, ne sont jamais construits ni déployés pour les joueurs, et aucune application de `apps/` ne peut en dépendre (vérifié par `pnpm guard`).
 
 ### Base de données locale
 
@@ -86,6 +107,9 @@ Voir l'[architecture cible §4](architecture/target-architecture.md#4-organisati
 | `tools/repo-guard` (`@cozy/repo-guard`) | Garde exécutée en CI contre la publication d'assets sous licence |
 | `tools/image-io` (`@cozy/image-io`) | Décodage et encodage PNG, opérations RGBA (sans dépendance) |
 | `tools/asset-pipeline` (`@cozy/asset-pipeline`) | Manifeste des sprites et construction de l'atlas |
+| `tools/devtools` (`@cozy/devtools`) | Outils internes : visualiseur de sprites et d'animations (jamais livré) |
+| `packages/content` (`@cozy/content`) | Contenu data-driven : schémas, validation, version ([ADR 0010](architecture/adr/0010-data-driven-content-format-and-versioning.md)) |
+| `packages/persistence` (`@cozy/persistence`) | Migrations, baux, sauvegardes atomiques, restauration ([ADR 0004](architecture/adr/0004-authoritative-island-rooms-and-durable-checkpoints.md)) |
 
 ## Conventions TypeScript
 
