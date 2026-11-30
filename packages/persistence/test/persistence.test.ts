@@ -190,6 +190,7 @@ describe.skipIf(!DATABASE_URL)('persistence on PostgreSQL', () => {
         .selectFrom('audit_log')
         .selectAll()
         .where('island_id', '=', p.islandId)
+        .where('action', '=', 'island_restored') // the creation is audited too
         .executeTakeFirstOrThrow();
       expect(audit).toMatchObject({ actor: 'operator:test', action: 'island_restored' });
       expect(audit.details).toMatchObject({ reason: 'griefing', fromVersion: 1, toVersion: 2 });

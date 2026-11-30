@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { sql, type Transaction } from 'kysely';
 import type { Database, Db, Inventory } from './database.ts';
 import { acquireIslandLease, releaseIslandLease } from './leases.ts';
+import { AccountUnavailableError } from './tickets.ts';
 
 export class FencedError extends Error {
   constructor(message: string) {
@@ -23,53 +24,123 @@ export interface Versions {
   readonly contentVersion: string;
 }
 
-/** Creates an account with its character and its island, atomically (one island per account). */
+export interface PlayerSummary {
+  readonly characterId: string;
+  readonly characterName: string;
+  readonly islandId: string;
+  readonly islandName: string;
+}
+
+export interface CreateIslandInput {
+  readonly accountId: string;
+  readonly characterName: string;
+  readonly islandName: string;
+  readonly document: unknown;
+  readonly versions: Versions;
+}
+
+/** The character and island of an account, or null before the island is created. */
+export async function findPlayer(db: Db | Transaction<Database>, accountId: string): Promise<PlayerSummary | null> {
+  const row = await db
+    .selectFrom('characters as c')
+    .innerJoin('islands as i', 'i.owner_account_id', 'c.account_id')
+    .select(['c.id as characterId', 'c.display_name as characterName', 'i.id as islandId', 'i.name as islandName'])
+    .where('c.account_id', '=', accountId)
+    .executeTakeFirst();
+  return row ?? null;
+}
+
+async function insertCharacterAndIsland(trx: Transaction<Database>, input: CreateIslandInput): Promise<PlayerSummary> {
+  const characterId = randomUUID();
+  const islandId = randomUUID();
+  await trx
+    .insertInto('characters')
+    .values({ id: characterId, account_id: input.accountId, display_name: input.characterName })
+    .execute();
+  await trx
+    .insertInto('character_state')
+    .values({
+      character_id: characterId,
+      schema_version: input.versions.schemaVersion,
+      content_version: input.versions.contentVersion,
+      inventory: JSON.stringify({}),
+      updated_at: sql<Date>`now()`,
+    })
+    .execute();
+  await trx
+    .insertInto('islands')
+    .values({
+      id: islandId,
+      owner_account_id: input.accountId,
+      name: input.islandName,
+      seed: String(Math.floor(Math.random() * 2 ** 31)),
+      status: 'active',
+    })
+    .execute();
+  await trx
+    .insertInto('island_state')
+    .values({
+      island_id: islandId,
+      schema_version: input.versions.schemaVersion,
+      content_version: input.versions.contentVersion,
+      state_version: 0,
+      document: JSON.stringify(input.document),
+      saved_at: sql<Date>`now()`,
+    })
+    .execute();
+  await trx
+    .insertInto('audit_log')
+    .values({
+      island_id: islandId,
+      actor: `account:${input.accountId}`,
+      action: 'island_created',
+      details: JSON.stringify({ islandName: input.islandName, characterName: input.characterName }),
+    })
+    .execute();
+  return { characterId, characterName: input.characterName, islandId, islandName: input.islandName };
+}
+
+/**
+ * Creates the character and the island of an account in one transaction. An account has one island, so
+ * the operation is idempotent by nature: a repeated or concurrent request returns the existing island
+ * with `created: false`. The account row is locked meanwhile, which serializes concurrent requests; the
+ * unique constraints remain the last line of defence.
+ */
+export async function createIsland(db: Db, input: CreateIslandInput): Promise<PlayerSummary & { created: boolean }> {
+  try {
+    return await db.transaction().execute(async (trx) => {
+      const { rows } = await sql<{ status: string }>`
+        SELECT status FROM accounts WHERE id = ${input.accountId} FOR UPDATE`.execute(trx);
+      if (rows[0]?.status !== 'active')
+        throw new AccountUnavailableError(`account ${input.accountId} cannot create an island`);
+      const existing = await findPlayer(trx, input.accountId);
+      if (existing) return { ...existing, created: false };
+      return { ...(await insertCharacterAndIsland(trx, input)), created: true };
+    });
+  } catch (error) {
+    const existing = (error as { code?: string }).code === '23505' ? await findPlayer(db, input.accountId) : null;
+    if (existing) return { ...existing, created: false };
+    throw error;
+  }
+}
+
+/** Creates an account with its character and its island, atomically (tests, measurements, drills). */
 export async function createPlayer(
   db: Db,
   input: { displayName: string; islandName: string; document: unknown; versions: Versions },
 ): Promise<{ accountId: string; characterId: string; islandId: string }> {
   const accountId = randomUUID();
-  const characterId = randomUUID();
-  const islandId = randomUUID();
-  await db.transaction().execute(async (trx) => {
+  const created = await db.transaction().execute(async (trx) => {
     await trx.insertInto('accounts').values({ id: accountId, status: 'active', deleted_at: null }).execute();
-    await trx
-      .insertInto('characters')
-      .values({ id: characterId, account_id: accountId, display_name: input.displayName })
-      .execute();
-    await trx
-      .insertInto('character_state')
-      .values({
-        character_id: characterId,
-        schema_version: input.versions.schemaVersion,
-        content_version: input.versions.contentVersion,
-        inventory: JSON.stringify({}),
-        updated_at: sql<Date>`now()`,
-      })
-      .execute();
-    await trx
-      .insertInto('islands')
-      .values({
-        id: islandId,
-        owner_account_id: accountId,
-        name: input.islandName,
-        seed: String(Math.floor(Math.random() * 2 ** 31)),
-        status: 'active',
-      })
-      .execute();
-    await trx
-      .insertInto('island_state')
-      .values({
-        island_id: islandId,
-        schema_version: input.versions.schemaVersion,
-        content_version: input.versions.contentVersion,
-        state_version: 0,
-        document: JSON.stringify(input.document),
-        saved_at: sql<Date>`now()`,
-      })
-      .execute();
+    return insertCharacterAndIsland(trx, {
+      accountId,
+      characterName: input.displayName,
+      islandName: input.islandName,
+      document: input.document,
+      versions: input.versions,
+    });
   });
-  return { accountId, characterId, islandId };
+  return { accountId, characterId: created.characterId, islandId: created.islandId };
 }
 
 export async function loadIslandState(
