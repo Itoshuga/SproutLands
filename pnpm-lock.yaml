@@ -191,6 +191,21 @@ importers:
         specifier: ^5.1.1
         version: 5.1.1(@types/node@24.19.2)(vite@8.3.8(@types/node@24.19.2))
 
+  apps/server:
+    dependencies:
+      '@cozy/auth':
+        specifier: workspace:*
+        version: link:../../packages/auth
+      '@cozy/persistence':
+        specifier: workspace:*
+        version: link:../../packages/persistence
+      '@cozy/telemetry':
+        specifier: workspace:*
+        version: link:../../packages/telemetry
+      kysely:
+        specifier: ^0.28.20
+        version: 0.28.20
+
   packages/auth:
     dependencies:
       '@cozy/persistence':
