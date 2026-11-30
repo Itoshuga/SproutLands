@@ -30,3 +30,10 @@ export {
   renewCharacterSessions,
   renewIslandLease,
 } from './leases.ts';
+export {
+  AccountUnavailableError,
+  consumeConnectionTicket,
+  DEFAULT_TICKET_TTL_MS,
+  issueConnectionTicket,
+  purgeConnectionTickets,
+} from './tickets.ts';

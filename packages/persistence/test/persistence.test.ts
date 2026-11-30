@@ -1,6 +1,6 @@
 // Integration tests on a real PostgreSQL (DATABASE_URL): schema constraints, migrations, leases,
 // fenced atomic checkpoints, restore points and island restores.
-import { sql } from 'kysely';
+import { NO_MIGRATIONS, sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   acquireCharacterSession,
@@ -61,10 +61,10 @@ describe.skipIf(!DATABASE_URL)('persistence on PostgreSQL', () => {
       await expect(second).rejects.toThrow(/islands_owner_account_id_key/);
     });
 
-    it('re-running migrations is a no-op, and the initial migration rolls back cleanly', async () => {
+    it('re-running migrations is a no-op, and every migration rolls back cleanly', async () => {
       expect(await migrateToLatest(db, schema)).toEqual([]);
       const scratch = await freshSchema();
-      const { error } = await migrator(scratch.db, scratch.schema).migrateDown();
+      const { error } = await migrator(scratch.db, scratch.schema).migrateTo(NO_MIGRATIONS);
       expect(error).toBeUndefined();
       const { rows } = await sql<{ n: string }>`SELECT count(*) AS n FROM information_schema.tables
         WHERE table_schema = ${scratch.schema} AND table_name NOT LIKE 'kysely_%'`.execute(scratch.db);

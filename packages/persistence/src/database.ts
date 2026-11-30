@@ -2,6 +2,7 @@
 import { type ColumnType, type Generated, Kysely, type Migration, Migrator, PostgresDialect } from 'kysely';
 import pg from 'pg';
 import * as m0001 from './migrations/0001-initial.ts';
+import * as m0002 from './migrations/0002-connection-tickets.ts';
 
 type Timestamp = ColumnType<Date, Date | string | undefined, Date | string>;
 type Json<T> = ColumnType<T, string, string>; // written as JSON text, read back parsed by pg
@@ -66,6 +67,14 @@ export interface Database {
     epoch: string;
     expires_at: Timestamp;
   };
+  connection_tickets: {
+    token_hash: Buffer;
+    account_id: string;
+    island_id: string;
+    expires_at: Timestamp;
+    consumed_at: Timestamp | null;
+    created_at: Generated<Timestamp>;
+  };
   audit_log: {
     id: Generated<string>;
     island_id: string | null;
@@ -88,7 +97,10 @@ export function createDatabase(connectionString: string, schema = 'public'): Db 
 }
 
 /** Every migration, in order. Never renumber or edit a released one. */
-export const MIGRATIONS: Readonly<Record<string, Migration>> = { '0001-initial': m0001 };
+export const MIGRATIONS: Readonly<Record<string, Migration>> = {
+  '0001-initial': m0001,
+  '0002-connection-tickets': m0002,
+};
 
 /**
  * `schema` must be the one the connection writes to. It is passed explicitly because, without it, Kysely
