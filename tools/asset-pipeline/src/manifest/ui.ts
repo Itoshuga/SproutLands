@@ -33,4 +33,18 @@ export const UI_DECLARATIONS: readonly AssetDeclaration[] = [
       pressed: { x: 99, y: 4, width: 90, height: 25, pivot: { x: 0, y: 0 } },
     },
   },
+  {
+    kind: 'sprites',
+    id: 'ui.selector',
+    pack: 'sprout-lands.ui-pack',
+    image: { kind: 'png', file: 'UI Sprites/Other UI sprites/Selectors/Selectorst.png' },
+    // The white corner brackets (rows 2-3 repeat rows 0-1 exactly). Measured: each pivot is the outer corner
+    // of the outline (exclusive edge), the bottom pieces carry a 2 px shadow below it.
+    sprites: {
+      tl: { x: 0, y: 0, width: 16, height: 16, pivot: { x: 4, y: 4 } },
+      tr: { x: 16, y: 0, width: 16, height: 16, pivot: { x: 12, y: 4 } },
+      bl: { x: 0, y: 16, width: 16, height: 16, pivot: { x: 4, y: 11 } },
+      br: { x: 16, y: 16, width: 16, height: 16, pivot: { x: 12, y: 11 } },
+    },
+  },
 ];
