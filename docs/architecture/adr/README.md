@@ -13,3 +13,4 @@ Statuts : **Proposé** (à valider), **Accepté**, **Remplacé**, **Rejeté**.
 | [0005](0005-pixel-perfect-rendering-conventions.md) | Conventions de rendu pixel-perfect | Accepté | 2026-11-30 |
 | [0006](0006-asset-pipeline-and-atlas-format.md) | Pipeline d'assets : manifeste typé, contrôles de provenance et atlas déterministe | Accepté | 2026-11-30 |
 | [0007](0007-pixijs-for-world-rendering.md) | PixiJS 8 pour le rendu du monde | Accepté | 2026-11-30 |
+| [0008](0008-game-ui-rendered-in-canvas.md) | Interfaces de jeu rendues dans le canvas, avec une couche sémantique DOM | Accepté | 2026-11-30 |

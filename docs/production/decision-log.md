@@ -36,6 +36,6 @@ Voir les questions L1 à L6 du [registre des licences](../legal/third-party-regi
 | H-03 | ≤ 5 Ko/s descendant par joueur suffit à 8 joueurs | Bots de charge en phase 2 |
 | H-04 | Le rendu tient 60 images par seconde stables en 1080p avec 100+ entités animées sur un PC bureautique (GPU intégré) | **Indicateurs favorables** (essai 1.2) : environ 1 ms de CPU par image à CPU ×4, 1 appel de dessin par image. À confirmer sur machine réelle (D-11). |
 | H-05 | Le style Sprout Lands supporte un système « paper doll » sans perte de lisibilité à 16 px | Prototype artistique en phase 5 |
-| H-06 | Une interface en DOM peut être aussi nette et « jeu vidéo » qu'une interface canvas | Spike 1.2 (panneau d'inventaire) |
+| H-06 | Une interface en DOM peut être aussi nette et « jeu vidéo » qu'une interface canvas | **Infirmée** par l'essai 1.2 : artefacts et texte décalé en DOM, netteté parfaite en canvas ; voir l'[ADR 0008](../architecture/adr/0008-game-ui-rendered-in-canvas.md) |
 | H-07 | Les contenus « Early Access » proviennent du *sorry pack* de Cup Nooble | Archives d'origine, réponse de l'autrice |
 | H-08 | Un arrosage longue durée (ex. 12 h) supprime toute obligation de connexion quotidienne sans rendre la culture triviale | *Playtests* de la phase 3 |

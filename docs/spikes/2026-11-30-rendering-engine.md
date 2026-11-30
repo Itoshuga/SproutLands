@@ -65,5 +65,45 @@ L'**autotile** est juste dans les deux moteurs : rivages arrondis avec écume, c
 
 - Le GPU du poste n'est pas représentatif : il faudra valider sur une **machine bureautique réelle** (décision D-11) avant la fin de la phase 2.
 - Le temps GPU n'est pas mesuré (les requêtes de chronométrage sont indisponibles dans les navigateurs).
-- Partie 2 du lot 1.2 : panneau d'inventaire en DOM et en canvas (question T2).
 - Le chemin critique d'une vraie scène (culling, découpage du terrain en morceaux, éclairage jour/nuit) sera mesuré en phase 2 avec les mêmes outils.
+
+---
+
+# Partie 2 — Interface : HTML/CSS ou canvas PixiJS (question T2)
+
+> Reproduire : `pnpm assets:build`, puis `pnpm --filter @cozy/spike-rendering measure:ui`. Code : `spikes/rendering/src/ui-*.ts`. Décision : [ADR 0008](../architecture/adr/0008-game-ui-rendered-in-canvas.md).
+
+## Protocole
+
+- **Panneau d'inventaire identique** (`ui-model.ts`), affiché au-dessus de l'île animée à l'échelle d'interface ×3 :
+  - panneau en 9-slice (UI Pack) ;
+  - 6 × 4 cases, avec un état normal et un état sélectionné ;
+  - icônes d'objets ;
+  - titre en police pixel Sprout Lands (`pixelFont-7-8x14`).
+- **Version DOM** : de vrais boutons, une tabulation itinérante (un seul arrêt de tabulation pour toute la grille), des libellés ARIA, un `border-image` pour le panneau, les sprites en `background` de l'atlas, et `image-rendering: pixelated`.
+- **Version canvas** : un `NineSliceSprite`, des sprites et un `Text` PixiJS, avec une gestion de la sélection écrite par nous.
+- **Mesures** :
+  - navigation au clavier (3 × droite puis 1 × bas) ;
+  - coût du fil principal par image, d'après les métriques de performance de Chrome, avec le CPU ralenti ×4 pendant 10 changements de sélection par seconde ;
+  - netteté du panneau et du titre à l'échelle ×3 ;
+  - revue visuelle des captures.
+
+## Résultats (deux exécutions identiques à 0,01 ms près)
+
+| Mesure | Sans panneau | DOM | Canvas |
+|---|---|---|---|
+| Fil principal par image (ms), CPU ×4 | 2,97 | 3,26 (+0,28, dont 0,07 de style, 0 de mise en page) | 3,40 (+0,42) |
+| Images > 20 ms | 0 | 0 | 0 |
+| Navigation au clavier | — | OK (case 9, focus natif « Emplacement 10 : objet ») | OK (case 9) |
+| Boutons exposés aux technologies d'assistance | — | **24** | **0** |
+| Blocs non uniformes, panneau | — | **3,0 %** | **0,01 %** |
+| Blocs non uniformes, titre | — | **13,4 %** (texte décalé d'une fraction de pixel) | **0 %** |
+
+**Revue visuelle** : la version DOM présente des **pixels clairs parasites aux coins de chaque case**, probablement dus à l'échantillonnage CSS des fonds tirés de l'atlas. Son titre est légèrement décalé. La version canvas est nette, sans artefact.
+
+## Conclusions
+
+1. **La performance ne départage pas** : les deux approches coûtent moins de 0,5 ms par image, même avec le CPU ralenti ×4.
+2. **Le canvas est fidèle par construction** : il partage l'atlas, l'extrusion, l'échelle entière et l'arrondi au pixel du monde. En DOM, chaque élément demande des contournements (image séparée par sprite, ajustement fin de la ligne de base du texte), fragiles selon le navigateur et le moteur de rendu des polices du système.
+3. **Le DOM apporte gratuitement l'accessibilité** (boutons sémantiques, focus natif) et la saisie de texte, que le canvas n'offre pas.
+4. **Décision** ([ADR 0008](../architecture/adr/0008-game-ui-rendered-in-canvas.md)) : les interfaces de jeu en pixel art sont **rendues dans le canvas**. Elles s'accompagnent d'un **gestionnaire de focus unique** pour le clavier et la manette, d'une **couche sémantique DOM invisible** pour les technologies d'assistance, et de **champs DOM natifs** pour la saisie de texte (chat, nommage, connexion).
