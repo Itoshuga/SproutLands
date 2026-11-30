@@ -218,9 +218,15 @@ importers:
       '@cozy/auth':
         specifier: workspace:*
         version: link:../../packages/auth
+      '@cozy/content':
+        specifier: workspace:*
+        version: link:../../packages/content
       '@cozy/persistence':
         specifier: workspace:*
         version: link:../../packages/persistence
+      '@cozy/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
       '@cozy/telemetry':
         specifier: workspace:*
         version: link:../../packages/telemetry

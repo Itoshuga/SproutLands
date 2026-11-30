@@ -1,7 +1,7 @@
 {
   "name": "@cozy/server",
   "private": true,
-  "description": "HTTP API (authentication, game tickets) and, from lot 2.4, the island game server.",
+  "description": "HTTP API (authentication, the player's island, game tickets) and, from lot 2.4, the island game server.",
   "type": "module",
   "scripts": {
     "dev": "node --env-file-if-exists=../../.env --watch src/main.ts",
@@ -10,7 +10,9 @@
   },
   "dependencies": {
     "@cozy/auth": "workspace:*",
+    "@cozy/content": "workspace:*",
     "@cozy/persistence": "workspace:*",
+    "@cozy/shared": "workspace:*",
     "@cozy/telemetry": "workspace:*",
     "kysely": "^0.28.20"
   }

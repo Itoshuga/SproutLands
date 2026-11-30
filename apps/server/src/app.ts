@@ -1,15 +1,20 @@
-// HTTP application: health, identity (/api/auth/*) and game tickets (/api/game/ticket). The island game
-// server joins this same HTTP server in lot 2.4. Failures never leak internals to the client.
+// HTTP application: health, identity (/api/auth/*), the player's island (/api/me, /api/island) and game
+// tickets (/api/game/ticket). The island game server joins this same HTTP server in lot 2.4. Failures
+// never leak internals to the client.
 import { createServer, type Server } from 'node:http';
 import { createAuthService, type Mailer } from '@cozy/auth';
+import type { Content } from '@cozy/content';
 import type { Db } from '@cozy/persistence';
 import { sql } from 'kysely';
 import type { ServerConfig } from './config.ts';
 import { PayloadTooLargeError, sendFetchResponse, toFetchRequest } from './http.ts';
+import { createIslandRoutes } from './island-routes.ts';
 
 export interface AppDependencies {
   readonly db: Db;
   readonly mailer: Mailer;
+  /** Validated game content (loaded at startup: invalid content stops the server). */
+  readonly content: Content;
   readonly log?: (message: string) => void;
 }
 
@@ -27,6 +32,7 @@ export function createApp(config: ServerConfig, deps: AppDependencies): Server {
     secret: config.authSecret,
     mailer: deps.mailer,
   });
+  const islandRoutes = createIslandRoutes({ db: deps.db, auth, content: deps.content, log });
 
   const server = createServer((request, response) => {
     const reply = (status: number, body: unknown): void => {
@@ -48,7 +54,8 @@ export function createApp(config: ServerConfig, deps: AppDependencies): Server {
         return;
       }
       const fetchRequest = await toFetchRequest(request, config.publicOrigin);
-      await sendFetchResponse(await auth.handle(fetchRequest), response);
+      const answer = (await islandRoutes(fetchRequest)) ?? (await auth.handle(fetchRequest));
+      await sendFetchResponse(answer, response);
     })().catch((error: unknown) => {
       if (response.headersSent) {
         response.destroy();

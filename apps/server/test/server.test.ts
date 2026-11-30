@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { MagicLinkMail } from '@cozy/auth';
-import { createDatabase, type Db, migrateToLatest } from '@cozy/persistence';
+import { loadContent } from '@cozy/content';
+import { createDatabase, type Db, loadIslandState, migrateToLatest } from '@cozy/persistence';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.ts';
@@ -92,6 +93,7 @@ describe.skipIf(!DATABASE_URL)('server application on PostgreSQL', () => {
     server = createApp(config, {
       db,
       mailer: { sendMagicLink: (mail) => Promise.resolve(void mails.push(mail)) },
+      content: loadContent(),
       log: () => undefined,
     });
     await new Promise<void>((resolve) => server.listen(config.port, '127.0.0.1', () => resolve()));
@@ -139,6 +141,73 @@ describe.skipIf(!DATABASE_URL)('server application on PostgreSQL', () => {
     expect(await (await fetch(`${base}/api/auth/get-session`, { headers: { cookie } })).json()).toBeNull();
   });
 
+  /** Signs in through the magic link and returns the session cookie. */
+  async function signIn(email: string): Promise<string> {
+    await fetch(`${base}/api/auth/sign-in/magic-link`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: base, 'x-forwarded-for': `198.51.100.${mails.length}` },
+      body: JSON.stringify({ email, callbackURL: '/' }),
+    });
+    const verified = await fetch(mails.at(-1)?.url ?? '', { redirect: 'manual' });
+    return verified.headers
+      .getSetCookie()
+      .map((c) => c.split(';')[0])
+      .join('; ');
+  }
+  const post = (path: string, cookie: string, body: unknown, origin = base) =>
+    fetch(`${base}${path}`, {
+      method: 'POST',
+      headers: { cookie, origin, 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+
+  it('creates the unique island once, validates names, and returns it on every later request', async () => {
+    const cookie = await signIn('eve@example.com');
+    const me = (await (await fetch(`${base}/api/me`, { headers: { cookie } })).json()) as {
+      email: string;
+      player: unknown;
+    };
+    expect(me).toEqual({ email: 'eve@example.com', player: null });
+
+    const invalid = await post('/api/island', cookie, { characterName: 'E', islandName: 'Île@home' });
+    expect([invalid.status, await invalid.json()]).toEqual([
+      400,
+      { error: 'invalid_names', fields: { characterName: 'too-short', islandName: 'characters' } },
+    ]);
+
+    const created = await post('/api/island', cookie, { characterName: '  Ève ', islandName: 'L’Île   aux Pins' });
+    const first = (await created.json()) as {
+      created: boolean;
+      player: { islandId: string; islandName: string; characterName: string };
+    };
+    expect(created.status).toBe(201);
+    expect(first.player).toMatchObject({ characterName: 'Ève', islandName: "L'Île aux Pins" }); // normalized
+    const repeat = await post('/api/island', cookie, { characterName: 'Autre', islandName: 'Autre île' });
+    expect([repeat.status, ((await repeat.json()) as { player: unknown }).player]).toEqual([200, first.player]);
+
+    // The stored document is the validated starting island, and the owner can now get a game ticket.
+    const state = await loadIslandState(db, first.player.islandId);
+    expect(state.document).toMatchObject({ schemaVersion: 1, modules: { '0,0': { templateId: 'module.start' } } });
+    expect((await post('/api/game/ticket', cookie, { islandId: first.player.islandId })).status).toBe(200);
+  });
+
+  it('creates exactly one island when the button is clicked twice at once', async () => {
+    const cookie = await signIn('finn@example.com');
+    const names = { characterName: 'Finn', islandName: 'Île du Phare' };
+    const [a, b] = await Promise.all([post('/api/island', cookie, names), post('/api/island', cookie, names)]);
+    expect([a.status, b.status].sort()).toEqual([200, 201]);
+    const [ja, jb] = (await Promise.all([a.json(), b.json()])) as { player: { islandId: string } }[];
+    expect(ja?.player.islandId).toBe(jb?.player.islandId);
+  });
+
+  it('refuses island creation without a session or from a foreign origin', async () => {
+    const names = { characterName: 'Gus', islandName: 'Île Verte' };
+    expect((await post('/api/island', '', names)).status).toBe(401);
+    expect((await fetch(`${base}/api/me`)).status).toBe(401);
+    const cookie = await signIn('gus@example.com');
+    expect((await post('/api/island', cookie, names, 'https://evil.example')).status).toBe(403);
+  });
+
   it('refuses oversized bodies before parsing them', async () => {
     const response = await fetch(`${base}/api/auth/sign-in/magic-link`, {
       method: 'POST',
@@ -153,7 +222,12 @@ describe('health without a database', () => {
   it('reports the database as unavailable (503) instead of claiming to be ready', async () => {
     const db = createDatabase('postgres://nobody:nothing@127.0.0.1:1/none');
     const config = readConfig({ DATABASE_URL: 'postgres://x', AUTH_SECRET: SECRET });
-    const server = createApp(config, { db, mailer: { sendMagicLink: () => Promise.resolve() }, log: () => undefined });
+    const server = createApp(config, {
+      db,
+      mailer: { sendMagicLink: () => Promise.resolve() },
+      content: loadContent(),
+      log: () => undefined,
+    });
     const base = await listen(server);
     const health = await fetch(`${base}/api/health`);
     expect([health.status, await health.json()]).toEqual([503, { status: 'database_unavailable' }]);

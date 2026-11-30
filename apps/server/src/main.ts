@@ -1,4 +1,5 @@
 // Server entry point: `pnpm dev` (development) or `pnpm --filter @cozy/server start` (production).
+import { loadContent } from '@cozy/content';
 import { createDatabase, migrator } from '@cozy/persistence';
 import { createApp } from './app.ts';
 import { ConfigError, readConfig } from './config.ts';
@@ -20,6 +21,14 @@ if (config.environment === 'production') {
   fail('No production e-mail service is configured yet (decision D-14): refusing to start.');
 }
 
+// Invalid content stops the server before it opens a port (lot 1.5).
+let content;
+try {
+  content = loadContent();
+} catch (error) {
+  fail(error instanceof Error ? error.message : String(error));
+}
+
 const db = createDatabase(config.databaseUrl);
 // Migrations are a deliberate deployment step (`pnpm db:migrate`), never a side effect of starting.
 const pending = await migrator(db)
@@ -33,7 +42,7 @@ if (pending.length > 0) {
   fail(`${pending.length} pending migration(s) (${pending.join(', ')}): run \`pnpm db:migrate\` first.`);
 }
 
-const server = createApp(config, { db, mailer: consoleMailer() });
+const server = createApp(config, { db, mailer: consoleMailer(), content });
 server.listen(config.port, config.host, () => {
   console.log(`API on http://${config.host}:${config.port} (players reach it through ${config.publicOrigin})`);
 });
