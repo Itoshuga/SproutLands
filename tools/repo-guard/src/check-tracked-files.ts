@@ -23,7 +23,7 @@ const manifests = tracked
   .map((path) => ({ path, json: JSON.parse(readFileSync(path, 'utf8')) as unknown }));
 const forbidden = findForbiddenDependencies(manifests);
 if (forbidden.length > 0) {
-  console.error('Repository guard: player-facing applications must not depend on development tools:');
+  console.error('Repository guard: forbidden dependencies (dev tools in apps, server code in the client):');
   for (const f of forbidden) console.error(`  - ${f.path} depends on ${f.dependency}`);
   failed = true;
 }
@@ -31,5 +31,5 @@ if (forbidden.length > 0) {
 if (failed) process.exitCode = 1;
 else
   console.log(
-    `Repository guard: ${tracked.length} tracked files checked, no licensed asset; ${manifests.length} manifests checked, no dev tool in apps.`,
+    `Repository guard: ${tracked.length} tracked files checked, no licensed asset; ${manifests.length} manifests checked, no dev tool in apps, no server code in the client.`,
   );
