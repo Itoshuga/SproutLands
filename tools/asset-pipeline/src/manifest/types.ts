@@ -62,6 +62,8 @@ export interface TilesetDeclaration {
   readonly pack: string;
   readonly image: SourceImage;
   readonly tileSize: number;
+  /** Blob-47 layout the tileset follows; its tiles are cross-checked against it and indexed by neighbour mask. */
+  readonly autotile?: 'sprout-lands-blob-11x7';
 }
 
 /** Individually placed sprites of a sheet. */

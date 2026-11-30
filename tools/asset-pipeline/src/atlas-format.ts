@@ -22,6 +22,8 @@ export interface AtlasTileset {
   readonly rows: number;
   /** Frame id of each grid cell (row-major), null for empty cells. */
   readonly tiles: readonly (string | null)[];
+  /** For blob-47 tilesets: frame ids per reduced neighbour mask (decimal string); extra ids are variants. */
+  readonly blob?: Readonly<Record<string, readonly string[]>>;
 }
 
 export interface AtlasProvenance {

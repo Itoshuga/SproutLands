@@ -60,6 +60,7 @@ export const ASSET_DECLARATIONS: readonly AssetDeclaration[] = [
     pack: 'sprout-lands.asset-pack',
     image: { kind: 'png', file: 'Tilesets/ground tiles/New tiles/Soil_Ground_Tiles.png' },
     tileSize: 16,
+    autotile: 'sprout-lands-blob-11x7',
   },
   {
     kind: 'tileset',
@@ -67,6 +68,7 @@ export const ASSET_DECLARATIONS: readonly AssetDeclaration[] = [
     pack: 'sprout-lands.asset-pack',
     image: { kind: 'png', file: 'Tilesets/ground tiles/New tiles/Grass_Tile_Layers.png' },
     tileSize: 16,
+    autotile: 'sprout-lands-blob-11x7',
   },
   {
     kind: 'tileset',
@@ -74,6 +76,7 @@ export const ASSET_DECLARATIONS: readonly AssetDeclaration[] = [
     pack: 'sprout-lands.asset-pack',
     image: { kind: 'png', file: 'Tilesets/ground tiles/New tiles/Darker_Grass_Tile_Layers.png' },
     tileSize: 16,
+    autotile: 'sprout-lands-blob-11x7',
   },
   {
     kind: 'sheet',

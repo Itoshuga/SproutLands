@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { join } from 'node:path';
 import { blit, createImage, encodePng, extrude, readPngImage, type Rect, type RgbaImage } from '@cozy/image-io';
 import type { AsepriteExporter } from './aseprite.ts';
+import { blobLookupFromLayout, SPROUT_LANDS_BLOB_LAYOUT } from './autotile.ts';
 import type { AtlasDescription, AtlasFrame, AtlasProvenance, AtlasTileset } from './atlas-format.ts';
 import type { AssetDeclaration, BuildMode, Point, SourcePack } from './manifest/types.ts';
 import { packShelves } from './pack.ts';
@@ -146,17 +147,25 @@ export function buildAtlas(options: BuildOptions): BuildResult {
         }
         break;
       case 'tileset': {
-        const tiles = tilesetTiles(decl.tileSize, image).map((rect, index) => {
+        const rects = tilesetTiles(decl.tileSize, image);
+        const tiles = rects.map((rect, index) => {
           if (!rect) return null;
           const id = `${decl.id}#${index}`;
           pending.push({ id, image, rect, pivot: { x: 0, y: 0 } });
           return id;
         });
+        let blob: AtlasTileset['blob'];
+        if (decl.autotile === 'sprout-lands-blob-11x7') {
+          const lookup = blobLookupFromLayout(SPROUT_LANDS_BLOB_LAYOUT, image, rects, tiles);
+          for (const problem of lookup.problems) issues.push({ declaration: decl.id, message: problem });
+          blob = lookup.tiles;
+        }
         tilesets.set(decl.id, {
           tileSize: decl.tileSize,
           columns: image.width / decl.tileSize,
           rows: image.height / decl.tileSize,
           tiles,
+          ...(blob ? { blob } : {}),
         });
         break;
       }
@@ -170,6 +179,8 @@ export function buildAtlas(options: BuildOptions): BuildResult {
         break;
     }
   }
+
+  if (issues.length > 0) throw new AssetPipelineError(issues);
 
   // 3. Deduplicate identical pixels, pack, blit and extrude.
   const uniqueByHash = new Map<string, { image: RgbaImage; rect: Rect }>();
