@@ -3,6 +3,7 @@
 import type { AssetDeclaration, GridAnimation } from './types.ts';
 import { FARMING_DECLARATIONS } from './farming.ts';
 import { FONT_DECLARATIONS } from './fonts.ts';
+import { NATURE_DECLARATIONS } from './nature.ts';
 import { UI_DECLARATIONS } from './ui.ts';
 
 const CHARACTER_FRAME_MS = 100; // Aseprite source: 100 ms per frame
@@ -100,4 +101,5 @@ export const ASSET_DECLARATIONS: readonly AssetDeclaration[] = [
   ...FARMING_DECLARATIONS,
   ...FONT_DECLARATIONS,
   ...UI_DECLARATIONS,
+  ...NATURE_DECLARATIONS,
 ];

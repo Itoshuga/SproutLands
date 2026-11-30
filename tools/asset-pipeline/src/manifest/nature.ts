@@ -1,0 +1,120 @@
+import type { AssetDeclaration, Point, Region } from './types.ts';
+
+// Natural decor of the islands and the sea (lot 2.2), measured from the alpha of each sheet (connected
+// regions, 2026-11-30). Every pivot is the bottom-centre pixel: objects are anchored by their base and
+// sorted by it, so a character walks behind a tree's crown and in front of its trunk.
+const base = (x: number, y: number, width: number, height: number): Region & { pivot: Point } => ({
+  x,
+  y,
+  width,
+  height,
+  pivot: { x: Math.floor(width / 2), y: height - 1 },
+});
+
+export const NATURE_DECLARATIONS: readonly AssetDeclaration[] = [
+  {
+    kind: 'sprites',
+    id: 'nature.trees',
+    pack: 'sprout-lands.asset-pack',
+    image: { kind: 'png', file: 'Objects/Trees, stumps and bushes.png' },
+    sprites: {
+      young: base(1, 1, 14, 29),
+      oak: base(20, 0, 24, 31),
+      apple: base(52, 0, 24, 31),
+      orange: base(84, 0, 24, 31),
+      pear: base(116, 0, 24, 31),
+      peach: base(148, 0, 24, 31),
+      big: base(145, 48, 44, 48),
+    },
+  },
+  {
+    kind: 'sprites',
+    id: 'nature.bushes',
+    pack: 'sprout-lands.asset-pack',
+    image: { kind: 'png', file: 'Objects/Trees, stumps and bushes.png' },
+    // Four bushes side by side on the 16 px grid (one connected region in the sheet).
+    sprites: {
+      plain: base(16, 48, 16, 16),
+      'berries-red': base(32, 48, 16, 16),
+      'berries-purple': base(48, 48, 16, 16),
+      'berries-blue': base(64, 48, 16, 16),
+    },
+  },
+  {
+    kind: 'sprites',
+    id: 'nature.flowers',
+    pack: 'sprout-lands.asset-pack',
+    image: { kind: 'png', file: 'Objects/Mushrooms, Flowers, Stones.png' },
+    sprites: {
+      yellow: base(18, 54, 11, 9),
+      pink: base(83, 54, 9, 7),
+      white: base(163, 54, 9, 7),
+      blue: base(83, 71, 9, 7),
+      lavender: base(19, 69, 11, 11),
+      sunflower: base(49, 49, 14, 29),
+    },
+  },
+  {
+    kind: 'sprites',
+    id: 'nature.mushrooms',
+    pack: 'sprout-lands.asset-pack',
+    image: { kind: 'png', file: 'Objects/Mushrooms, Flowers, Stones.png' },
+    sprites: { red: base(4, 6, 7, 8), 'red-cluster': base(19, 4, 10, 11), purple: base(52, 6, 7, 8) },
+  },
+  {
+    kind: 'sprites',
+    id: 'nature.rocks',
+    pack: 'sprout-lands.asset-pack',
+    image: { kind: 'png', file: 'Objects/Mushrooms, Flowers, Stones.png' },
+    sprites: {
+      pebble: base(5, 24, 6, 4),
+      small: base(19, 23, 9, 6),
+      round: base(51, 21, 10, 8),
+      medium: base(100, 27, 25, 20),
+    },
+  },
+  {
+    kind: 'sprites',
+    id: 'nature.tufts',
+    pack: 'sprout-lands.asset-pack',
+    image: { kind: 'png', file: 'Objects/Mushrooms, Flowers, Stones.png' },
+    sprites: { small: base(4, 40, 8, 5), large: base(48, 34, 16, 13) },
+  },
+  {
+    kind: 'sprites',
+    id: 'sea.decor',
+    pack: 'sprout-lands.asset-pack',
+    image: { kind: 'png', file: 'Objects/Water Objects.png' },
+    sprites: {
+      'rock-small': base(19, 5, 10, 8),
+      'rock-medium': base(48, 3, 16, 12),
+      'rock-large': base(69, 0, 22, 15),
+      reeds: base(96, 0, 16, 16),
+      'reeds-tall': base(112, 0, 16, 16),
+      lily: base(128, 5, 13, 9),
+      'lily-flower': base(144, 1, 16, 15),
+    },
+  },
+  {
+    kind: 'sprites',
+    id: 'sea.dock',
+    pack: 'sprout-lands.asset-pack',
+    image: { kind: 'png', file: 'Tilesets/Building parts/Wooden_Bridge_v2.png' },
+    // Horizontal span with foam at the posts (built over water), and a repeatable span without posts.
+    sprites: {
+      pier: { x: 0, y: 16, width: 32, height: 16, pivot: { x: 0, y: 0 } },
+      planks: { x: 0, y: 32, width: 16, height: 16, pivot: { x: 0, y: 0 } },
+    },
+  },
+  {
+    kind: 'sheet',
+    id: 'sea.boat',
+    pack: 'sprout-lands.asset-pack',
+    image: { kind: 'png', file: 'Objects/Boats.png' },
+    cell: { width: 48, height: 32 },
+    pivot: { x: 24, y: 16 },
+    // Row 0: moored, rope to the left, 2 frames of bobbing. The sheet carries no timing: 500 ms per frame
+    // keeps the boat in step with the water animation (design choice).
+    animations: { moored: { row: 0, frames: 2, frameMs: 500, loop: true } },
+  },
+];
