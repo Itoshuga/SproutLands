@@ -5,14 +5,8 @@ import { randomUUID } from 'node:crypto';
 import type { AuthService } from '@cozy/auth';
 import type { Content } from '@cozy/content';
 import { AccountUnavailableError, createIsland, type Db, findPlayer } from '@cozy/persistence';
-import {
-  createIslandDocument,
-  type NameKind,
-  nameProblem,
-  normalizeName,
-  type PlacementRule,
-  validateIslandDocument,
-} from '@cozy/shared';
+import { createIslandDocument, type NameKind, nameProblem, normalizeName, validateIslandDocument } from '@cozy/shared';
+import { catalogOf } from './content-catalog.ts';
 import { jsonResponse } from './http.ts';
 
 export const ISLAND_SCHEMA_VERSION = 1;
@@ -29,11 +23,7 @@ export interface IslandRoutesDependencies {
 /** Returns a response for the island routes, or null for any other path. */
 export function createIslandRoutes(deps: IslandRoutesDependencies): (request: Request) => Promise<Response | null> {
   const { db, auth, content } = deps;
-  const catalog = (def: string): PlacementRule | undefined => {
-    const resource = content.resources.get(def);
-    if (resource) return { footprint: resource.footprint, blocking: resource.blocking, on: resource.on };
-    return content.decor.has(def) ? { footprint: { width: 1, height: 1 }, blocking: false, on: 'water' } : undefined;
-  };
+  const catalog = catalogOf(content);
 
   async function me(request: Request): Promise<Response> {
     if (request.method !== 'GET') return jsonResponse(405, { error: 'method_not_allowed' });
