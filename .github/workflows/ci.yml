@@ -18,6 +18,23 @@ jobs:
     name: Guard, typecheck, lint, format, test
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # Database integration tests (lease fencing, atomic checkpoints) run against a real PostgreSQL.
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: cozy
+          POSTGRES_PASSWORD: cozy-ci-only
+          POSTGRES_DB: cozy
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U cozy -d cozy"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+    env:
+      DATABASE_URL: postgres://cozy:cozy-ci-only@localhost:5432/cozy
     steps:
       - uses: actions/checkout@v5
 
