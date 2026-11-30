@@ -1,6 +1,6 @@
 # ADR 0004 — Salles d'île faisant autorité, écrivain unique et checkpoints atomiques
 
-- Statut : **Proposé** (à valider par le spike « salle d'île » de la phase 1 et par les tests de crash)
+- Statut : **Accepté** le 2026-11-30 : modèle validé par 9 tests d'intégration sur PostgreSQL et par des tests de charge et de crash ([rapport d'essai](../../spikes/2026-11-30-island-room.md)). Aucune duplication, perte bornée à la fenêtre de sauvegarde en cas de crash. Paramètres de départ : sauvegarde toutes les 5 s, bail de 15 s renouvelé au tiers. Le choix du transport (Colyseus ou WebSocket nu) reste ouvert (T3).
 - Date : 2026-11-30
 
 ## Contexte

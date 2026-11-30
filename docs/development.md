@@ -45,6 +45,16 @@ Paramètres :
 
 Utiliser `127.0.0.1` plutôt que `localhost`. Sinon, le navigateur envoie les cookies que d'autres outils locaux ont laissés sur `localhost`, ce qui peut dépasser la taille d'en-têtes acceptée par Node (erreur HTTP 431). Le serveur relève aussi cette limite à 64 Ko par précaution.
 
+### Base de données locale
+
+```sh
+docker compose up -d --wait     # PostgreSQL 18 sur 127.0.0.1:54329 (identifiants de développement)
+pnpm test                       # inclut les tests d'intégration si DATABASE_URL est défini dans .env
+pnpm --filter @cozy/spike-island-room load -- --islands 10 --seconds 30 [--crash]
+```
+
+Sans `DATABASE_URL`, les tests qui ont besoin de la base se désactivent d'eux-mêmes. En CI, un service PostgreSQL les exécute.
+
 ### Configuration locale (`.env`)
 
 Copier `.env.example` en `.env` (jamais commité) et renseigner `ASEPRITE_PATH`, par exemple `D:\SteamLibrary\steamapps\common\Aseprite\Aseprite.exe` pour une installation Steam hors du disque système. Le pipeline lit ce fichier automatiquement.
