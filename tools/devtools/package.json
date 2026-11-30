@@ -9,7 +9,10 @@
     "smoke": "node scripts/smoke.ts"
   },
   "dependencies": {
-    "@cozy/asset-pipeline": "workspace:*"
+    "@cozy/asset-pipeline": "workspace:*",
+    "@cozy/content": "workspace:*",
+    "@cozy/image-io": "workspace:*",
+    "@cozy/shared": "workspace:*"
   },
   "devDependencies": {
     "playwright": "^1.65.1",

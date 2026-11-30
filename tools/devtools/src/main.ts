@@ -2,12 +2,14 @@
 // animation (played at its real frame durations, with pivot and bounds), sprite set and tileset (with
 // blob-47 masks), plus the provenance of each entry. Development only.
 import type { AtlasDescription, AtlasFrame } from '@cozy/asset-pipeline/atlas-format';
+import { MODULE_TEMPLATES, previewModule } from './module-preview.ts';
 
 type Entry =
   | { kind: 'animation'; id: string; group: string }
   | { kind: 'sprites'; id: string; group: string }
   | { kind: 'tileset'; id: string; group: string }
-  | { kind: 'font'; id: string; group: string };
+  | { kind: 'font'; id: string; group: string }
+  | { kind: 'module'; id: string; group: string };
 
 const DIRECTIONS = ['down', 'up', 'right', 'left'] as const;
 const $ = <T extends HTMLElement>(selector: string): T => {
@@ -21,7 +23,15 @@ const image = new Image();
 image.src = `/${atlas.image}`;
 await image.decode();
 
-const state = { zoom: 6, playing: true, frame: 0, elapsed: 0, showPivot: true, current: null as Entry | null };
+const state = {
+  zoom: 6,
+  playing: true,
+  frame: 0,
+  elapsed: 0,
+  showPivot: true,
+  current: null as Entry | null,
+  joined: false,
+};
 let stopAnimation: (() => void) | null = null;
 
 // ------------------------------------------------------------------------------------- entries
@@ -40,6 +50,7 @@ const entries: Entry[] = [
   ...Object.keys(atlas.fonts)
     .sort()
     .map((id): Entry => ({ kind: 'font', id, group: 'polices' })),
+  ...MODULE_TEMPLATES().map((id): Entry => ({ kind: 'module', id, group: 'modules d’île' })),
 ];
 
 $('#atlas-info').textContent =
@@ -258,6 +269,12 @@ function showFont(id: string): void {
 ${provenanceOf(id)}`;
 }
 
+function showModule(id: string): void {
+  const { canvas, details } = previewModule(atlas, image, id, state.joined, Math.max(1, Math.min(state.zoom, 4)));
+  $('#stage').replaceChildren(canvas);
+  $('#details').textContent = details;
+}
+
 function provenanceOf(id: string): string {
   const declaration = id.split('/')[0] ?? id;
   const p = atlas.provenance[declaration];
@@ -289,6 +306,10 @@ function toolbar(entry: Entry): void {
       }
     }
   }
+  if (entry.kind === 'module') {
+    button('Module seul', () => ((state.joined = false), select(entry)), !state.joined);
+    button('Avec voisins', () => ((state.joined = true), select(entry)), state.joined);
+  }
   button('−', () => zoomBy(-1));
   button(`×${state.zoom}`, () => undefined);
   button('+', () => zoomBy(1));
@@ -318,7 +339,8 @@ function select(entry: Entry): void {
   if (entry.kind === 'animation') showAnimation(entry.id);
   else if (entry.kind === 'sprites') showSprites(entry.id);
   else if (entry.kind === 'tileset') showTileset(entry.id);
-  else showFont(entry.id);
+  else if (entry.kind === 'font') showFont(entry.id);
+  else showModule(entry.id);
   renderEntries($<HTMLInputElement>('#filter').value);
 }
 

@@ -1,7 +1,9 @@
 // Local smoke test of the viewer (needs the atlas, hence the licensed packs: not run in CI).
 // Usage: pnpm assets:build && pnpm --filter @cozy/devtools smoke
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { loadContent } from '@cozy/content';
+import { decodePng } from '@cozy/image-io';
 import { chromium } from 'playwright';
 import { createServer } from 'vite';
 
@@ -38,6 +40,7 @@ try {
     ['crops', 'sprites'],
     ['terrain.soil', 'tileset'],
     ['font.sprout.8x14', 'font'],
+    ['module.start', 'module'],
   ] as const;
   for (const [id, name] of views) {
     await page.goto(`${base}#${encodeURIComponent(id)}`);
@@ -48,6 +51,45 @@ try {
     if (!details?.startsWith(id)) errors.push(`view for ${id} shows: ${details?.slice(0, 60) ?? 'nothing'}`);
     await page.screenshot({ path: `${outDir}/viewer-${name}.png` });
   }
+  // Reference captures of the module previews: local only (they hold the pack's pixels). The first run
+  // records them; later runs report any pixel that changed. `--update-reference` accepts a new rendering.
+  const referenceDir = `${outDir}/reference`;
+  mkdirSync(referenceDir, { recursive: true });
+  const compare = (file: string): void => {
+    const current = `${outDir}/viewer-${file}.png`;
+    const reference = `${referenceDir}/${file}.png`;
+    if (!existsSync(reference) || process.argv.includes('--update-reference')) {
+      copyFileSync(current, reference);
+      console.log(`reference recorded: ${file}`);
+      return;
+    }
+    const [a, b] = [decodePng(readFileSync(current)), decodePng(readFileSync(reference))];
+    if (a.width !== b.width || a.height !== b.height) {
+      errors.push(`${file}: size ${a.width}x${a.height} differs from the reference ${b.width}x${b.height}`);
+      return;
+    }
+    let changed = 0;
+    for (let i = 0; i < a.rgba.length; i += 4) {
+      if ([0, 1, 2, 3].some((c) => a.rgba[i + c] !== b.rgba[i + c])) changed++;
+    }
+    if (changed > 0)
+      errors.push(`${file}: ${changed} pixels differ from the reference (run with --update-reference if intended)`);
+  };
+  // Module preview at zoom 2, alone and with neighbours: shores must join without breaking a rule.
+  for (const [label, file] of [
+    ['Module seul', 'module-alone'],
+    ['Avec voisins', 'module-joined'],
+  ] as const) {
+    await page.goto(`${base}#module.start`);
+    await page.waitForSelector('#stage canvas');
+    for (let i = 0; i < 4; i++) await page.click('#toolbar button:text("−")');
+    await page.click(`#toolbar button:text("${label}")`);
+    await page.waitForTimeout(300);
+    const details = (await page.locator('#details').textContent()) ?? '';
+    if (!details.includes('aucun problème')) errors.push(`module.start (${label}): ${details}`);
+    await page.locator('#stage canvas').screenshot({ path: `${outDir}/viewer-${file}.png` });
+    compare(file);
+  }
   // Every entry must open, through the hash route, on its own view, with a pivot (animations) and a known provenance.
   const sheets = new Set(Object.keys(atlas.animations).map((id) => id.split('/')[0]));
   const allIds = [
@@ -55,6 +97,7 @@ try {
     ...Object.keys(atlas.provenance).filter((id) => !sheets.has(id) && !(id in atlas.tilesets) && !(id in atlas.fonts)),
     ...Object.keys(atlas.tilesets),
     ...Object.keys(atlas.fonts),
+    ...loadContent().modules.keys(),
   ];
   for (const id of allIds) {
     await page.evaluate((hash) => (location.hash = hash), encodeURIComponent(id));
@@ -62,6 +105,7 @@ try {
     const details = (await page.locator('#details').textContent()) ?? '';
     if (id in atlas.animations && !/pivot \(\d+, \d+\)/.test(details)) errors.push(`${id}: no pivot shown`);
     if (details.includes('provenance inconnue')) errors.push(`${id}: unknown provenance`);
+    if (id.startsWith('module.') && !details.includes('aucun problème')) errors.push(`${id}: ${details}`);
   }
   const listed = await page.locator('#entries button').count();
   const expected = allIds.length;
