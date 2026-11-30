@@ -5,7 +5,9 @@
   "type": "module",
   "exports": {
     "./atlas-format": "./src/atlas-format.ts",
+    "./fonts": "./src/manifest/fonts.ts",
     "./frame-ids": "./src/frame-ids.ts",
+    "./glyphs": "./src/glyphs.ts",
     "./manifest": "./src/manifest/sprites.ts"
   },
   "scripts": {

@@ -1,14 +1,18 @@
 // `pnpm content:check`: validates the content, checks every sprite and animation reference against the
-// asset manifest (no licensed pack needed), and enforces the content version lock.
+// asset manifest and every localized text against the glyphs of the declared fonts (no licensed pack
+// needed: both come from committed metadata), and enforces the content version lock.
 // `pnpm content:lock`: records the current version and hash after a deliberate version bump.
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { FONT_DECLARATIONS } from '@cozy/asset-pipeline/fonts';
 import { declaredIds } from '@cozy/asset-pipeline/frame-ids';
+import { type AuditedFont, checkFontCoverage } from '@cozy/asset-pipeline/glyphs';
 import { ASSET_DECLARATIONS } from '@cozy/asset-pipeline/manifest';
 import { LOCALES, RAW_CONTENT, type RawContent, spriteReferences, validateContent } from '../src/index.ts';
 
 const LOCK_PATH = fileURLToPath(new URL('../content.lock.json', import.meta.url));
+const AUDIT_PATH = fileURLToPath(new URL('../../../docs/assets/generated/asset-manifest.json', import.meta.url));
 const DIRECTIONS = ['down', 'up', 'right', 'left'];
 const problems: string[] = [];
 
@@ -28,6 +32,15 @@ if (result.content) {
     }
   }
 }
+
+// Every localized text must be drawable by the selected font; candidate fonts are only reported (D-05).
+const audit = JSON.parse(readFileSync(AUDIT_PATH, 'utf8')) as { files: AuditedFont[] };
+const glyphs = checkFontCoverage(
+  FONT_DECLARATIONS,
+  audit.files,
+  Object.values(LOCALES).flatMap((texts) => Object.values(texts)),
+);
+problems.push(...glyphs.blocking);
 
 // Canonical JSON: key order never changes the hash.
 const canonical = (value: unknown): string =>
@@ -62,6 +75,10 @@ if (hash !== lock.sha256) {
       ? `content changed without a version bump: raise contentVersion (${version}) in data/version.json, then run pnpm content:lock`
       : `content ${version} is not locked: run pnpm content:lock`,
   );
+}
+if (glyphs.report.length > 0) {
+  console.log('Glyph coverage of candidate fonts (decision D-05):');
+  for (const line of glyphs.report) console.log(`  - ${line}`);
 }
 if (problems.length > 0) {
   console.error(`Content check failed:\n${problems.map((p) => `  - ${p}`).join('\n')}`);
