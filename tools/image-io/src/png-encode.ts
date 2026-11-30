@@ -18,7 +18,7 @@ const CRC_TABLE = (() => {
 
 function crc32(bytes: Uint8Array): number {
   let c = 0xffffffff;
-  for (const b of bytes) c = CRC_TABLE[(c ^ b) & 0xff] ^ (c >>> 8);
+  for (const b of bytes) c = CRC_TABLE[(c ^ b) & 0xff]! ^ (c >>> 8);
   return (c ^ 0xffffffff) >>> 0;
 }
 
@@ -43,22 +43,25 @@ function paeth(a: number, b: number, c: number): number {
 function filterScanline(type: number, row: Uint8Array, prev: Uint8Array | null, out: Uint8Array): void {
   out[0] = type;
   for (let x = 0; x < row.length; x++) {
-    const a = x >= BYTES_PER_PIXEL ? row[x - BYTES_PER_PIXEL] : 0;
-    const b = prev ? prev[x] : 0;
-    const c = prev && x >= BYTES_PER_PIXEL ? prev[x - BYTES_PER_PIXEL] : 0;
+    const a = x >= BYTES_PER_PIXEL ? row[x - BYTES_PER_PIXEL]! : 0;
+    const b = prev ? prev[x]! : 0;
+    const c = prev && x >= BYTES_PER_PIXEL ? prev[x - BYTES_PER_PIXEL]! : 0;
     let predictor = 0;
     if (type === 1) predictor = a;
     else if (type === 2) predictor = b;
     else if (type === 3) predictor = (a + b) >> 1;
     else if (type === 4) predictor = paeth(a, b, c);
-    out[x + 1] = (row[x] - predictor) & 0xff;
+    out[x + 1] = (row[x]! - predictor) & 0xff;
   }
 }
 
 /** Sum of absolute signed residuals: the classic "minimum sum" filter heuristic of libpng. */
 function cost(filtered: Uint8Array): number {
   let sum = 0;
-  for (let i = 1; i < filtered.length; i++) sum += filtered[i] < 128 ? filtered[i] : 256 - filtered[i];
+  for (let i = 1; i < filtered.length; i++) {
+    const residual = filtered[i]!;
+    sum += residual < 128 ? residual : 256 - residual;
+  }
   return sum;
 }
 

@@ -12,7 +12,7 @@ const CRC_TABLE = Array.from({ length: 256 }, (_, n) => {
 
 function crc32(buf: Uint8Array): number {
   let c = 0xffffffff;
-  for (const b of buf) c = CRC_TABLE[(c ^ b) & 0xff] ^ (c >>> 8);
+  for (const b of buf) c = CRC_TABLE[(c ^ b) & 0xff]! ^ (c >>> 8);
   return (c ^ 0xffffffff) >>> 0;
 }
 
@@ -43,7 +43,7 @@ function packRow(samples: number[], bitDepth: number): Buffer {
     else if (bitDepth === 8) out[i] = s;
     else {
       const bit = i * bitDepth;
-      out[bit >> 3] |= s << (8 - bitDepth - (bit & 7));
+      out[bit >> 3] = (out[bit >> 3] ?? 0) | (s << (8 - bitDepth - (bit & 7)));
     }
   });
   return out;
@@ -53,15 +53,15 @@ function filterRow(type: number, row: Buffer, prev: Buffer | null, bpp: number):
   const out = Buffer.alloc(row.length + 1);
   out[0] = type;
   for (let x = 0; x < row.length; x++) {
-    const a = x >= bpp ? row[x - bpp] : 0;
-    const b = prev ? prev[x] : 0;
-    const c = x >= bpp && prev ? prev[x - bpp] : 0;
+    const a = x >= bpp ? row[x - bpp]! : 0;
+    const b = prev ? prev[x]! : 0;
+    const c = x >= bpp && prev ? prev[x - bpp]! : 0;
     const p = a + b - c;
     const pa = Math.abs(p - a);
     const pb = Math.abs(p - b);
     const pc = Math.abs(p - c);
-    const predictor = [0, a, b, (a + b) >> 1, pa <= pb && pa <= pc ? a : pb <= pc ? b : c][type];
-    out[x + 1] = (row[x] - predictor) & 0xff;
+    const predictor = [0, a, b, (a + b) >> 1, pa <= pb && pa <= pc ? a : pb <= pc ? b : c][type]!;
+    out[x + 1] = (row[x]! - predictor) & 0xff;
   }
   return out;
 }
@@ -80,7 +80,7 @@ interface Fixture {
 
 /** Encodes a fixture; rows cycle through filter types 0-4 so every filter is exercised. */
 function encodePng({ width, height, colorType, bitDepth, pixels, palette, trns, interlace = false }: Fixture): Buffer {
-  const bpp = Math.max(1, (CHANNELS[colorType] * bitDepth) >> 3);
+  const bpp = Math.max(1, (CHANNELS[colorType]! * bitDepth) >> 3);
   const encodeImage = (w: number, h: number, at: (x: number, y: number) => number[]): Buffer[] => {
     const rows: Buffer[] = [];
     let prev: Buffer | null = null;
@@ -93,12 +93,12 @@ function encodePng({ width, height, colorType, bitDepth, pixels, palette, trns, 
   };
   const scanlines: Buffer[] = [];
   if (!interlace) {
-    scanlines.push(...encodeImage(width, height, (x, y) => pixels[y * width + x]));
+    scanlines.push(...encodeImage(width, height, (x, y) => pixels[y * width + x]!));
   } else {
     for (const [x0, y0, dx, dy] of ADAM7) {
       const w = Math.ceil((width - x0) / dx);
       const h = Math.ceil((height - y0) / dy);
-      if (w > 0 && h > 0) scanlines.push(...encodeImage(w, h, (x, y) => pixels[(y0 + y * dy) * width + x0 + x * dx]));
+      if (w > 0 && h > 0) scanlines.push(...encodeImage(w, h, (x, y) => pixels[(y0 + y * dy) * width + x0 + x * dx]!));
     }
   }
   const ihdr = Buffer.alloc(13);
@@ -118,7 +118,7 @@ function encodePng({ width, height, colorType, bitDepth, pixels, palette, trns, 
 }
 
 const rgbaPixels = (w: number, h: number): number[][] =>
-  Array.from({ length: w * h }, (_, i) => [(i * 37) & 255, (i * 91) & 255, (i * 13 + 7) & 255, [0, 128, 255][i % 3]]);
+  Array.from({ length: w * h }, (_, i) => [(i * 37) & 255, (i * 91) & 255, (i * 13 + 7) & 255, [0, 128, 255][i % 3]!]);
 
 // --- Tests -------------------------------------------------------------------------------------
 
@@ -150,7 +150,7 @@ describe('decodePng', () => {
     const image = decodePng(
       encodePng({ width: 5, height: 2, colorType: 3, bitDepth: 2, pixels: indices.map((i) => [i]), palette, trns }),
     );
-    expect([...image.rgba]).toEqual(indices.flatMap((i) => [...palette[i], trns[i] ?? 255]));
+    expect([...image.rgba]).toEqual(indices.flatMap((i) => [...palette[i]!, trns[i] ?? 255]));
   });
 
   it('decodes 1-bit greyscale across byte boundaries with a transparent grey level', () => {

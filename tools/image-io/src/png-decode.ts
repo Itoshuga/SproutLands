@@ -56,9 +56,9 @@ export function decodePng(buf: Buffer): DecodedPng {
       header = {
         width: data.readUInt32BE(0),
         height: data.readUInt32BE(4),
-        bitDepth: data[8],
-        colorType: data[9],
-        interlace: data[12],
+        bitDepth: data.readUInt8(8),
+        colorType: data.readUInt8(9),
+        interlace: data.readUInt8(12),
       };
     } else if (type === 'PLTE') {
       palette = data;
@@ -117,14 +117,14 @@ function unfilter(
   const out = new Uint8Array(stride * height);
   let r = start;
   for (let y = 0; y < height; y++) {
-    const filter = raw[r++];
+    const filter = raw[r++]!;
     const row = y * stride;
     const prev = row - stride;
     for (let x = 0; x < stride; x++) {
-      const value = raw[r++];
-      const a = x >= bpp ? out[row + x - bpp] : 0;
-      const b = y > 0 ? out[prev + x] : 0;
-      const c = x >= bpp && y > 0 ? out[prev + x - bpp] : 0;
+      const value = raw[r++]!;
+      const a = x >= bpp ? out[row + x - bpp]! : 0;
+      const b = y > 0 ? out[prev + x]! : 0;
+      const c = x >= bpp && y > 0 ? out[prev + x - bpp]! : 0;
       let v: number;
       switch (filter) {
         case 0:
@@ -170,10 +170,10 @@ function writePixels(
 
   // Raw sample value at full precision (comparisons with tRNS need it).
   const sampleAt = (row: number, sampleIndex: number): number => {
-    if (bitDepth === 8) return pixels[row + sampleIndex];
-    if (bitDepth === 16) return (pixels[row + sampleIndex * 2] << 8) | pixels[row + sampleIndex * 2 + 1];
+    if (bitDepth === 8) return pixels[row + sampleIndex]!;
+    if (bitDepth === 16) return (pixels[row + sampleIndex * 2]! << 8) | pixels[row + sampleIndex * 2 + 1]!;
     const bitOffset = sampleIndex * bitDepth;
-    const byte = pixels[row + (bitOffset >> 3)];
+    const byte = pixels[row + (bitOffset >> 3)]!;
     return (byte >> (8 - bitDepth - (bitOffset & 7))) & maxSample;
   };
   const to8 = (sample: number): number => {
@@ -218,7 +218,7 @@ function writePixels(
           rgba[i] = palette?.[index * 3] ?? 0;
           rgba[i + 1] = palette?.[index * 3 + 1] ?? 0;
           rgba[i + 2] = palette?.[index * 3 + 2] ?? 0;
-          rgba[i + 3] = transparency && index < transparency.length ? transparency[index] : 255;
+          rgba[i + 3] = transparency && index < transparency.length ? transparency[index]! : 255;
           break;
         }
         case 4: {
