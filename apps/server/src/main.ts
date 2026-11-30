@@ -1,9 +1,15 @@
 // Server entry point: `pnpm dev` (development) or `pnpm --filter @cozy/server start` (production).
+import { hostname } from 'node:os';
+import { randomUUID } from 'node:crypto';
 import { loadContent } from '@cozy/content';
 import { createDatabase, migrator } from '@cozy/persistence';
+import { createIslandRoomMetrics, MetricsRegistry } from '@cozy/telemetry';
 import { createApp } from './app.ts';
 import { ConfigError, readConfig } from './config.ts';
+import { DEFAULT_TIMINGS } from './game/island-room.ts';
+import { startGameServer } from './game/game-server.ts';
 import { brevoMailer, consoleMailer } from './mailer.ts';
+import { startMetricsServer } from './metrics-server.ts';
 
 function fail(message: string): never {
   console.error(message);
@@ -62,6 +68,20 @@ const server = createApp(config, {
     },
   },
 });
+// The game server: island rooms, in this process, on their own port (ADR 0009).
+const registry = new MetricsRegistry();
+const game = await startGameServer(config.host, config.gamePort, {
+  db,
+  content,
+  holderId: `${hostname()}-${process.pid}-${randomUUID().slice(0, 8)}`,
+  metrics: createIslandRoomMetrics(registry),
+  timings: DEFAULT_TIMINGS,
+  log: (message) => console.error(`[game] ${message}`),
+});
+console.log(`Game server on ws://${config.host}:${game.port} (players reach it through ${config.publicOrigin}/game)`);
+const metricsServer = config.metricsPort === null ? null : await startMetricsServer(config.metricsPort, registry);
+if (metricsServer) console.log(`Metrics on http://127.0.0.1:${config.metricsPort}/metrics (loopback only)`);
+
 server.listen(config.port, config.host, () => {
   console.log(
     `API on http://${config.host}:${config.port} (players reach it through ${config.publicOrigin}); sign-in links ${delivery}`,
@@ -78,6 +98,9 @@ async function shutdown(signal: string): Promise<void> {
   const forced = setTimeout(() => server.closeAllConnections(), 5_000);
   await closed;
   clearTimeout(forced);
+  // Every island room saves, releases its sessions and its lease: another process can take over at once.
+  await game.close();
+  metricsServer?.close();
   await db.destroy();
   process.exit(0);
 }

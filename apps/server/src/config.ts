@@ -6,6 +6,10 @@ export interface ServerConfig {
   /** Interface and port of the HTTP server (API and, from lot 2.4, game connections). */
   readonly host: string;
   readonly port: number;
+  /** Port of the game server (Colyseus), joined to the API under one origin by a proxy (/game). */
+  readonly gamePort: number;
+  /** Loopback port of the Prometheus metrics, or null to serve none. */
+  readonly metricsPort: number | null;
   /** Origin the players' browsers load the game from: magic links and cookies are issued for it. */
   readonly publicOrigin: string;
   readonly databaseUrl: string;
@@ -24,6 +28,14 @@ export function readConfig(env: NodeJS.ProcessEnv): ServerConfig {
   const port = Number(env['PORT'] ?? 2567);
   if (!Number.isInteger(port) || port < 1 || port > 65535)
     problems.push(`PORT must be a TCP port, got "${env['PORT']}"`);
+
+  const gamePort = Number(env['GAME_PORT'] ?? 2568);
+  if (!Number.isInteger(gamePort) || gamePort < 1 || gamePort > 65535 || gamePort === port)
+    problems.push(`GAME_PORT must be a TCP port other than PORT, got "${env['GAME_PORT']}"`);
+  const metricsRaw = env['METRICS_PORT'] ?? (environment === 'development' ? '9464' : '');
+  const metricsPort = metricsRaw === '' ? null : Number(metricsRaw);
+  if (metricsPort !== null && (!Number.isInteger(metricsPort) || metricsPort < 1 || metricsPort > 65535))
+    problems.push(`METRICS_PORT must be a TCP port or empty, got "${metricsRaw}"`);
 
   const publicOrigin = env['PUBLIC_ORIGIN'] ?? (environment === 'development' ? 'http://127.0.0.1:5173' : '');
   try {
@@ -58,6 +70,8 @@ export function readConfig(env: NodeJS.ProcessEnv): ServerConfig {
     // Development listens on the loopback only; production binds where its reverse proxy expects it.
     host: env['HOST'] ?? (environment === 'development' ? '127.0.0.1' : '0.0.0.0'),
     port,
+    gamePort,
+    metricsPort,
     publicOrigin,
     databaseUrl,
     authSecret,

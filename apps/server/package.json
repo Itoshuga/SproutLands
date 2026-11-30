@@ -10,11 +10,17 @@
     "mail:check": "node --env-file-if-exists=../../.env scripts/check-mail.ts"
   },
   "dependencies": {
+    "@colyseus/core": "^0.18.29",
+    "@colyseus/schema": "^5.0.50",
+    "@colyseus/ws-transport": "^0.18.5",
     "@cozy/auth": "workspace:*",
     "@cozy/content": "workspace:*",
     "@cozy/persistence": "workspace:*",
     "@cozy/shared": "workspace:*",
     "@cozy/telemetry": "workspace:*",
     "kysely": "^0.28.20"
+  },
+  "devDependencies": {
+    "@colyseus/sdk": "^0.18.10"
   }
 }

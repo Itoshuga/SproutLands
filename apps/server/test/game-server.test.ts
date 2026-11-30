@@ -1,0 +1,164 @@
+// The game server end to end with the real Colyseus SDK on PostgreSQL: admission by ticket, refusals
+// that load nothing, reconnection after a drop, and an empty island unloaded after the grace period.
+import { randomUUID } from 'node:crypto';
+import { Client, type Room } from '@colyseus/sdk';
+import { loadContent } from '@cozy/content';
+import { createDatabase, createIsland, type Db, issueConnectionTicket, migrateToLatest } from '@cozy/persistence';
+import { createIslandDocument, GAME_CODES, ISLAND_MESSAGE, ISLAND_ROOM, type IslandDocument } from '@cozy/shared';
+import { createIslandRoomMetrics, type IslandRoomMetrics, MetricsRegistry } from '@cozy/telemetry';
+import { sql } from 'kysely';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { type GameServer, startGameServer } from '../src/game/game-server.ts';
+
+const DATABASE_URL = process.env['DATABASE_URL'];
+const content = loadContent();
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const until = async (what: string, probe: () => boolean | Promise<boolean>, timeoutMs = 5000): Promise<void> => {
+  const deadline = Date.now() + timeoutMs;
+  while (!(await probe())) {
+    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
+    await wait(25);
+  }
+};
+
+interface Players {
+  get(id: string): { name: string; x: number; y: number } | undefined;
+  readonly size: number;
+}
+
+describe.skipIf(!DATABASE_URL)('game server on PostgreSQL', () => {
+  let db: Db;
+  let admin: Db;
+  let game: GameServer;
+  let metrics: IslandRoomMetrics;
+  let endpoint: string;
+
+  async function newPlayer(name: string): Promise<{ accountId: string; islandId: string }> {
+    const accountId = randomUUID();
+    await db.insertInto('accounts').values({ id: accountId, status: 'active', deleted_at: null }).execute();
+    const start = content.modules.get('module.start');
+    if (!start) throw new Error('content lacks module.start');
+    const created = await createIsland(db, {
+      accountId,
+      characterName: name,
+      islandName: `Île de ${name}`,
+      document: createIslandDocument(start, content.contentVersion, () => randomUUID()),
+      versions: { schemaVersion: 1, contentVersion: content.contentVersion },
+    });
+    return { accountId, islandId: created.islandId };
+  }
+  const ticketFor = async (p: { accountId: string; islandId: string }) =>
+    (await issueConnectionTicket(db, { accountId: p.accountId, islandId: p.islandId })).token;
+  const enter = async (
+    p: { accountId: string; islandId: string },
+    ticket?: string,
+  ): Promise<{ room: Room; island: Promise<IslandDocument> }> => {
+    const client = new Client(endpoint);
+    const room = await client.joinOrCreate(ISLAND_ROOM, {
+      islandId: p.islandId,
+      ticket: ticket ?? (await ticketFor(p)),
+    });
+    const island = new Promise<IslandDocument>((resolve) => room.onMessage(ISLAND_MESSAGE, resolve));
+    return { room, island };
+  };
+  const leaseExpired = async (islandId: string): Promise<boolean> => {
+    const { rows } = await sql<{ expired: boolean }>`
+      SELECT expires_at < now() AS expired FROM island_leases WHERE island_id = ${islandId}`.execute(db);
+    return rows[0]?.expired ?? true;
+  };
+
+  beforeAll(async () => {
+    const schema = `test_${randomUUID().replaceAll('-', '').slice(0, 12)}`; // dropped after the run
+    admin = createDatabase(DATABASE_URL ?? '');
+    await sql`CREATE SCHEMA ${sql.id(schema)}`.execute(admin);
+    db = createDatabase(DATABASE_URL ?? '', schema);
+    await migrateToLatest(db, schema);
+    metrics = createIslandRoomMetrics(new MetricsRegistry());
+    game = await startGameServer('127.0.0.1', 0, {
+      db,
+      content,
+      holderId: `test-${randomUUID()}`,
+      metrics,
+      timings: { checkpointMs: 200, leaseTtlMs: 3000, graceMs: 400, reconnectSeconds: 2 },
+      log: () => undefined,
+    });
+    endpoint = `http://127.0.0.1:${game.port}`;
+  });
+  afterAll(async () => {
+    await game.close();
+    await db.destroy();
+    await admin.destroy();
+  });
+
+  it('admits the owner with a ticket, sends the island and places the character at the spawn', async () => {
+    const zoe = await newPlayer('Zoé');
+    const { room, island } = await enter(zoe);
+    const document = await island;
+    expect(document.modules['0,0']?.templateId).toBe('module.start');
+    await until('the state', () => (room.state as { players?: Players }).players?.get(room.sessionId) !== undefined);
+    const me = (room.state as { players: Players }).players.get(room.sessionId);
+    expect(me).toMatchObject({ name: 'Zoé', x: document.spawn.x * 16 + 8, y: document.spawn.y * 16 + 14 });
+    expect(metrics.roomsActive.value).toBeGreaterThanOrEqual(1);
+    expect(metrics.wakeSeconds.count).toBeGreaterThanOrEqual(1);
+    await room.leave();
+  });
+
+  it('refuses bad, replayed and foreign tickets without loading the island', async () => {
+    const owner = await newPlayer('Ana');
+    const stranger = await newPlayer('Max');
+    const rooms = await game.roomCount();
+    const codeOf = (attempt: Promise<unknown>) =>
+      attempt.then(
+        () => 0,
+        (e: { code?: number }) => e.code ?? -1,
+      );
+    expect(await codeOf(enter(owner, 'A'.repeat(43)))).toBe(GAME_CODES.ticketRefused);
+    expect(
+      await codeOf(enter(owner, await ticketFor({ accountId: stranger.accountId, islandId: owner.islandId }))),
+    ).toBe(GAME_CODES.ticketRefused); // a valid ticket for an island that is not theirs
+    const ticket = await ticketFor(owner);
+    const { room } = await enter(owner, ticket);
+    await room.leave();
+    expect(await codeOf(enter(owner, ticket))).toBe(GAME_CODES.ticketRefused); // replayed
+    expect(await game.roomCount()).toBeLessThanOrEqual(rooms + 1); // only the owner's own entry loaded a room
+  });
+
+  it('refuses the same character a second time (another tab)', async () => {
+    const sam = await newPlayer('Sam');
+    const { room } = await enter(sam);
+    const second = await enter(sam).then(
+      () => 0,
+      (e: { code?: number }) => e.code ?? -1,
+    );
+    expect(second).toBe(GAME_CODES.alreadyHere);
+    await room.leave();
+  });
+
+  it('keeps the place of a dropped player who reconnects in time', async () => {
+    const gus = await newPlayer('Gus');
+    const client = new Client(endpoint);
+    const room = await client.joinOrCreate(ISLAND_ROOM, { islandId: gus.islandId, ticket: await ticketFor(gus) });
+    await until('the state', () => (room.state as { players?: Players }).players?.get(room.sessionId) !== undefined);
+    const token = room.reconnectionToken;
+    (room.connection as unknown as { close(code?: number): void }).close(); // network drop, no consent
+    await wait(300);
+    const back = await client.reconnect(token);
+    expect(back.sessionId).toBe(room.sessionId);
+    await until('the state', () => (back.state as { players?: Players }).players?.get(back.sessionId)?.name === 'Gus');
+    await back.leave();
+  });
+
+  it('saves and unloads an empty island after the grace period, releasing its lease', async () => {
+    const lea = await newPlayer('Léa');
+    const { room } = await enter(lea);
+    expect(await leaseExpired(lea.islandId)).toBe(false);
+    await room.leave();
+    await until('the unload', () => leaseExpired(lea.islandId), 3000);
+    const active = metrics.roomsActive.value;
+    expect(active).toBe(await game.roomCount()); // the gauge follows the rooms really loaded
+    // A returning player wakes it again with a new ticket.
+    const again = await enter(lea);
+    expect((await again.island).modules['0,0']).toBeDefined();
+    await again.room.leave();
+  });
+});
