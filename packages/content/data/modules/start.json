@@ -1,0 +1,143 @@
+{
+  "id": "module.start",
+  "terrain": [
+    "ssssssssss",
+    "sssggggsss",
+    "ssgggggggs",
+    "sgggdddggs",
+    "sgggddddgs",
+    "sggggdddgs",
+    "sggggggggs",
+    "ssggggggss",
+    "sssgggssss",
+    "ssssssssss"
+  ],
+  "spawn": {
+    "x": 8,
+    "y": 7
+  },
+  "dock": {
+    "x": 9,
+    "y": 7,
+    "facing": "east"
+  },
+  "resources": [
+    {
+      "def": "resource.tree.oak",
+      "x": 2,
+      "y": 3
+    },
+    {
+      "def": "resource.tree.apple",
+      "x": 6,
+      "y": 2
+    },
+    {
+      "def": "resource.tree.young",
+      "x": 3,
+      "y": 6
+    },
+    {
+      "def": "resource.tree.oak",
+      "x": 7,
+      "y": 5
+    },
+    {
+      "def": "resource.bush.berries-red",
+      "x": 5,
+      "y": 7
+    },
+    {
+      "def": "resource.rock.medium",
+      "x": 1,
+      "y": 8
+    },
+    {
+      "def": "resource.rock.small",
+      "x": 8,
+      "y": 1
+    },
+    {
+      "def": "resource.pebble",
+      "x": 7,
+      "y": 8
+    },
+    {
+      "def": "resource.flower.yellow",
+      "x": 4,
+      "y": 2
+    },
+    {
+      "def": "resource.flower.pink",
+      "x": 3,
+      "y": 4
+    },
+    {
+      "def": "resource.flower.white",
+      "x": 6,
+      "y": 6
+    },
+    {
+      "def": "resource.flower.blue",
+      "x": 2,
+      "y": 5
+    },
+    {
+      "def": "resource.flower.lavender",
+      "x": 5,
+      "y": 1
+    },
+    {
+      "def": "resource.mushroom.red",
+      "x": 6,
+      "y": 4
+    },
+    {
+      "def": "resource.mushroom.purple",
+      "x": 4,
+      "y": 5
+    },
+    {
+      "def": "resource.tuft.small",
+      "x": 1,
+      "y": 1
+    },
+    {
+      "def": "resource.tuft.large",
+      "x": 7,
+      "y": 7
+    }
+  ],
+  "decor": [
+    {
+      "def": "decor.lily",
+      "x": 11,
+      "y": 2
+    },
+    {
+      "def": "decor.lily-flower",
+      "x": -2,
+      "y": 4
+    },
+    {
+      "def": "decor.reeds",
+      "x": 3,
+      "y": -1
+    },
+    {
+      "def": "decor.rock-small",
+      "x": -1,
+      "y": 8
+    },
+    {
+      "def": "decor.rock-medium",
+      "x": 12,
+      "y": 10
+    },
+    {
+      "def": "decor.rock-large",
+      "x": -3,
+      "y": 1
+    }
+  ]
+}

@@ -1,6 +1,22 @@
 // Validates raw content: shapes (Zod), then the rules a schema cannot express (unique ids, references
 // between files, crop stages, stack sizes, translations). Every problem is reported, not just the first.
-import { type Crop, type Item, RawContent, type Recipe, type Station, type Tool } from './schema.ts';
+import {
+  createIslandDocument,
+  type PlacementRule,
+  templateTerrainProblems,
+  validateIslandDocument,
+} from '@cozy/shared';
+import {
+  type Crop,
+  type Decor,
+  type Item,
+  type ModuleTemplate,
+  RawContent,
+  type Recipe,
+  type Resource,
+  type Station,
+  type Tool,
+} from './schema.ts';
 
 export interface Content {
   readonly contentVersion: string;
@@ -9,6 +25,9 @@ export interface Content {
   readonly crops: ReadonlyMap<string, Crop>;
   readonly recipes: ReadonlyMap<string, Recipe>;
   readonly stations: ReadonlyMap<string, Station>;
+  readonly resources: ReadonlyMap<string, Resource>;
+  readonly decor: ReadonlyMap<string, Decor>;
+  readonly modules: ReadonlyMap<string, ModuleTemplate>;
 }
 
 export interface ValidationResult {
@@ -40,6 +59,27 @@ export function validateContent(raw: unknown, locale: Readonly<Record<string, st
   const crops = index(data.crops);
   const recipes = index(data.recipes);
   const stations = index(data.stations);
+  const resources = index(data.resources);
+  const decor = index(data.decor);
+  const modules = index(data.modules);
+
+  // Module templates: terrain text first, then the joining rules on the island they would create.
+  const catalog = (def: string): PlacementRule | undefined => {
+    const resource = resources.get(def);
+    if (resource) return { footprint: resource.footprint, blocking: resource.blocking, on: resource.on };
+    return decor.has(def) ? { footprint: { width: 1, height: 1 }, blocking: false, on: 'water' } : undefined;
+  };
+  for (const template of data.modules) {
+    const terrainProblems = templateTerrainProblems(template);
+    if (terrainProblems.length > 0) {
+      issues.push(...terrainProblems.map((p) => `${template.id}: ${p}`));
+      continue;
+    }
+    let counter = 0;
+    const island = createIslandDocument(template, data.version.contentVersion, () => `${template.id}#${++counter}`);
+    issues.push(...validateIslandDocument(island, catalog).map((p) => `${template.id}: ${p}`));
+  }
+  if (!modules.has('module.start')) issues.push('module.start: the starting module template is missing');
 
   const item = (owner: string, itemId: string, category?: Item['category']): Item | undefined => {
     const found = items.get(itemId);
@@ -86,7 +126,17 @@ export function validateContent(raw: unknown, locale: Readonly<Record<string, st
   return {
     content:
       issues.length === 0
-        ? { contentVersion: data.version.contentVersion, items, tools, crops, recipes, stations }
+        ? {
+            contentVersion: data.version.contentVersion,
+            items,
+            tools,
+            crops,
+            recipes,
+            stations,
+            resources,
+            decor,
+            modules,
+          }
         : null,
     issues,
   };
@@ -99,6 +149,8 @@ export function spriteReferences(raw: RawContent): { frames: Map<string, string>
   for (const i of raw.items) frames.set(i.icon, i.id);
   for (const s of raw.stations) frames.set(s.sprite, s.id);
   for (const c of raw.crops) for (const stage of c.stages) frames.set(stage.sprite, c.id);
+  for (const r of raw.resources) frames.set(r.sprite, r.id);
+  for (const d of raw.decor) frames.set(d.sprite, d.id);
   for (const t of raw.tools) animations.set(t.animation, t.id);
   return { frames, animations };
 }

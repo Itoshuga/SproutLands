@@ -1,0 +1,182 @@
+[
+  {
+    "id": "resource.tree.oak",
+    "sprite": "nature.trees/oak",
+    "footprint": {
+      "width": 1,
+      "height": 1
+    },
+    "blocking": true,
+    "on": "grass"
+  },
+  {
+    "id": "resource.tree.young",
+    "sprite": "nature.trees/young",
+    "footprint": {
+      "width": 1,
+      "height": 1
+    },
+    "blocking": true,
+    "on": "grass"
+  },
+  {
+    "id": "resource.tree.apple",
+    "sprite": "nature.trees/apple",
+    "footprint": {
+      "width": 1,
+      "height": 1
+    },
+    "blocking": true,
+    "on": "grass"
+  },
+  {
+    "id": "resource.tree.pear",
+    "sprite": "nature.trees/pear",
+    "footprint": {
+      "width": 1,
+      "height": 1
+    },
+    "blocking": true,
+    "on": "grass"
+  },
+  {
+    "id": "resource.bush.plain",
+    "sprite": "nature.bushes/plain",
+    "footprint": {
+      "width": 1,
+      "height": 1
+    },
+    "blocking": true,
+    "on": "grass"
+  },
+  {
+    "id": "resource.bush.berries-red",
+    "sprite": "nature.bushes/berries-red",
+    "footprint": {
+      "width": 1,
+      "height": 1
+    },
+    "blocking": true,
+    "on": "grass"
+  },
+  {
+    "id": "resource.rock.small",
+    "sprite": "nature.rocks/small",
+    "footprint": {
+      "width": 1,
+      "height": 1
+    },
+    "blocking": true,
+    "on": "ground"
+  },
+  {
+    "id": "resource.rock.medium",
+    "sprite": "nature.rocks/medium",
+    "footprint": {
+      "width": 2,
+      "height": 1
+    },
+    "blocking": true,
+    "on": "ground"
+  },
+  {
+    "id": "resource.pebble",
+    "sprite": "nature.rocks/pebble",
+    "footprint": {
+      "width": 1,
+      "height": 1
+    },
+    "blocking": false,
+    "on": "ground"
+  },
+  {
+    "id": "resource.flower.yellow",
+    "sprite": "nature.flowers/yellow",
+    "footprint": {
+      "width": 1,
+      "height": 1
+    },
+    "blocking": false,
+    "on": "grass"
+  },
+  {
+    "id": "resource.flower.pink",
+    "sprite": "nature.flowers/pink",
+    "footprint": {
+      "width": 1,
+      "height": 1
+    },
+    "blocking": false,
+    "on": "grass"
+  },
+  {
+    "id": "resource.flower.white",
+    "sprite": "nature.flowers/white",
+    "footprint": {
+      "width": 1,
+      "height": 1
+    },
+    "blocking": false,
+    "on": "grass"
+  },
+  {
+    "id": "resource.flower.blue",
+    "sprite": "nature.flowers/blue",
+    "footprint": {
+      "width": 1,
+      "height": 1
+    },
+    "blocking": false,
+    "on": "grass"
+  },
+  {
+    "id": "resource.flower.lavender",
+    "sprite": "nature.flowers/lavender",
+    "footprint": {
+      "width": 1,
+      "height": 1
+    },
+    "blocking": false,
+    "on": "grass"
+  },
+  {
+    "id": "resource.mushroom.red",
+    "sprite": "nature.mushrooms/red",
+    "footprint": {
+      "width": 1,
+      "height": 1
+    },
+    "blocking": false,
+    "on": "grass"
+  },
+  {
+    "id": "resource.mushroom.purple",
+    "sprite": "nature.mushrooms/purple",
+    "footprint": {
+      "width": 1,
+      "height": 1
+    },
+    "blocking": false,
+    "on": "grass"
+  },
+  {
+    "id": "resource.tuft.small",
+    "sprite": "nature.tufts/small",
+    "footprint": {
+      "width": 1,
+      "height": 1
+    },
+    "blocking": false,
+    "on": "ground"
+  },
+  {
+    "id": "resource.tuft.large",
+    "sprite": "nature.tufts/large",
+    "footprint": {
+      "width": 1,
+      "height": 1
+    },
+    "blocking": false,
+    "on": "grass"
+  }
+]

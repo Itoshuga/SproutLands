@@ -1,0 +1,26 @@
+[
+  {
+    "id": "decor.lily",
+    "sprite": "sea.decor/lily"
+  },
+  {
+    "id": "decor.lily-flower",
+    "sprite": "sea.decor/lily-flower"
+  },
+  {
+    "id": "decor.reeds",
+    "sprite": "sea.decor/reeds"
+  },
+  {
+    "id": "decor.rock-small",
+    "sprite": "sea.decor/rock-small"
+  },
+  {
+    "id": "decor.rock-medium",
+    "sprite": "sea.decor/rock-medium"
+  },
+  {
+    "id": "decor.rock-large",
+    "sprite": "sea.decor/rock-large"
+  }
+]

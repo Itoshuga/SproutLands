@@ -1,7 +1,7 @@
 {
   "name": "@cozy/content",
   "private": true,
-  "description": "Data-driven game content (items, crops, tools, recipes, stations), validated and versioned.",
+  "description": "Data-driven game content (items, crops, tools, recipes, stations, natural resources, module templates), validated and versioned.",
   "type": "module",
   "exports": {
     ".": "./src/index.ts"
@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit -p ."
   },
   "dependencies": {
+    "@cozy/shared": "workspace:*",
     "zod": "^4.6.7"
   },
   "devDependencies": {

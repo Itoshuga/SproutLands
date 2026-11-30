@@ -10,6 +10,9 @@ export const CropId = id('crop');
 export const ToolId = id('tool');
 export const RecipeId = id('recipe');
 export const StationId = id('station');
+export const ResourceId = id('resource');
+export const DecorId = id('decor');
+export const ModuleTemplateId = id('module');
 /** Atlas frame id from the asset manifest, e.g. "icons.crops/carrot" or "crops/carrot.stage0". */
 export const SpriteRef = z.string().regex(new RegExp(`^${SLUG}/${SLUG}(/\\d+)?$`), 'must be an atlas frame id');
 /** Atlas animation prefix whose four directions exist, e.g. "character.player/till". */
@@ -57,6 +60,38 @@ export const Recipe = z.strictObject({
 
 export const Station = z.strictObject({ id: StationId, sprite: SpriteRef });
 
+/** Natural resource placed on an island (trees, rocks, flowers...). Harvest data arrives in phase 3. */
+export const Resource = z.strictObject({
+  id: ResourceId,
+  sprite: SpriteRef,
+  /** Tiles covered, from the anchor tile (bottom-left) rightwards and upwards. */
+  footprint: z.strictObject({ width: positiveInt.max(3), height: positiveInt.max(3) }),
+  /** Blocks movement and placement (collisions arrive in lot 2.5). */
+  blocking: z.boolean(),
+  on: z.enum(['ground', 'grass']),
+});
+
+/** Purely visual element on the water around an island. */
+export const Decor = z.strictObject({ id: DecorId, sprite: SpriteRef });
+
+const Tile = z.strictObject({ x: z.number().int(), y: z.number().int() });
+const Placement = <T extends z.ZodType<string>>(def: T) =>
+  z.strictObject({ def, x: z.number().int(), y: z.number().int() });
+
+/** Hand-composed module (data model §4); its rules are checked with @cozy/shared's joining rules. */
+export const ModuleTemplate = z.strictObject({
+  id: ModuleTemplateId,
+  terrain: z.array(z.string()),
+  spawn: Tile,
+  dock: z.strictObject({
+    x: z.number().int(),
+    y: z.number().int(),
+    facing: z.enum(['north', 'east', 'south', 'west']),
+  }),
+  resources: z.array(Placement(ResourceId)),
+  decor: z.array(Placement(DecorId)),
+});
+
 /** Semantic version of the content: saves record it, and migrations key on it. */
 export const ContentVersion = z.strictObject({ contentVersion: z.string().regex(/^\d+\.\d+\.\d+$/) });
 
@@ -67,6 +102,9 @@ export const RawContent = z.strictObject({
   crops: z.array(Crop),
   recipes: z.array(Recipe),
   stations: z.array(Station),
+  resources: z.array(Resource),
+  decor: z.array(Decor),
+  modules: z.array(ModuleTemplate),
 });
 
 export type Item = z.infer<typeof Item>;
@@ -74,4 +112,7 @@ export type Tool = z.infer<typeof Tool>;
 export type Crop = z.infer<typeof Crop>;
 export type Recipe = z.infer<typeof Recipe>;
 export type Station = z.infer<typeof Station>;
+export type Resource = z.infer<typeof Resource>;
+export type Decor = z.infer<typeof Decor>;
+export type ModuleTemplate = z.infer<typeof ModuleTemplate>;
 export type RawContent = z.infer<typeof RawContent>;

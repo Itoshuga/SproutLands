@@ -68,6 +68,37 @@ describe('validateContent', () => {
     ]);
   });
 
+  it('validates module templates with the joining rules of the island', () => {
+    const content = raw();
+    type Template = {
+      terrain: string[];
+      resources: { def: string; x: number; y: number }[];
+      spawn: { x: number; y: number };
+    };
+    const start = (content['modules'] as Template[])[0]!;
+    start.terrain[1] = 'gssggggsss'; // grass on the shoreline, next to the water
+    start.resources.push({ def: 'resource.tree.oak', x: 0, y: 0 }, { def: 'resource.mystery', x: 4, y: 4 });
+    start.spawn = { x: 6, y: 2 }; // inside the apple tree
+    const issues = issuesOf(content);
+    expect(issues).toEqual(
+      expect.arrayContaining([
+        'module.start: tile 0,1: grass must have ground on all 8 sides (incoherent edge)',
+        expect.stringMatching(/^module\.start: resource .* \(resource\.tree\.oak\): tile 0,0 is not grass$/),
+        'module.start: spawn: occupied by a blocking resource',
+      ]),
+    );
+    expect(issues.some((i) => /resource\.mystery\): unknown definition$/.test(i))).toBe(true);
+  });
+
+  it('requires the starting module and well-formed terrain text', () => {
+    const content = raw();
+    (content['modules'] as { id: string; terrain: string[] }[])[0]!.terrain[0] = 'sss';
+    expect(issuesOf(content)).toContain('module.start: terrain row 0 must have 10 characters');
+    const none = raw();
+    none['modules'] = [];
+    expect(issuesOf(none)).toContain('module.start: the starting module template is missing');
+  });
+
   it('rejects recipes whose output is one of their inputs', () => {
     const content = raw();
     (content['recipes'] as { outputs: { item: string }[] }[])[0]!.outputs[0]!.item = 'item.log';
