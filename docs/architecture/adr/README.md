@@ -17,3 +17,4 @@ Statuts : **Proposé** (à valider), **Accepté**, **Remplacé**, **Rejeté**.
 | [0009](0009-colyseus-transport-around-a-transport-free-core.md) | Colyseus comme transport, autour d'un cœur de salle indépendant | Accepté | 2026-11-30 |
 | [0010](0010-data-driven-content-format-and-versioning.md) | Contenu piloté par les données : JSON validé, références vérifiées, version verrouillée | Accepté | 2026-11-30 |
 | [0011](0011-render-the-world-at-source-pixel-resolution.md) | Rendre le monde à la résolution des pixels sources | Accepté | 2026-11-30 |
+| [0012](0012-shared-movement-prediction-and-interpolation.md) | Déplacement simulé à l'identique, prédiction et interpolation | Accepté | 2026-12-01 |

@@ -144,6 +144,12 @@ stateDiagram-v2
 ### 6.3 Boucle de simulation
 
 - Tick serveur proposé : 20 Hz. Les actions sont traitées **séquentiellement** dans l'ordre d'arrivée : deux joueurs ne peuvent pas récolter la même plante ; le second reçoit un refus explicite.
+- **Déplacement (lot 2.5, [ADR 0012](adr/0012-shared-movement-prediction-and-interpolation.md))** :
+  - une fonction partagée à pas fixe de 50 ms, en entiers (seizièmes de pixel) ;
+  - le client n'envoie que des entrées numérotées, et le serveur les applique sous un seau à jetons (1 pas par 50 ms, rafale de 10) ;
+  - côté client, prédiction et réconciliation par rejeu ; les autres joueurs sont interpolés 100 ms dans le passé ;
+  - l'état est diffusé à 20 Hz.
+  Le serveur connaît donc toujours la position qui servira à valider la distance des actions.
 - Chaque action est validée par : authentification de la session, permission du rôle, distance au personnage (position serveur), outil équipé, état de la cible, délai minimal entre actions et quotas.
 
 ### 6.4 Durabilité (détail dans l'ADR 0004)

@@ -41,7 +41,7 @@ pnpm dev                      # serveur et client : http://127.0.0.1:5173
 
 Le serveur refuse de démarrer si des migrations sont en attente, ou en production tant qu'aucun service d'envoi d'e-mails n'est choisi (décision D-14).
 
-`pnpm --filter @cozy/client e2e` rejoue la connexion de bout en bout dans Chromium (captures dans `build/client/`). Ce test a besoin des packs et de PostgreSQL : il ne tourne pas en CI.
+`pnpm --filter @cozy/client e2e` rejoue dans Chromium la connexion, l'entrée sur l'île et une marche à 150 ms de latence et 2 % de perte, avec vérification de la netteté des pixels (captures dans `build/client/`). Ce test a besoin des packs et de PostgreSQL : il ne tourne pas en CI.
 
 | Commande | Effet |
 |---|---|
@@ -128,6 +128,16 @@ pnpm perf --only server        # une seule sonde
 - **réseau** : débit descendant par joueur, île pleine.
 
 Il écrit `build/perf/report.md` (tableau et détails), `report.json` et `metrics.prom` (format Prometheus), puis échoue si un budget est dépassé. Comparer avec la [mesure de référence](performance/2026-11-30-budget-baseline.md). Avant la phase 2, les sondes client et réseau mesurent les essais ; elles passeront sur le vrai client et le vrai serveur dès qu'ils existeront.
+
+### Commandes du jeu et conditions réseau
+
+- Se déplacer : touches **ZQSD** en AZERTY, **WASD** en QWERTY (mêmes touches physiques), ou les flèches. **Maj** pour courir.
+- La case sélectionnée suit le pointeur quand il est à portée (une case autour du personnage) ; sinon, c'est la case devant le personnage.
+- **Simuler un réseau dégradé** (développement seulement) : ajouter `?net=150,2` à l'adresse du jeu, pour 150 ms d'aller-retour et 2 % de paquets perdus puis retransmis comme en TCP, dans les deux sens.
+- **Sonde de développement** : dans la console du navigateur, `__cozyPresence()` donne :
+  - la position prédite et celle confirmée par le serveur ;
+  - les entrées en attente d'acquittement ;
+  - le zoom et l'origine du monde à l'écran.
 
 ### Ports et serveur de jeu
 

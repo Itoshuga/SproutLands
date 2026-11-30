@@ -27,6 +27,8 @@ En rendu logiciel, le JavaScript ne pèse presque rien : le coût vient du **rem
 
 ## Conséquences
 
+- **Régression trouvée au lot 2.5** : dans le jeu, la cible du monde était créée avant que les assets ne règlent l'échantillonnage par défaut sur le plus proche voisin. L'agrandissement était donc lissé, et 44 % des pixels sources couvraient un bloc non uniforme. La cible demande désormais elle-même l'échantillonnage au plus proche. Le scénario de bout en bout compte les blocs non uniformes en pleine marche et doit en trouver 0.
+
 - L'image est identique à celle du rendu pleine résolution : 0 bloc 4 × 4 non uniforme dans les deux cas, puisque la caméra et les sprites sont déjà calés sur les pixels sources (ADR 0005).
 - `pnpm perf` mesure désormais cette configuration, sur le GPU réel et en rendu logiciel (budget « temps de frame p99, GPU logiciel ≤ 20 ms »).
 - **Fluidité de la caméra** : elle avance par pas d'un pixel source (4 pixels écran au zoom ×4), ce qui peut paraître saccadé à faible vitesse. Une parade connue sera évaluée en phase 2 avec le ressenti de jeu : rendre une marge d'un pixel source, puis décaler l'image agrandie de la partie fractionnaire de la caméra, arrondie au pixel écran. Le monde reste pixel-perfect et la caméra glisse au pixel écran.
