@@ -8,5 +8,6 @@ export {
   ensureAccount,
   type MagicLinkMail,
   type Mailer,
+  type SessionAccount,
   TICKET_PATH,
 } from './auth.ts';

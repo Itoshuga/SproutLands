@@ -121,9 +121,18 @@ const json = (status: number, body: unknown): Response =>
 const createAuth = (config: AuthConfig) => betterAuth(authOptions(config));
 export type AuthInstance = ReturnType<typeof createAuth>;
 
+export interface SessionAccount {
+  readonly accountId: string;
+  readonly email: string;
+}
+
 export interface AuthService {
   /** Fetch-style handler for /api/auth/* and /api/game/ticket; anything else is a 404. */
   handle(request: Request): Promise<Response>;
+  /** The signed-in account of a request (session cookie), or null. */
+  session(request: Request): Promise<SessionAccount | null>;
+  /** Whether a state-changing request comes from one of our origins (defence in depth over SameSite). */
+  isTrustedOrigin(request: Request): boolean;
   readonly auth: AuthInstance;
 }
 
@@ -131,18 +140,24 @@ export function createAuthService(config: AuthConfig): AuthService {
   const auth = createAuth(config);
   const trusted = new Set(auth.options.trustedOrigins);
 
+  const isTrustedOrigin = (request: Request): boolean => trusted.has(request.headers.get('origin') ?? '');
+  async function session(request: Request): Promise<SessionAccount | null> {
+    const found = await auth.api.getSession({ headers: request.headers });
+    return found ? { accountId: found.user.id, email: found.user.email } : null;
+  }
+
   async function ticket(request: Request): Promise<Response> {
     if (request.method !== 'POST') return json(405, { error: 'method_not_allowed' });
     // Defence in depth on top of SameSite=Lax cookies: a state-changing call must come from our origins.
-    if (!trusted.has(request.headers.get('origin') ?? '')) return json(403, { error: 'forbidden_origin' });
-    const session = await auth.api.getSession({ headers: request.headers });
-    if (!session) return json(401, { error: 'unauthenticated' });
+    if (!isTrustedOrigin(request)) return json(403, { error: 'forbidden_origin' });
+    const account = await session(request);
+    if (!account) return json(401, { error: 'unauthenticated' });
     const body = (await request.json().catch(() => null)) as { islandId?: unknown } | null;
     const islandId = body?.islandId;
     if (typeof islandId !== 'string' || !/^[0-9a-f-]{36}$/i.test(islandId)) {
       return json(400, { error: 'invalid_island' });
     }
-    const accountId = session.user.id;
+    const { accountId } = account;
     await ensureAccount(config.db, accountId);
     // Until roles and invitations exist (phase 4), only the owner may enter an island.
     const island = await config.db
@@ -158,6 +173,8 @@ export function createAuthService(config: AuthConfig): AuthService {
 
   return {
     auth,
+    session,
+    isTrustedOrigin,
     async handle(request) {
       const { pathname } = new URL(request.url);
       if (pathname === TICKET_PATH) return ticket(request);
