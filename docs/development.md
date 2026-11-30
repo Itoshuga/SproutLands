@@ -7,6 +7,7 @@
 | Node.js | ≥ 24 (testé avec 24.21) | Exécute directement le TypeScript (*type stripping*) |
 | pnpm | 12.14.0, fixée par `packageManager` dans `package.json` | Workspaces et dépendances |
 | Aseprite | 1.3.x, en ligne de commande | Exports du pipeline d'assets (lot 1.4) ; chemin à configurer, voir ce lot |
+| ffmpeg | 9.x (avec libopus) | Traitement audio du pipeline d'assets ; `winget install Gyan.FFmpeg` sous Windows, puis `FFMPEG_PATH` dans `.env` si `ffmpeg` n'est pas dans le PATH |
 | Docker | récent | PostgreSQL local (lot 1.6) |
 
 ## Démarrage
@@ -25,7 +26,7 @@ pnpm check            # garde du dépôt + typage + lint + format + tests : à f
 | `pnpm guard` | Refuse tout fichier image, audio, police ou source d'art suivi par Git hors des dossiers d'assets possédés, et toute dépendance d'une application joueur (`apps/`) envers les outils internes |
 | `pnpm content:check` / `pnpm content:lock` | Valide le contenu, ses références d'assets et la couverture des glyphes des polices du jeu ; enregistre la version après un incrément ([ADR 0010](architecture/adr/0010-data-driven-content-format-and-versioning.md)) |
 | `pnpm assets:audit` | Régénère l'inventaire des packs (`docs/assets/generated/`) ; nécessite `assets/` en local |
-| `pnpm assets:build [--mode release]` | Construit l'atlas de jeu dans `build/assets/` ([ADR 0006](architecture/adr/0006-asset-pipeline-and-atlas-format.md)) ; nécessite `assets/` et Aseprite |
+| `pnpm assets:build [--mode release]` | Construit l'atlas de jeu, puis les sons (`build/assets/audio.json`), dans `build/assets/` ([ADR 0006](architecture/adr/0006-asset-pipeline-and-atlas-format.md)) ; nécessite `assets/` et Aseprite |
 | `pnpm devtools` | Visualiseur de sprites et d'animations sur http://127.0.0.1:5190 ; nécessite l'atlas construit |
 | `pnpm perf [--only client,server,network]` | Mesure les budgets de performance et écrit `build/perf/report.md` ; nécessite l'atlas et PostgreSQL |
 | `pnpm db:migrate` / `pnpm db:drill` | Applique les migrations ; exécute l'exercice de reprise ([procédures](operations/backup-and-restore.md)) |
@@ -106,7 +107,7 @@ Sans `DATABASE_URL`, les tests qui ont besoin de la base se désactivent d'eux-m
 
 ### Configuration locale (`.env`)
 
-Copier `.env.example` en `.env` (jamais commité) et renseigner `ASEPRITE_PATH`, par exemple `D:\SteamLibrary\steamapps\common\Aseprite\Aseprite.exe` pour une installation Steam hors du disque système. Le pipeline lit ce fichier automatiquement.
+Copier `.env.example` en `.env` (jamais commité) et renseigner `ASEPRITE_PATH` (et `FFMPEG_PATH` si besoin), par exemple `D:\SteamLibrary\steamapps\common\Aseprite\Aseprite.exe` pour une installation Steam hors du disque système. Le pipeline lit ce fichier automatiquement.
 
 ### Ajouter un sprite
 
