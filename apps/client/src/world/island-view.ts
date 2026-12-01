@@ -21,13 +21,14 @@ import {
 import { AnimatedSprite, Container, Sprite, type Texture, type Ticker } from 'pixi.js';
 import type { GameAssets } from '../assets.ts';
 import type { GameStage } from '../stage.ts';
-import { Camera, contains, expandView, overlaps, type ViewRect } from './camera.ts';
+import { Camera, expandView, overlaps, type ViewRect } from './camera.ts';
 import { FarmLayer } from './farm.ts';
 import { ObjectLayer } from './objects.ts';
 import { anchorOf, ResourceLayer } from './resources.ts';
 import { WaterLife } from './water-life.ts';
 import { motionReduced } from '../settings.ts';
 import { terrainCacheStats } from './module-cache.ts';
+import { DepthLayer } from './depth.ts';
 
 const TILESETS: Readonly<Record<TerrainLayer, string>> = {
   ground: 'terrain.soil',
@@ -37,8 +38,8 @@ const TILESETS: Readonly<Record<TerrainLayer, string>> = {
 
 export interface IslandView {
   readonly camera: Camera;
-  /** Depth-sorted layer of everything that stands on the island (characters join it). */
-  readonly things: Container;
+  /** Depth-sorted layer of everything that stands on the island, by rows (characters join it). */
+  readonly depth: DepthLayer;
   /** Above everything in the world: markers such as the selected tile. */
   readonly overlay: Container;
   /** The natural resources, as the server shows them. */
@@ -79,12 +80,16 @@ export function mountIsland(
   const water = new WaterLife(terrain);
   let moored: AnimatedSprite | undefined;
   const ground = new Container();
-  const things = new Container();
-  things.sortableChildren = true;
+  const depth = new DepthLayer();
+  const things = depth.container;
   const overlay = new Container();
-  const farm = new FarmLayer(assets, content, things);
-  const objects = new ObjectLayer(assets, content, things);
+  const farm = new FarmLayer(assets, content, depth);
+  const objects = new ObjectLayer(assets, content, depth);
   root.addChild(ocean, water.container, ground, farm.soil, objects.flat, things, overlay);
+  // Render groups (lot 3.9). The camera moves `root` every frame: as a group of its own, that move is one
+  // matrix, instead of the transforms of every tile and thing under it worked out again. The things are
+  // groups by rows (depth.ts): a character that moves rebuilds its row, not the island.
+  root.enableRenderGroup();
   stage.world.addChild(root);
 
   // Terrain, bottom layer first.
@@ -119,7 +124,7 @@ export function mountIsland(
 
   // Resources (as the server shows them, from the document until then) and decor, anchored at the
   // bottom-centre of their footprint.
-  const resources = new ResourceLayer(assets, content, things);
+  const resources = new ResourceLayer(assets, content, depth);
   resources.sync(
     island.resources.map((r) => ({ id: r.id, def: r.def, x: r.x, y: r.y, hits: r.hits ?? 0, present: isPresent(r) })),
   );
@@ -127,7 +132,7 @@ export function mountIsland(
     const decor = content.decor.get(thing.def);
     if (!decor) continue;
     const at = anchorOf(thing.x, thing.y, 1);
-    things.addChild(anchored(assets, decor.sprite, at.x, at.y));
+    depth.add(anchored(assets, decor.sprite, at.x, at.y), at.y);
   }
 
   // Placed objects, as the document has them until the server shows them (lots 3.5 and 3.6).
@@ -149,7 +154,7 @@ export function mountIsland(
     boat.animationSpeed = 1000 / 60 / animation.frameMs;
     if (!motionReduced()) boat.play();
     moored = boat;
-    things.addChild(boat);
+    depth.add(boat, boat.y);
   }
 
   // Ocean tiles cover the view on the world grid, so the water moves with the island.
@@ -177,10 +182,11 @@ export function mountIsland(
   };
 
   /**
-   * What lies in the prepared viewport (one screen around the view) is in the scene, ready; what lies beyond
-   * is skipped. Every chunk's cached texture is built in the first frame, on arrival (an island has at most
-   * 49 modules): none is ever built while walking, which would cost a frame. Things reach at most 48 px
-   * around their anchor, hence the extra margin.
+   * Cached textures (terrain chunks, soil and paths) lie in the scene over the prepared viewport (one screen
+   * around the view): every chunk's texture is built in the first frame, on arrival (an island has at most
+   * 49 modules), none is ever built while walking, which would cost a frame. Things (resources, crops,
+   * objects, characters) are sprites of the atlas, with nothing to prepare: their rows that can touch the
+   * drawn viewport are drawn (depth.ts, lot 3.9).
    */
   let arrival = true;
   const cull = (view: ViewRect): void => {
@@ -188,8 +194,7 @@ export function mountIsland(
     for (const { chunk, left, top } of chunkList) {
       chunk.visible = arrival || overlaps(prepared, left, top, chunkSpan, chunkSpan);
     }
-    const reach = expandView(prepared, 48);
-    for (const thing of things.children) thing.visible = contains(reach, thing.x, thing.y);
+    depth.cull(view);
     farm.cull(prepared);
     objects.cull(prepared);
   };
@@ -231,7 +236,7 @@ export function mountIsland(
   stage.app.ticker.add(tick);
   return {
     camera,
-    things,
+    depth,
     overlay,
     resources,
     farm,

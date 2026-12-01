@@ -97,7 +97,7 @@ export class Presence {
     this.#send = send;
     this.#map = collisionsOf(island, gameCatalog(content));
     this.#terrain = new IslandTerrain(island.modules);
-    this.#characters = new CharacterLayer(assets, stage, world.things);
+    this.#characters = new CharacterLayer(assets, stage, world.depth);
     this.#selector = new TileSelector(assets);
     world.overlay.addChild(this.#selector.container);
     this.#hint = new ControlsHint(assets, stage);

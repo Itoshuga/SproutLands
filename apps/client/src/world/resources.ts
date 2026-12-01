@@ -5,9 +5,10 @@
 // back from the server, or made by other players, play it when they arrive, never twice.
 import type { Content } from '@cozy/content';
 import { TILE } from '@cozy/shared';
-import { type Container, Sprite } from 'pixi.js';
+import { Sprite } from 'pixi.js';
 import type { GameAssets } from '../assets.ts';
 import { motionReduced } from '../settings.ts';
+import type { DepthLayer } from './depth.ts';
 
 /** Things stand slightly above the bottom of their tile, where the eye reads "on the ground". */
 export const BASE_INSET = 3;
@@ -52,7 +53,7 @@ interface Shown {
 export class ResourceLayer {
   readonly #assets: GameAssets;
   readonly #content: Content;
-  readonly #things: Container;
+  readonly #depth: DepthLayer;
   readonly #shown = new Map<string, Shown>();
   readonly #hidden = new Set<string>();
   readonly #quiet = new Map<string, number>();
@@ -62,10 +63,10 @@ export class ResourceLayer {
   }
   events: ResourceEvents | undefined;
 
-  constructor(assets: GameAssets, content: Content, things: Container) {
+  constructor(assets: GameAssets, content: Content, depth: DepthLayer) {
     this.#assets = assets;
     this.#content = content;
-    this.#things = things;
+    this.#depth = depth;
   }
 
   /** The resources as the server shows them now. */
@@ -168,13 +169,13 @@ export class ResourceLayer {
     const shown = this.#shown.get(id);
     if (!shown) return;
     const standing = shown.present && !this.#hidden.has(id);
-    this.#show(shown.sprite, standing);
-    if (shown.remains) this.#show(shown.remains, !standing);
+    this.#show(shown.sprite, standing, shown.at.y);
+    if (shown.remains) this.#show(shown.remains, !standing, shown.at.y);
   }
 
-  #show(sprite: Sprite, visible: boolean): void {
-    if (visible && sprite.parent !== this.#things) this.#things.addChild(sprite);
-    if (!visible && sprite.parent) sprite.parent.removeChild(sprite);
+  #show(sprite: Sprite, visible: boolean, y: number): void {
+    if (visible) this.#depth.add(sprite, y);
+    else this.#depth.remove(sprite);
   }
 
   destroy(): void {

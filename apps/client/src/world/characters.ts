@@ -9,6 +9,7 @@ import type { GameStage } from '../stage.ts';
 import { COLOURS, Label } from '../ui/text.ts';
 import type { ViewRect } from './camera.ts';
 import { motionReduced } from '../settings.ts';
+import { type DepthLayer, staysInOrder } from './depth.ts';
 
 /** Height of the name above the feet, in source pixels (just over the head of the 48 px cell). */
 const NAME_ABOVE = 20;
@@ -30,6 +31,8 @@ class CharacterSprite {
   bubble: { label: Label; shadow: Label; age: number } | undefined;
   x = 0;
   y = 0;
+  /** Where it belongs in the drawn order now (its zIndex is only written when that order changes). */
+  depth = 0;
   /** An action being played: its animation wins over walking until it ends. */
   actingFor = 0;
   /** A small hop when picking something by hand (no animation in the pack). */
@@ -64,7 +67,7 @@ class CharacterSprite {
 export class CharacterLayer {
   readonly #assets: GameAssets;
   readonly #stage: GameStage;
-  readonly #things: Container;
+  readonly #depth: DepthLayer;
   readonly #shown = new Map<string, CharacterSprite>();
   readonly #clips = new Map<string, Clip>();
   /** Reduced visual effects, as the settings say now (lot 3.8). */
@@ -72,10 +75,10 @@ export class CharacterLayer {
     return motionReduced();
   }
 
-  constructor(assets: GameAssets, stage: GameStage, things: Container) {
+  constructor(assets: GameAssets, stage: GameStage, depth: DepthLayer) {
     this.#assets = assets;
     this.#stage = stage;
-    this.#things = things;
+    this.#depth = depth;
   }
 
   has(id: string): boolean {
@@ -85,7 +88,7 @@ export class CharacterLayer {
   add(id: string, name: string): void {
     if (this.#shown.has(id)) return;
     const sprite = new AnimatedSprite(this.#clip('idle', 'down').frames);
-    this.#things.addChild(sprite);
+    // Its row is chosen when it is first placed (place below).
     // A dark copy one pixel lower keeps the name readable over sand, grass and water alike.
     const shadow = new Label(this.#assets, name, 'font.sprout.5x5', COLOURS.ink);
     const label = new Label(this.#assets, name, 'font.sprout.5x5', COLOURS.light);
@@ -101,6 +104,29 @@ export class CharacterLayer {
     this.#shown.delete(id);
   }
 
+  /**
+   * Writes depths only when the drawn order must change (lot 3.9, depth.ts): moving within its place among
+   * its neighbours costs nothing; passing one rewrites the depths of every character of its row, so that
+   * the sort that follows sees them all where they truly are.
+   */
+  #keepDepthOrder(shown: CharacterSprite): void {
+    const sprite = shown.sprite;
+    const row = this.#depth.row(shown.y);
+    if (sprite.parent !== row) {
+      sprite.zIndex = shown.depth;
+      row.addChild(sprite); // into the row of its feet: that row and the one it left are batched again
+      return;
+    }
+    if (sprite.zIndex === shown.depth) return;
+    if (!row.sortDirty && staysInOrder(row.children, sprite, shown.depth, (c) => this.#depthOf(c))) return;
+    for (const other of this.#shown.values()) if (other.sprite.parent === row) other.sprite.zIndex = other.depth;
+  }
+
+  #depthOf(child: Container): number {
+    for (const shown of this.#shown.values()) if (shown.sprite === child) return shown.depth;
+    return child.zIndex;
+  }
+
   ids(): IterableIterator<string> {
     return this.#shown.keys();
   }
@@ -112,7 +138,8 @@ export class CharacterLayer {
     shown.x = Math.round(x);
     shown.y = Math.round(y);
     shown.sprite.position.set(shown.x, shown.y - (shown.hopFor > 0 ? 1 : 0));
-    shown.sprite.zIndex = shown.y * 1000 + shown.x;
+    shown.depth = shown.y * 1000 + shown.x;
+    this.#keepDepthOrder(shown);
     if (shown.actingFor > 0) return; // the action's animation plays to its end
     shown.play(`${motion}.${facing}`, this.#clip(motion, facing), !this.#reducedMotion || motion !== 'idle');
   }

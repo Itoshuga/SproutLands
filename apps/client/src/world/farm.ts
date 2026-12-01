@@ -13,6 +13,7 @@ import type { ViewRect } from './camera.ts';
 import { ModuleCache, moduleOf } from './module-cache.ts';
 import { soilClods, soilFrame } from './soil-tiles.ts';
 import { motionReduced } from '../settings.ts';
+import type { DepthLayer } from './depth.ts';
 
 export interface ShownSoil {
   readonly x: number;
@@ -74,7 +75,7 @@ export class FarmLayer {
   readonly soil: Container = this.#cache.container;
   readonly #assets: GameAssets;
   readonly #content: Content;
-  readonly #things: Container;
+  readonly #depth: DepthLayer;
   /** Reduced visual effects, as the settings say now (lot 3.8). */
   get #reducedMotion(): boolean {
     return motionReduced();
@@ -84,10 +85,10 @@ export class FarmLayer {
   /** Soil by tile ("x,y"), wet or not. */
   #wet = new Map<string, boolean>();
 
-  constructor(assets: GameAssets, content: Content, things: Container) {
+  constructor(assets: GameAssets, content: Content, depth: DepthLayer) {
     this.#assets = assets;
     this.#content = content;
-    this.#things = things;
+    this.#depth = depth;
   }
 
   /** The field as the server shows it, or as predicted (`quiet`: no events, the action plays its own). */
@@ -192,7 +193,7 @@ export class FarmLayer {
         if (atlasFrame) sprite.anchor.set(atlasFrame.pivotX / atlasFrame.w, atlasFrame.pivotY / atlasFrame.h);
         sprite.position.set(at.x, at.y);
         sprite.zIndex = at.y * 1000 + at.x;
-        this.#things.addChild(sprite);
+        this.#depth.add(sprite, at.y);
         plant = { sprite, at, def: crop.def, stage: crop.stage, ripe: crop.ripe, frame, hop: 0 };
         this.#plants.set(tile, plant);
         if (events) {

@@ -12,6 +12,7 @@ import type { ViewRect } from './camera.ts';
 import { ModuleCache, moduleOf } from './module-cache.ts';
 import { anchorOf } from './resources.ts';
 import { motionReduced } from '../settings.ts';
+import type { DepthLayer } from './depth.ts';
 
 export interface ShownObject {
   readonly id: string;
@@ -59,7 +60,7 @@ export class ObjectLayer {
   events: ObjectEvents | undefined;
   readonly #assets: GameAssets;
   readonly #content: Content;
-  readonly #things: Container;
+  readonly #depth: DepthLayer;
   readonly #cache = new ModuleCache();
   /** Reduced visual effects, as the settings say now (lot 3.8). */
   get #reducedMotion(): boolean {
@@ -73,10 +74,10 @@ export class ObjectLayer {
   #ghost: Sprite | undefined;
   #ghostKey = '';
 
-  constructor(assets: GameAssets, content: Content, things: Container) {
+  constructor(assets: GameAssets, content: Content, depth: DepthLayer) {
     this.#assets = assets;
     this.#content = content;
-    this.#things = things;
+    this.#depth = depth;
     this.flat = this.#cache.container;
   }
 
@@ -121,7 +122,7 @@ export class ObjectLayer {
         continue;
       }
       const sprite = this.#sprite(object, kind);
-      this.#things.addChild(sprite);
+      this.#depth.add(sprite, this.#baseY(object, kind));
       this.#standing.set(keyOf(object), { object, sprite, at: { x: sprite.x, y: sprite.y }, hop: 0, open: false });
       if (events) {
         events.placed(object.def, this.#anchor(object));
@@ -201,7 +202,7 @@ export class ObjectLayer {
     const style = valid ? GHOST_VALID : GHOST_INVALID;
     this.#ghost.alpha = style.alpha;
     this.#ghost.tint = style.tint;
-    this.#things.addChild(this.#ghost);
+    this.#depth.add(this.#ghost, this.#baseY(object, kind));
   }
 
   update(frameMs: number): void {
@@ -227,6 +228,11 @@ export class ObjectLayer {
   /** The anchor of an object: the bottom centre of its footprint. */
   #anchor(object: ShownObject): Point {
     return anchorOf(object.x, object.y, this.#kind(object.def)?.width ?? 1);
+  }
+
+  /** The row an object is sorted by: its base (a joined tile's bottom edge, or its anchor). */
+  #baseY(object: ShownObject, kind: Kind): number {
+    return kind.look.kind === 'connected' ? (object.y + 1) * TILE - 1 : anchorOf(object.x, object.y, kind.width).y;
   }
 
   /** A standing object's sprite: anchored by its pivot, or a joined tile, depth-sorted by its base. */
