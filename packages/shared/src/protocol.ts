@@ -4,6 +4,7 @@
 import { INVENTORY_SLOTS, type Slot } from './inventory.ts';
 import type { MoveInput } from './movement.ts';
 import type { ChestMoveRequest, ChestOutcome } from './rules/chest.ts';
+import type { IslandRole } from './permissions.ts';
 import type { CraftOutcome, CraftRequest } from './rules/craft.ts';
 import type { UseOutcome, UseRequest } from './rules/use.ts';
 
@@ -33,6 +34,8 @@ export const GAME_CODES = {
   roomClosed: 4304,
   /** The same character is already on the island (another tab or device). */
   alreadyHere: 4305,
+  /** The player's access to the island was withdrawn (removed from its members). */
+  accessRevoked: 4306,
 } as const;
 
 /**
@@ -103,6 +106,13 @@ export function parseMoveItems(value: unknown): MoveItemsRequest | null {
   if (qty === undefined) return { id, from, to };
   if (typeof qty !== 'number' || !Number.isInteger(qty) || qty < 1 || qty > 999) return null;
   return { id, from, to, qty };
+}
+
+/** Server → a client: its role and permissions on the island, on joining and when they change (lot 3.7). */
+export const ROLE_MESSAGE = 'role';
+export interface RoleMessage {
+  readonly role: IslandRole;
+  readonly permissions: number;
 }
 
 /** Client → server: make a recipe at a station of the island (lot 3.5). */

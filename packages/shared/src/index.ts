@@ -62,6 +62,8 @@ export {
   parseCraftRequest,
   parseMoveMessage,
   parseUseRequest,
+  ROLE_MESSAGE,
+  type RoleMessage,
   USE_MESSAGE,
   MOVE_ITEMS_MESSAGE,
   type MoveItemsRequest,
@@ -151,3 +153,4 @@ export {
   type ChestOutcome,
   moveWithChest,
 } from './rules/chest.ts';
+export { can, type IslandRole, type Permission, permissionFor, PERMISSIONS, ROLE_PERMISSIONS } from './permissions.ts';
