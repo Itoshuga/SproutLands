@@ -31,6 +31,7 @@ import type { IslandView } from './island-view.ts';
 import { LocalPlayer } from './local-player.ts';
 import { RemotePlayer } from './remote-player.ts';
 import { TileSelector } from './tile-selector.ts';
+import { terrainCacheStats } from './module-cache.ts';
 
 /** The camera looks at the middle of the character, not at its feet (source pixels). */
 const CAMERA_ABOVE_FEET = 8;
@@ -111,7 +112,13 @@ export class Presence {
       dev.__cozyPresence = () => this.#probe();
       dev.__cozyContinuity = (ms) =>
         import('../dev/continuity-probe.ts').then((probe) =>
-          probe.measureContinuity(stage.app, stage.worldTarget, () => this.#continuityFrame(), ms),
+          probe.measureContinuity(
+            stage.app,
+            stage.worldTarget,
+            () => this.#continuityFrame(),
+            ms,
+            () => terrainCacheStats,
+          ),
         );
     }
   }

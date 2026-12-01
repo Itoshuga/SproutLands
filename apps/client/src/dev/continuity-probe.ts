@@ -6,6 +6,11 @@
 //   vanished or was redrawn late (pop-in), typically at an edge.
 // Meaningful with reduced motion (no water animation, glints or breathing selector): the world is then a
 // pure function of the camera, except the player and the selected tile, which are excluded.
+// Lot 3.9 adds two regression watches over the same frames:
+// - the camera's steps: it follows the player's drawn position, snapped to whole pixels, so a smooth walk
+//   moves it by 0, 1 or 2 pixels a frame, always the same way along an axis; a step back (a correction
+//   seen on screen) or a jump of several pixels (a hitch) is counted;
+// - the terrain's cached textures: walking must neither make nor redraw any.
 import { type Application, type RenderTexture, UPDATE_PRIORITY } from 'pixi.js';
 
 export interface ContinuityFrame {
@@ -22,6 +27,15 @@ export interface ContinuityReport {
   readonly comparedPixels: number;
   readonly transparentPixels: number;
   readonly mismatchedPixels: number;
+  /** The largest move of the camera between two frames, in source pixels, on either axis. */
+  readonly cameraMaxStep: number;
+  /** Frames where the camera moved more than 3 source pixels (a hitch: several frames' worth at once). */
+  readonly cameraJumps: number;
+  /** Frames where the camera went back along an axis it moved along the frame before (seen as a jolt). */
+  readonly cameraReversals: number;
+  /** Terrain textures made and drawn again during the measurement (none while walking). */
+  readonly terrainCacheBuilds: number;
+  readonly terrainCacheRefreshes: number;
   /** A few mismatches, for diagnosis: frame, position in the view (source pixels). */
   readonly examples: readonly { frame: number; x: number; y: number }[];
 }
@@ -31,6 +45,7 @@ export function measureContinuity(
   target: RenderTexture,
   sample: () => ContinuityFrame,
   durationMs: number,
+  cacheStats: () => { readonly builds: number; readonly refreshes: number } = () => ({ builds: 0, refreshes: 0 }),
 ): Promise<ContinuityReport> {
   return new Promise((resolve) => {
     let previous: { pixels: Uint8ClampedArray; width: number; height: number; frame: ContinuityFrame } | undefined;
@@ -41,6 +56,14 @@ export function measureContinuity(
     let mismatched = 0;
     const examples: { frame: number; x: number; y: number }[] = [];
     const started = performance.now();
+    const cacheAtStart = { ...cacheStats() };
+    let maxStep = 0;
+    let reversals = 0;
+    let jumps = 0;
+    // The last move along each axis, and its frame: a step back within a few frames is a jolt; the walk's
+    // legs turning round a second apart are not.
+    const lastMove = { x: { sign: 0, frame: -Infinity }, y: { sign: 0, frame: -Infinity } };
+    const JOLT_FRAMES = 10;
     const excluded = (frame: ContinuityFrame, x: number, y: number): boolean => {
       const wx = frame.view.left + x;
       const wy = frame.view.top + y;
@@ -56,6 +79,17 @@ export function measureContinuity(
         const dx = frame.view.left - previous.frame.view.left;
         const dy = frame.view.top - previous.frame.view.top;
         if (dx !== 0 || dy !== 0) movingFrames++;
+        maxStep = Math.max(maxStep, Math.abs(dx), Math.abs(dy));
+        if (Math.max(Math.abs(dx), Math.abs(dy)) > 3) jumps++;
+        for (const [axis, step] of [
+          ['x', dx],
+          ['y', dy],
+        ] as const) {
+          if (step === 0) continue;
+          const move = lastMove[axis];
+          if (move.sign !== 0 && Math.sign(step) !== move.sign && frames - move.frame <= JOLT_FRAMES) reversals++;
+          lastMove[axis] = { sign: Math.sign(step), frame: frames };
+        }
         for (let y = 0; y < height; y++) {
           const py = y + dy;
           if (py < 0 || py >= height) continue;
@@ -86,6 +120,11 @@ export function measureContinuity(
         comparedPixels: compared,
         transparentPixels: transparent,
         mismatchedPixels: mismatched,
+        cameraMaxStep: maxStep,
+        cameraJumps: jumps,
+        cameraReversals: reversals,
+        terrainCacheBuilds: cacheStats().builds - cacheAtStart.builds,
+        terrainCacheRefreshes: cacheStats().refreshes - cacheAtStart.refreshes,
         examples,
       });
     };

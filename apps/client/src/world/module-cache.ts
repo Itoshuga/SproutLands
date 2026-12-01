@@ -8,6 +8,12 @@ import { overlaps, type ViewRect } from './camera.ts';
 
 const SPAN = MODULE_SIZE * TILE;
 
+/**
+ * Cached terrain textures made (`builds`) and drawn again (`refreshes`) since the page loaded: the
+ * development probes check that walking around redraws none (lot 3.9, regression watch).
+ */
+export const terrainCacheStats = { builds: 0, refreshes: 0 };
+
 export class ModuleCache {
   readonly container = new Container();
   readonly #modules = new Map<string, { container: Container; left: number; top: number }>();
@@ -38,8 +44,13 @@ export class ModuleCache {
       sprite.position.set(sprite.x - left, sprite.y - top);
       module.container.addChild(sprite);
     }
-    if (module.container.isCachedAsTexture) module.container.updateCacheTexture();
-    else module.container.cacheAsTexture({ scaleMode: 'nearest', resolution: 1, antialias: false });
+    if (module.container.isCachedAsTexture) {
+      module.container.updateCacheTexture();
+      terrainCacheStats.refreshes++;
+    } else {
+      module.container.cacheAsTexture({ scaleMode: 'nearest', resolution: 1, antialias: false });
+      terrainCacheStats.builds++;
+    }
     this.#fresh.add(module.container);
   }
 

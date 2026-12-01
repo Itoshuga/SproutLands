@@ -6,7 +6,7 @@ export interface Budget {
   readonly label: string;
   /** The measured value must be less than or equal to this limit. */
   readonly limit: number;
-  readonly unit: 'ms' | 'MB' | 'KB/s' | 'rooms' | 'px';
+  readonly unit: 'ms' | 'MB' | 'KB/s' | 'rooms' | 'px' | 'count';
   /** Conditions under which the automatic measurement is meaningful. */
   readonly conditions: string;
 }
@@ -72,6 +72,21 @@ export const BUDGETS = [
     limit: 0,
     unit: 'px',
     conditions: 'Île maximale, 1920×1080, mouvements réduits, marche dans les quatre directions à travers les modules',
+  },
+  {
+    id: 'client.camera',
+    label: 'Saccades de caméra pendant un déplacement (recul en moins de 10 images, saut de plus de 3 pixels)',
+    limit: 0,
+    unit: 'count',
+    conditions:
+      'Mêmes images que client.edges : la caméra suit le joueur au pixel près, et avance de 0 à 2 pixels par image à 60 Hz (lot 3.9)',
+  },
+  {
+    id: 'client.terrainCache',
+    label: 'Textures de terrain faites ou refaites pendant un déplacement',
+    limit: 0,
+    unit: 'count',
+    conditions: 'Mêmes images que client.edges : terrain, terre labourée et chemins restent en cache (lot 3.9)',
   },
   {
     id: 'client.memory',

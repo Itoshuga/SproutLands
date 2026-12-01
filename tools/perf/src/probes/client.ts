@@ -6,7 +6,8 @@
 // - edges: nothing appears at the edges of the screen while walking across the modules (continuity of
 //   consecutive frames, reduced motion, the bots gone);
 // - memory: JavaScript heap after the measurement plus the atlas textures;
-// - initial download: the production build, every byte until the sign-in screen answers, compressed.
+// - initial download: the production build, every byte until the title screen answers, compressed;
+// - camera and terrain cache (lot 3.9): no jolt of the camera, no terrain texture made again while walking.
 // The game server and the bots are real (game-harness.ts); the HTTP API is answered by the probe (signed-in
 // player, tickets straight from the database): sign-in is not what is measured.
 import { existsSync, readFileSync } from 'node:fs';
@@ -36,6 +37,11 @@ interface Continuity {
   comparedPixels: number;
   transparentPixels: number;
   mismatchedPixels: number;
+  cameraMaxStep: number;
+  cameraJumps: number;
+  cameraReversals: number;
+  terrainCacheBuilds: number;
+  terrainCacheRefreshes: number;
 }
 
 interface FrameStats {
@@ -88,6 +94,15 @@ interface Run<T> {
   measure(page: Page): Promise<T | undefined>;
 }
 
+/** A visible button of the semantic layer (hidden panels keep theirs, with the same names). */
+const button = (name: string): string => `#a11y button:not([hidden]):text-is("${name}")`;
+
+async function press(page: Page, name: string, timeout: number): Promise<void> {
+  await page.waitForSelector(button(name), { state: 'attached', timeout });
+  await page.focus(button(name));
+  await page.keyboard.press('Enter');
+}
+
 /** The player enters the island, walks around while `run.measure` runs, then leaves on purpose. */
 async function onIsland<T>(url: string, harness: Harness, run: Run<T>): Promise<{ result: T; renderer: string }> {
   const island = harness.islands[0];
@@ -115,10 +130,10 @@ async function onIsland<T>(url: string, harness: Harness, run: Run<T>): Promise<
       route.fulfill({ json: { ticket: await harness.ticket(island.owner.accountId, island.islandId) } }),
     );
     await page.goto(url);
-    await page.waitForSelector('#a11y button:text("Entrer sur l’île")', { timeout: 60_000 });
-    await page.focus('#a11y button:text("Entrer sur l’île")');
-    await page.keyboard.press('Enter');
-    await page.waitForSelector('#a11y button:text("Quitter")', { timeout: 30_000 });
+    // The title screen first (lot 3.8), then home and the island; by keyboard: the semantic buttons are hidden.
+    await press(page, 'Jouer', 60_000);
+    await press(page, 'Entrer sur l’île', 30_000);
+    await page.waitForSelector(button('Menu'), { state: 'attached', timeout: 30_000 });
     await page.waitForFunction(() => window.__cozyFrames !== undefined && window.__cozyContinuity !== undefined);
     const renderer = await page.evaluate(() => {
       const gl = document.createElement('canvas').getContext('webgl2');
@@ -135,10 +150,10 @@ async function onIsland<T>(url: string, harness: Harness, run: Run<T>): Promise<
     await walk;
     if (run.screenshot) await page.screenshot({ path: run.screenshot }); // to check the picture by eye
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
-    // Leave on purpose: a dropped connection would keep the seat for 30 s and refuse the next run.
-    await page.focus('#a11y button:text("Quitter")');
-    await page.keyboard.press('Enter');
-    await page.waitForSelector('#a11y button:text("Entrer sur l’île")');
+    // Leave on purpose (the game menu, lot 3.8): a dropped connection would keep the seat and refuse the next run.
+    await press(page, 'Menu', 10_000);
+    await press(page, 'Quitter l’île', 10_000);
+    await page.waitForSelector(button('Entrer sur l’île'), { state: 'attached', timeout: 10_000 });
     if (result === undefined || errors.length > 0) {
       throw new Error(`game client failed: ${errors.join('; ') || 'no development probe'}`);
     }
@@ -150,7 +165,10 @@ async function onIsland<T>(url: string, harness: Harness, run: Run<T>): Promise<
 
 const COMPRESSIBLE = /javascript|css|json|html|svg|xml|text/;
 
-/** Bytes downloaded by the production build until the sign-in screen answers, compressed as served. */
+/**
+ * Bytes downloaded by the production build until its first screen answers, compressed as served: the title
+ * screen since lot 3.8 (the sign-in screen before), with what starts loading behind it (the sounds).
+ */
 async function initialDownload(
   clientRoot: string,
   outDir: string,
@@ -199,8 +217,9 @@ async function initialDownload(
     });
     const started = performance.now();
     await page.goto(server.resolvedUrls?.local[0] ?? '');
-    await page.waitForSelector('input.field', { timeout: 30_000 });
+    await page.waitForSelector(button('Jouer'), { state: 'attached', timeout: 30_000 });
     const ms = performance.now() - started;
+    await page.waitForLoadState('networkidle'); // the sounds and the made surf, loaded behind the title
     await Promise.all(pending);
     const mb = files.reduce((n, f) => n + f.compressed, 0) / 1048576;
     return { mb, files: files.sort((a, b) => b.compressed - a.compressed), ms };
@@ -221,6 +240,8 @@ export const clientProbe: Probe = {
     'client.frame.p99.softwareGpu.720p',
     'client.frame.p99.softwareGpu.1080p',
     'client.edges',
+    'client.camera',
+    'client.terrainCache',
     'client.memory',
     'client.initialLoad',
   ],
@@ -326,6 +347,16 @@ export const clientProbe: Probe = {
               'vrai client, île maximale H-09, 1920×1080, mouvements réduits, marche et course à travers les modules',
             note: `${edges.movingFrames} images en mouvement, ${round(edges.comparedPixels / 1e6)} millions de pixels comparés`,
           },
+          'client.camera': {
+            value: edges.cameraJumps + edges.cameraReversals,
+            source: 'mêmes images que client.edges (1920×1080, 60 Hz, marche et course)',
+            note: `${edges.cameraReversals} recul(s), ${edges.cameraJumps} saut(s) ; pas maximal ${edges.cameraMaxStep} px`,
+          },
+          'client.terrainCache': {
+            value: edges.terrainCacheBuilds + edges.terrainCacheRefreshes,
+            source: 'mêmes images que client.edges, île maximale cultivée avec ses chemins',
+            note: `${edges.terrainCacheBuilds} faite(s), ${edges.terrainCacheRefreshes} refaite(s)`,
+          },
           ...(stats.heapMb === null
             ? {}
             : {
@@ -337,7 +368,7 @@ export const clientProbe: Probe = {
               }),
           'client.initialLoad': {
             value: download.mb,
-            source: 'build de production, jusqu’à l’écran de connexion interactif',
+            source: 'build de production, jusqu’à l’écran titre interactif (sons chargés derrière compris)',
             note: `${download.files.length} fichiers, texte compressé en brotli ; ≈ ${round((download.mb * 8.39) / 50)} s à 50 Mbit/s hors latence`,
           },
         },

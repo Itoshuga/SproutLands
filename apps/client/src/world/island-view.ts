@@ -27,6 +27,7 @@ import { ObjectLayer } from './objects.ts';
 import { anchorOf, ResourceLayer } from './resources.ts';
 import { WaterLife } from './water-life.ts';
 import { motionReduced } from '../settings.ts';
+import { terrainCacheStats } from './module-cache.ts';
 
 const TILESETS: Readonly<Record<TerrainLayer, string>> = {
   ground: 'terrain.soil',
@@ -112,6 +113,7 @@ export function mountIsland(
   const chunkList = [...chunks].map(([key, chunk]) => {
     const [mx = 0, my = 0] = key.split(',').map(Number);
     chunk.cacheAsTexture({ scaleMode: 'nearest', resolution: 1, antialias: false });
+    terrainCacheStats.builds++;
     return { chunk, left: mx * chunkSpan, top: my * chunkSpan };
   });
 
