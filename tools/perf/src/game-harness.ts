@@ -43,6 +43,8 @@ export async function startHarness(options: {
   readonly visitorsPerIsland: number;
   /** Grace period of an empty room before it unloads. */
   readonly graceMs: number;
+  /** Parts of the largest island left out, to tell their cost (profile-client.ts, lot 3.9). */
+  readonly without?: readonly ('crops' | 'objects')[];
 }): Promise<Harness> {
   const url = process.env['DATABASE_URL'];
   if (!url) throw new Error('DATABASE_URL is required (see .env.example)');
@@ -75,14 +77,18 @@ export async function startHarness(options: {
     await migrateToLatest(db, schema);
     const islands: PerfIsland[] = [];
     for (let i = 0; i < options.islands; i++) {
+      const full = maxIslandV1(catalog, defs, i + 1, [...content.crops.keys()], {
+        fence: 'object.fence',
+        path: 'object.path.stone',
+        sign: 'object.sign',
+        chest: 'object.chest',
+        item: 'item.log',
+      });
+      const without = new Set(options.without ?? []);
       const document = {
-        ...maxIslandV1(catalog, defs, i + 1, [...content.crops.keys()], {
-          fence: 'object.fence',
-          path: 'object.path.stone',
-          sign: 'object.sign',
-          chest: 'object.chest',
-          item: 'item.log',
-        }),
+        ...full,
+        ...(without.has('crops') ? { crops: [], soil: [] } : {}),
+        ...(without.has('objects') ? { objects: [] } : {}),
         contentVersion: content.contentVersion,
       };
       const owner = await account(`Hôte ${i + 1}`, document);

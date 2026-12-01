@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "perf": "node --env-file-if-exists=../../.env --max-http-header-size=65536 scripts/perf.ts",
-    "typecheck": "tsc --noEmit -p ."
+    "typecheck": "tsc --noEmit -p .",
+    "profile": "node --env-file-if-exists=../../.env --max-http-header-size=65536 scripts/profile-client.ts"
   },
   "dependencies": {
     "@colyseus/sdk": "^0.18.10",
