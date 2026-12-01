@@ -148,7 +148,7 @@ try {
   await page.press('input.field', 'Enter'); // refused locally, with a message
   await page.fill('input.field', email);
   await page.press('input.field', 'Enter');
-  await page.waitForSelector('#a11y button:text("Changer d’adresse")');
+  await page.waitForSelector('#a11y button:not([hidden]):text("Changer d’adresse")');
   await page.screenshot({ path: `${outDir}/2-link-sent.png` });
 
   const link = await until(
@@ -157,7 +157,7 @@ try {
   );
   await page.goto(link);
   // First visit: the unique island is created here.
-  await page.waitForSelector('#a11y button:text("Créer mon île")');
+  await page.waitForSelector('#a11y button:not([hidden]):text("Créer mon île")');
   const [character, island] = [page.locator('input.field').nth(0), page.locator('input.field').nth(1)];
   await character.fill('Zoé');
   await island.fill('Île@home'); // refused locally, with a message
@@ -166,7 +166,7 @@ try {
   await page.waitForTimeout(300);
   await page.screenshot({ path: `${outDir}/3-create-island.png` });
   await island.press('Enter');
-  await page.waitForSelector('#a11y button:text("Se déconnecter")');
+  await page.waitForSelector('#a11y button:not([hidden]):text("Se déconnecter")');
   await page.waitForTimeout(500);
   await page.screenshot({ path: `${outDir}/4-home.png` });
   // The same request again (a double submit, a retry): the same island, not a second one. Sent through the
@@ -188,7 +188,7 @@ try {
 
   // Coming back skips the creation: the island already exists.
   await page.reload();
-  await page.waitForSelector('#a11y button:text("Se déconnecter")');
+  await page.waitForSelector('#a11y button:not([hidden]):text("Se déconnecter")');
   if ((await page.locator('input.field').count()) !== 0) throw new Error('creation screen shown again');
 
   // Enter the island through the game server, under simulated network conditions (150 ms of round trip,
@@ -197,10 +197,10 @@ try {
   // continuity check below compares consecutive frames).
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto(`${origin}/?net=150,2`);
-  await page.waitForSelector('#a11y button:text("Entrer sur l’île")');
-  await page.focus('#a11y button:text("Entrer sur l’île")'); // keyboard: the semantic buttons are hidden
+  await page.waitForSelector('#a11y button:not([hidden]):text("Entrer sur l’île")');
+  await page.focus('#a11y button:not([hidden]):text("Entrer sur l’île")'); // keyboard: the semantic buttons are hidden
   await page.keyboard.press('Enter');
-  await page.waitForSelector('#a11y button:text("Quitter")', { timeout: 15_000 });
+  await page.waitForSelector('#a11y button:not([hidden]):text("Menu")', { timeout: 15_000 });
   const probe = (): Promise<Probe> =>
     page.evaluate(() => (window as unknown as { __cozyPresence: () => Probe }).__cozyPresence());
   const arrived = await poll('the character', async () => ((await probe()).predicted ? probe() : undefined));
@@ -379,7 +379,7 @@ try {
   );
   await page.mouse.down();
   await page.mouse.up();
-  await page.waitForSelector('#a11y button:text("Fabriquer")', { timeout: 5_000 }); // shown: the workbench opened
+  await page.waitForSelector('#a11y button:not([hidden]):text("Fabriquer")', { timeout: 5_000 }); // shown: the workbench opened
   await page.keyboard.press('Enter'); // the planks, focused on opening
   const made = await poll('the planks confirmed', async () => {
     const a = await actions();
@@ -490,12 +490,60 @@ try {
   for (const { checked, blurred } of sharp) {
     if (checked < 1000 || blurred > 0) throw new Error(`blurred world pixels mid-walk: ${blurred} of ${checked}`);
   }
-  // A friend, in a browser of their own: the owner makes a visitor code (Accès), the friend signs up, joins
-  // with it and visits; as a visitor, they change nothing; the owner takes the access back, and the friend
-  // is sent home at once, told why.
-  await page.focus('#a11y button:text("Accès")');
+  // Settings (lot 3.8), from the game menu (Escape): the bag moves to another key, which works at once and
+  // alone, the choice is kept in this browser; the defaults come back with one button.
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#a11y button:not([hidden]):text("Reprendre")');
+  await page.focus('#a11y button:not([hidden]):text("Réglages")');
   await page.keyboard.press('Enter');
-  await page.focus('#a11y button:text("Code pour un visiteur")');
+  await page.waitForSelector('#a11y button[aria-label="Baisser : Musique"]', { state: 'attached' });
+  await page.focus('#a11y button[aria-label="Baisser : Musique"]');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('#a11y p[role="status"]:text("Musique : 40 %")', { state: 'attached' });
+  await page.screenshot({ path: `${outDir}/7b-settings.png` });
+  await page.focus('#a11y button[aria-label="Touches"]');
+  await page.keyboard.press('Enter');
+  await page.focus('#a11y button[aria-label="Changer la touche : Sac"]');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('#a11y p[role="status"]:text("Appuie sur une touche")', { state: 'attached' });
+  await page.keyboard.press('KeyO');
+  await page.waitForSelector('#a11y p[role="status"]:text("Sac : O")', { state: 'attached' });
+  await page.keyboard.press('Escape'); // back to the first page
+  await page.keyboard.press('Escape'); // settings closed: back to the game menu
+  await page.waitForSelector('#a11y button:not([hidden]):text("Reprendre")');
+  await page.keyboard.press('Escape'); // the game menu closed
+  await page.waitForSelector('#a11y button:not([hidden]):text("Reprendre")', { state: 'detached' });
+  // The bag's slots are in the semantic layer, hidden while it is closed.
+  const bagSlot = '#a11y button:not([hidden]):text-matches("^Sac 1 :")';
+  await page.keyboard.press('KeyI'); // the old key: nothing
+  await page.waitForTimeout(300);
+  if ((await page.locator(bagSlot).count()) !== 0) throw new Error('the old bag key still opens the bag');
+  await page.keyboard.press('KeyO');
+  await page.waitForSelector(bagSlot, { state: 'attached', timeout: 5000 });
+  await page.keyboard.press('KeyO');
+  await page.waitForSelector(bagSlot, { state: 'detached', timeout: 5000 });
+  const kept = await page.evaluate(() => JSON.parse(localStorage.getItem('thelessia.settings') ?? 'null') as unknown);
+  const stored = kept as { volumes?: { music?: number }; bindings?: { bag?: string[] } } | null;
+  if (stored?.volumes?.music !== 0.4 || stored.bindings?.bag?.[0] !== 'KeyO')
+    throw new Error(`settings not kept: ${JSON.stringify(kept)}`);
+  await page.keyboard.press('Escape');
+  await page.focus('#a11y button:not([hidden]):text("Réglages")');
+  await page.keyboard.press('Enter');
+  await page.focus('#a11y button[aria-label="Touches"]');
+  await page.keyboard.press('Enter');
+  await page.focus('#a11y button[aria-label="Touches par défaut"]');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('#a11y p[role="status"]:text("Touches par défaut rétablies.")', { state: 'attached' });
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#a11y button:not([hidden]):text("Reprendre")');
+
+  // A friend, in a browser of their own: the owner makes a visitor code (Accès, in the game menu), the
+  // friend signs up, joins with it and visits; as a visitor, they change nothing; the owner takes the
+  // access back, and the friend is sent home at once, told why.
+  await page.focus('#a11y button:not([hidden]):text("Accès")');
+  await page.keyboard.press('Enter');
+  await page.focus('#a11y button:not([hidden]):text("Code pour un visiteur")');
   await page.keyboard.press('Enter');
   const codeText = await page
     .locator('#a11y section p', { hasText: 'Donne ce code' })
@@ -504,9 +552,11 @@ try {
   const code = /([A-Z0-9]{5}-[A-Z0-9]{5})/.exec(codeText ?? '')?.[1];
   if (!code) throw new Error(`no invitation code shown: ${codeText}`);
   await page.screenshot({ path: `${outDir}/8-invite-code.png` });
-  await page.focus('#a11y button:text("Retour")');
+  await page.focus('#a11y button:not([hidden]):text("Retour")');
   await page.keyboard.press('Enter');
-  await page.focus('#a11y button:text("Fermer")');
+  await page.focus('#a11y button:not([hidden]):text("Fermer")');
+  await page.keyboard.press('Enter');
+  await page.focus('#a11y button:not([hidden]):text("Reprendre")');
   await page.keyboard.press('Enter');
 
   const friendContext = await browser.newContext({ viewport: { width: 1280, height: 720 }, reducedMotion: 'reduce' });
@@ -516,26 +566,26 @@ try {
   await friend.goto(origin);
   await friend.fill('input.field', friendEmail);
   await friend.press('input.field', 'Enter');
-  await friend.waitForSelector('#a11y button:text("Changer d’adresse")');
+  await friend.waitForSelector('#a11y button:not([hidden]):text("Changer d’adresse")');
   const friendLink = await until('the friend’s magic link', () => {
     const after = serverOutput.slice(serverOutput.lastIndexOf(friendEmail));
     return /https?:\/\/\S+\/api\/auth\/magic-link\/verify\?\S+/.exec(after)?.[0];
   });
   await friend.goto(friendLink);
-  await friend.waitForSelector('#a11y button:text("Créer mon île")');
+  await friend.waitForSelector('#a11y button:not([hidden]):text("Créer mon île")');
   await friend.locator('input.field').nth(0).fill('Lou');
   await friend.locator('input.field').nth(1).fill('Île de Lou');
   await friend.locator('input.field').nth(1).press('Enter');
-  await friend.waitForSelector('#a11y button:text("Rejoindre avec un code")');
-  await friend.focus('#a11y button:text("Rejoindre avec un code")');
+  await friend.waitForSelector('#a11y button:not([hidden]):text("Rejoindre avec un code")');
+  await friend.focus('#a11y button:not([hidden]):text("Rejoindre avec un code")');
   await friend.keyboard.press('Enter');
   await friend.locator('input.field').first().fill(code.toLowerCase());
   await friend.locator('input.field').first().press('Enter');
-  const visitButton = `#a11y button:text("Visiter L'Île aux Pins (Zoé)")`; // the name as the server normalised it
+  const visitButton = `#a11y button:not([hidden]):text("Visiter L'Île aux Pins (Zoé)")`; // the name as the server normalised it
   await friend.waitForSelector(visitButton);
   await friend.focus(visitButton);
   await friend.keyboard.press('Enter');
-  await friend.waitForSelector('#a11y button:text("Quitter")', { timeout: 15_000 });
+  await friend.waitForSelector('#a11y button:not([hidden]):text("Menu")', { timeout: 15_000 });
   await poll('the friend on the island, for the owner', async () =>
     (await page.evaluate(() => document.querySelectorAll('#a11y *').length)) > 0 ? true : undefined,
   );
@@ -551,26 +601,27 @@ try {
   await friend.screenshot({ path: `${outDir}/9-visitor.png` });
 
   // The owner takes the access back: the friend is sent home at once, told why.
-  await page.focus('#a11y button:text("Accès")');
+  await page.keyboard.press('Escape');
+  await page.focus('#a11y button:not([hidden]):text("Accès")');
   await page.keyboard.press('Enter');
-  await page.focus('#a11y button:text("Membres")');
+  await page.focus('#a11y button:not([hidden]):text("Membres")');
   await page.keyboard.press('Enter');
-  await page.focus('#a11y button:text("Retirer Lou")');
+  await page.focus('#a11y button:not([hidden]):text("Retirer Lou")');
   await page.keyboard.press('Enter');
   await friend.waitForSelector('#a11y section p:text("Ton accès à cette île a été retiré.")', { timeout: 10_000 });
   await friend.screenshot({ path: `${outDir}/10-revoked.png` });
   await friendContext.close();
-  await page.focus('#a11y button:text("Retour")');
+  await page.focus('#a11y button:not([hidden]):text("Retour")');
   await page.keyboard.press('Enter');
-  await page.focus('#a11y button:text("Fermer")');
+  await page.focus('#a11y button:not([hidden]):text("Fermer")');
   await page.keyboard.press('Enter');
 
-  await page.focus('#a11y button:text("Quitter")');
+  await page.focus('#a11y button:not([hidden]):text("Quitter l’île")');
   await page.keyboard.press('Enter');
-  await page.waitForSelector('#a11y button:text("Entrer sur l’île")');
+  await page.waitForSelector('#a11y button:not([hidden]):text("Entrer sur l’île")');
 
   // Keyboard path through the semantic layer: Tab to the button, Enter to sign out.
-  await page.focus('#a11y button:text("Se déconnecter")');
+  await page.focus('#a11y button:not([hidden]):text("Se déconnecter")');
   await page.keyboard.press('Enter');
   await page.waitForSelector('input.field');
   const session: unknown = await page.evaluate(() =>
@@ -580,12 +631,22 @@ try {
 
   if (errors.length > 0) throw new Error(`Browser errors:\n  - ${errors.join('\n  - ')}`);
   console.log(
-    `E2E passed: link followed, island created once (asked twice), home after reload, island entered, walked on at 150 ms and 2 % loss (pebble picked once, a dropped connection resumed on the same seat, toolbar and bag by keyboard, oak felled with the axe, a plot tilled, sown and watered, planks and a path made at the workbench, the path laid and taken back, prediction confirmed, a friend invited as a visitor who changed nothing and was sent home when removed, crisp pixels, no pop-in at the edges), left, signed out (screenshots in build/client/)`,
+    `E2E passed: link followed, island created once (asked twice), home after reload, island entered, walked on at 150 ms and 2 % loss (pebble picked once, a dropped connection resumed on the same seat, toolbar and bag by keyboard, oak felled with the axe, a plot tilled, sown and watered, planks and a path made at the workbench, the path laid and taken back, prediction confirmed, a volume and the bag key changed in the settings and kept, a friend invited as a visitor who changed nothing and was sent home when removed, crisp pixels, no pop-in at the edges), left, signed out (screenshots in build/client/)`,
   );
 } catch (error) {
   // The page as it was, and the server's side of the story (local test accounts only; the mail key is blanked).
   const [open] = browser.contexts().flatMap((context) => context.pages());
   await open?.screenshot({ path: `${outDir}/failure.png` }).catch(() => undefined);
+  // The controls of the semantic layer: what a selector could have matched, and what was hidden.
+  const controls = await open
+    ?.evaluate(() =>
+      [...document.querySelectorAll<HTMLElement>('#a11y button, #a11y h2')]
+        .map((e) => `${e.tagName.toLowerCase()}${e.hidden ? ' (hidden)' : ''}: ${e.textContent}`)
+        .join(String.fromCharCode(10)),
+    )
+    .catch(() => '');
+  console.error(`--- semantic layer ---
+${controls ?? ''}`);
   console.error(`--- end of the server output ---
 ${serverOutput.slice(-4000)}`);
   throw error;

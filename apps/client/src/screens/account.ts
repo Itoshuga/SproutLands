@@ -14,7 +14,7 @@ import {
 import { type MessageKey, t } from '../i18n/index.ts';
 import { MenuPanel } from '../ui/menu-panel.ts';
 import { enterIsland, type VisitExits } from './island-visit.ts';
-import { type Game, show } from './screen.ts';
+import { type Game, openSettings, show } from './screen.ts';
 
 export function signInMenu(game: Game): MenuPanel {
   const menu = new MenuPanel(game.assets, game.stage, {
@@ -126,6 +126,10 @@ function homeMenu(game: Game, player: Player, islands: readonly VisitableIsland[
         action: () => void enterIsland(game, player, island, exits(game)),
       })),
       { label: t('home.join'), action: () => show(joinMenu(game)) },
+      {
+        label: t('settings.button'),
+        action: () => openSettings(game, () => show(homeMenu(game, player, islands))),
+      },
       {
         label: t('home.signout'),
         action: () =>

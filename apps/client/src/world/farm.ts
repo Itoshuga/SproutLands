@@ -12,6 +12,7 @@ import type { GameAssets } from '../assets.ts';
 import type { ViewRect } from './camera.ts';
 import { ModuleCache, moduleOf } from './module-cache.ts';
 import { soilClods, soilFrame } from './soil-tiles.ts';
+import { motionReduced } from '../settings.ts';
 
 export interface ShownSoil {
   readonly x: number;
@@ -74,7 +75,10 @@ export class FarmLayer {
   readonly #assets: GameAssets;
   readonly #content: Content;
   readonly #things: Container;
-  readonly #reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  /** Reduced visual effects, as the settings say now (lot 3.8). */
+  get #reducedMotion(): boolean {
+    return motionReduced();
+  }
   /** Crops by tile ("x,y"): a crop predicted by the client and the same crop from the server are one. */
   readonly #plants = new Map<string, ShownPlant>();
   /** Soil by tile ("x,y"), wet or not. */

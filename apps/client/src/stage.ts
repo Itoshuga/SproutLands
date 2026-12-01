@@ -3,7 +3,8 @@
 // one pixel per source pixel into an offscreen texture, then enlarged once by the integer zoom (ADR 0011);
 // the interface is drawn over it at screen resolution, with its own integer scale (ADR 0008).
 import { Application, Container, RenderTexture, Sprite, UPDATE_PRIORITY } from 'pixi.js';
-import { computeScales } from './scales.ts';
+import { computeScales, uiScaleFor } from './scales.ts';
+import { useSettings } from './settings.ts';
 
 export interface StageMetrics {
   /** Canvas size in device pixels. */
@@ -87,6 +88,11 @@ export class GameStage {
     return { x: view.left + (x - this.#view.x) / zoom, y: view.top + (y - this.#view.y) / zoom };
   }
 
+  /** Lays everything out again (the interface size changed in the settings). */
+  refresh(): void {
+    this.#resize();
+  }
+
   /** Called now and after every resize. Returns a function that unsubscribes. */
   onResize(listener: (metrics: StageMetrics) => void): () => void {
     this.#listeners.add(listener);
@@ -100,7 +106,8 @@ export class GameStage {
     const height = Math.max(1, Math.round(window.innerHeight * dpr));
     this.app.renderer.resize(width, height);
     Object.assign(this.app.canvas.style, { width: `${width / dpr}px`, height: `${height / dpr}px` });
-    const { zoom, uiScale } = computeScales(width, height);
+    const { zoom } = computeScales(width, height);
+    const uiScale = uiScaleFor(useSettings()?.current.uiScale ?? 'auto', width, height);
     const worldWidth = Math.ceil(width / zoom);
     const worldHeight = Math.ceil(height / zoom);
     this.#target.resize(worldWidth, worldHeight);

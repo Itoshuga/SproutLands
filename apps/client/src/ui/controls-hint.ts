@@ -5,19 +5,14 @@ import type { GameAssets } from '../assets.ts';
 import { t } from '../i18n/index.ts';
 import type { GameStage } from '../stage.ts';
 import { COLOURS, FONTS, Label } from './text.ts';
-import { DEFAULT_BINDINGS } from '../input/keyboard.ts';
+import { effectiveBindings } from '../input/keyboard.ts';
+import { keyName, loadKeyboardLayout } from '../input/key-names.ts';
+import { useSettings } from '../settings.ts';
 import { TOOLBAR_HEIGHT } from './toolbar.ts';
 
 /** Walking time after which the player obviously knows the keys (ms), then the fade duration. */
 const LEARNT_MS = 1500;
 const FADE_MS = 600;
-
-interface LayoutMap {
-  get(code: string): string | undefined;
-}
-interface KeyboardApi {
-  getLayoutMap(): Promise<LayoutMap>;
-}
 
 export class ControlsHint {
   readonly #stage: GameStage;
@@ -30,27 +25,26 @@ export class ControlsHint {
 
   constructor(assets: GameAssets, stage: GameStage) {
     this.#stage = stage;
-    const text = ControlsHint.#text(['KeyW', 'KeyA', 'KeyS', 'KeyD'].map((code) => code.slice(3)).join(''));
+    const text = ControlsHint.#text(ControlsHint.#letters());
     this.#shadow = new Label(assets, text, FONTS.body, COLOURS.ink);
     this.#label = new Label(assets, text, FONTS.body, COLOURS.light);
     stage.ui.addChild(this.#shadow, this.#label);
     this.#unsubscribe = stage.onResize(() => this.#layout());
-    // The letters actually printed on the player's keys, where the browser exposes the layout.
-    const api = (navigator as { keyboard?: KeyboardApi }).keyboard;
-    void api
-      ?.getLayoutMap()
-      .then((layout) => {
-        const keys = (['up', 'left', 'down', 'right'] as const).map((action) => {
-          const code = DEFAULT_BINDINGS[action][0] ?? '';
-          return (layout.get(code) ?? code.slice(3)).toUpperCase();
-        });
-        if (this.#done) return;
-        const updated = ControlsHint.#text(keys.join(''));
-        this.#label.setText(updated);
-        this.#shadow.setText(updated);
-        this.#layout();
-      })
-      .catch(() => undefined);
+    // The letters actually printed on the player's keys, once the layout is known; the keys they chose.
+    void loadKeyboardLayout().then(() => {
+      if (this.#done) return;
+      const updated = ControlsHint.#text(ControlsHint.#letters());
+      this.#label.setText(updated);
+      this.#shadow.setText(updated);
+      this.#layout();
+    });
+  }
+
+  /** The first key of each direction, in the order up, left, down, right ("ZQSD" on AZERTY). */
+  static #letters(): string {
+    const bindings = effectiveBindings(useSettings()?.current.bindings ?? {});
+    const names = (['up', 'left', 'down', 'right'] as const).map((action) => keyName(bindings[action][0] ?? ''));
+    return names.every((n) => n.length === 1) ? names.join('') : names.join(', ');
   }
 
   static #text(letters: string): string {

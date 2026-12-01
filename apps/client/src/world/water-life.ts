@@ -4,6 +4,7 @@
 import { Container, Graphics, type Ticker } from 'pixi.js';
 import { type IslandTerrain, TILE } from '@cozy/shared';
 import { expandView, type ViewRect } from './camera.ts';
+import { motionReduced } from '../settings.ts';
 
 const FOAM = 0xeaf7f2;
 const GLINT = 0xfdfdf5;
@@ -47,16 +48,19 @@ export class WaterLife {
   readonly #glints = new Graphics();
   readonly #edges: ShoreEdge[] = [];
   readonly #terrain: IslandTerrain;
-  readonly #reducedMotion: boolean;
   readonly #random = random(20261130);
   #elapsed = 0;
   #sinceGlint = 0;
   #live: Glint[] = [];
   #view: ViewRect = { left: 0, top: 0, width: 0, height: 0 };
 
-  constructor(terrain: IslandTerrain, reducedMotion: boolean) {
+  /** Reduced visual effects, as the settings say now (lot 3.8). */
+  get #reducedMotion(): boolean {
+    return motionReduced();
+  }
+
+  constructor(terrain: IslandTerrain) {
     this.#terrain = terrain;
-    this.#reducedMotion = reducedMotion;
     for (const { x, y } of terrain.landTiles()) {
       for (const [dx, dy] of [
         [0, -1],

@@ -46,6 +46,14 @@ export const DEFAULT_BINDINGS: Bindings = {
   slot8: ['Digit8', 'Numpad8'],
 };
 
+/** Every action, in the order the settings list them. */
+export const ACTIONS = Object.keys(DEFAULT_BINDINGS) as Action[];
+
+/** The defaults, with the keys the player chose instead (lot 3.8). */
+export function effectiveBindings(chosen: Readonly<Partial<Record<Action, readonly string[]>>>): Bindings {
+  return { ...DEFAULT_BINDINGS, ...chosen };
+}
+
 /** Whether keys typed in this element belong to it (a name field) rather than to the game. */
 const isTyping = (target: EventTarget | null): boolean =>
   target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
@@ -53,8 +61,8 @@ const isTyping = (target: EventTarget | null): boolean =>
 export class Keyboard {
   readonly #held = new Set<string>();
   readonly #presses = new Map<Action, Set<() => void>>();
-  readonly #bindings: Bindings;
-  readonly #codes: ReadonlySet<string>;
+  #bindings: Bindings;
+  #codes: ReadonlySet<string>;
   readonly #down = (event: KeyboardEvent): void => {
     if (isTyping(event.target) || event.ctrlKey || event.metaKey || event.altKey) return;
     // A focused interface button keeps Space and Enter: they activate it (keyboard accessibility).
@@ -80,6 +88,13 @@ export class Keyboard {
     window.addEventListener('keyup', this.#up);
     window.addEventListener('blur', this.#release);
     document.addEventListener('visibilitychange', this.#release);
+  }
+
+  /** New bindings (the settings changed): keys held are let go. */
+  setBindings(bindings: Bindings): void {
+    this.#bindings = bindings;
+    this.#codes = new Set(Object.values(bindings).flat());
+    this.#held.clear();
   }
 
   /** Calls `listener` each time a key bound to `action` goes down (not on key repeat). */

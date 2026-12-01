@@ -4,13 +4,18 @@ import { loadContent } from '@cozy/content';
 import { createIslandDocument } from '@cozy/shared';
 import { loadAssets } from './assets.ts';
 import { SILENT, SoundBoard } from './audio/sound-board.ts';
+import { ACTIONS } from './input/keyboard.ts';
 import { showHome } from './screens/account.ts';
 import { loadingBar } from './screens/loading.ts';
 import type { Game } from './screens/screen.ts';
+import { SettingsStore, useSettings, VOLUME_KEYS } from './settings.ts';
 import { GameStage } from './stage.ts';
 import { mountIsland } from './world/island-view.ts';
 
 async function main(): Promise<void> {
+  // The settings first: the stage reads the interface size from them.
+  const settings = new SettingsStore(ACTIONS);
+  useSettings(settings);
   const stage = await GameStage.create(document.body);
   if (import.meta.env.DEV) void import('./dev/frame-probe.ts').then((probe) => probe.installFrameProbe(stage.app));
   const bar = loadingBar(stage);
@@ -22,8 +27,11 @@ async function main(): Promise<void> {
   if (!start) throw new Error('content lacks module.start');
   let preview = 0;
   const island = createIslandDocument(start, content.contentVersion, () => `preview-${++preview}`);
-  const sounds = SoundBoard.create() ?? SILENT;
-  const game: Game = { assets, stage, content, sounds, world: mountIsland(assets, content, stage, island) };
+  const board = SoundBoard.create();
+  // Volumes as the settings say, now and whenever they change.
+  if (board) settings.subscribe(({ volumes }) => VOLUME_KEYS.forEach((key) => board.setVolume(key, volumes[key])));
+  const sounds = board ?? SILENT;
+  const game: Game = { assets, stage, content, sounds, settings, world: mountIsland(assets, content, stage, island) };
   await showHome(game);
 }
 

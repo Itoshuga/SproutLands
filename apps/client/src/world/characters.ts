@@ -8,6 +8,7 @@ import type { GameAssets } from '../assets.ts';
 import type { GameStage } from '../stage.ts';
 import { COLOURS, Label } from '../ui/text.ts';
 import type { ViewRect } from './camera.ts';
+import { motionReduced } from '../settings.ts';
 
 /** Height of the name above the feet, in source pixels (just over the head of the 48 px cell). */
 const NAME_ABOVE = 20;
@@ -66,7 +67,10 @@ export class CharacterLayer {
   readonly #things: Container;
   readonly #shown = new Map<string, CharacterSprite>();
   readonly #clips = new Map<string, Clip>();
-  readonly #reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  /** Reduced visual effects, as the settings say now (lot 3.8). */
+  get #reducedMotion(): boolean {
+    return motionReduced();
+  }
 
   constructor(assets: GameAssets, stage: GameStage, things: Container) {
     this.#assets = assets;

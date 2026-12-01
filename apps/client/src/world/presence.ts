@@ -21,7 +21,8 @@ import {
 } from '@cozy/shared';
 import { type Ticker, UPDATE_PRIORITY } from 'pixi.js';
 import type { GameAssets } from '../assets.ts';
-import { Keyboard } from '../input/keyboard.ts';
+import { effectiveBindings, Keyboard } from '../input/keyboard.ts';
+import { useSettings } from '../settings.ts';
 import { ControlsHint } from '../ui/controls-hint.ts';
 import type { PresentCharacter } from '../net/island-session.ts';
 import type { GameStage } from '../stage.ts';
@@ -55,7 +56,11 @@ export class Presence {
   readonly #send: (message: MoveMessage) => void;
   #map: CollisionMap;
   readonly #terrain: IslandTerrain;
-  readonly keyboard = new Keyboard();
+  readonly keyboard = new Keyboard(effectiveBindings(useSettings()?.current.bindings ?? {}));
+  /** Keys chosen in the settings apply at once (lot 3.8). */
+  readonly #stopSettings =
+    useSettings()?.subscribe((settings) => this.keyboard.setBindings(effectiveBindings(settings.bindings))) ??
+    (() => undefined);
   readonly #characters: CharacterLayer;
   readonly #selector: TileSelector;
   readonly #hint: ControlsHint;
@@ -265,6 +270,7 @@ export class Presence {
   }
 
   destroy(): void {
+    this.#stopSettings();
     this.#stage.app.ticker.remove(this.#tick);
     this.#stage.app.canvas.removeEventListener('pointermove', this.#pointerMove);
     this.#stage.app.canvas.removeEventListener('pointerleave', this.#pointerLeave);

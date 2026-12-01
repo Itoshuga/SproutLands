@@ -3,6 +3,7 @@
 // reduced motion, nothing flies (the inventory shows the gain).
 import { type Container, Sprite } from 'pixi.js';
 import type { GameAssets } from '../assets.ts';
+import { motionReduced } from '../settings.ts';
 
 const POP_MS = 120;
 const FLY_MS = 260;
@@ -23,7 +24,10 @@ export class Pickups {
   readonly #assets: GameAssets;
   readonly #layer: Container;
   readonly #flights: Flight[] = [];
-  readonly #reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  /** Reduced visual effects, as the settings say now (lot 3.8). */
+  get #reducedMotion(): boolean {
+    return motionReduced();
+  }
 
   constructor(assets: GameAssets, layer: Container) {
     this.#assets = assets;

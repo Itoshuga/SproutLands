@@ -7,6 +7,7 @@ import type { Content } from '@cozy/content';
 import { TILE } from '@cozy/shared';
 import { type Container, Sprite } from 'pixi.js';
 import type { GameAssets } from '../assets.ts';
+import { motionReduced } from '../settings.ts';
 
 /** Things stand slightly above the bottom of their tile, where the eye reads "on the ground". */
 export const BASE_INSET = 3;
@@ -55,7 +56,10 @@ export class ResourceLayer {
   readonly #shown = new Map<string, Shown>();
   readonly #hidden = new Set<string>();
   readonly #quiet = new Map<string, number>();
-  readonly #reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  /** Reduced visual effects, as the settings say now (lot 3.8). */
+  get #reducedMotion(): boolean {
+    return motionReduced();
+  }
   events: ResourceEvents | undefined;
 
   constructor(assets: GameAssets, content: Content, things: Container) {

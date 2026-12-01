@@ -11,6 +11,7 @@ import type { GameAssets } from '../assets.ts';
 import type { ViewRect } from './camera.ts';
 import { ModuleCache, moduleOf } from './module-cache.ts';
 import { anchorOf } from './resources.ts';
+import { motionReduced } from '../settings.ts';
 
 export interface ShownObject {
   readonly id: string;
@@ -60,7 +61,10 @@ export class ObjectLayer {
   readonly #content: Content;
   readonly #things: Container;
   readonly #cache = new ModuleCache();
-  readonly #reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  /** Reduced visual effects, as the settings say now (lot 3.8). */
+  get #reducedMotion(): boolean {
+    return motionReduced();
+  }
   readonly #standing = new Map<string, Standing>();
   /** Flat objects (paths) by tile key, and objects of every kind by key. */
   #flat = new Map<string, ShownObject>();

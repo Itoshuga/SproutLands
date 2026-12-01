@@ -4,6 +4,7 @@
 import { Container, Sprite } from 'pixi.js';
 import { TILE } from '@cozy/shared';
 import type { GameAssets } from '../assets.ts';
+import { motionReduced } from '../settings.ts';
 
 type Corner = 'tl' | 'tr' | 'bl' | 'br';
 /** Breathing period (ms): out for half of it, in for the other half. */
@@ -14,7 +15,10 @@ const GLIDE_MS = 45;
 export class TileSelector {
   readonly container = new Container();
   readonly #corners: Record<Corner, Sprite>;
-  readonly #reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  /** Reduced visual effects, as the settings say now (lot 3.8). */
+  get #reducedMotion(): boolean {
+    return motionReduced();
+  }
   #target: { x: number; y: number } | undefined;
   #x = 0;
   #y = 0;

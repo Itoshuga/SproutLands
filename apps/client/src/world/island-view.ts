@@ -26,6 +26,7 @@ import { FarmLayer } from './farm.ts';
 import { ObjectLayer } from './objects.ts';
 import { anchorOf, ResourceLayer } from './resources.ts';
 import { WaterLife } from './water-life.ts';
+import { motionReduced } from '../settings.ts';
 
 const TILESETS: Readonly<Record<TerrainLayer, string>> = {
   ground: 'terrain.soil',
@@ -70,12 +71,12 @@ export function mountIsland(
   stage: GameStage,
   island: IslandDocument,
 ): IslandView {
-  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const terrain = new IslandTerrain(island.modules);
   const camera = new Camera();
   const root = new Container();
   const ocean = new Container();
-  const water = new WaterLife(terrain, reducedMotion);
+  const water = new WaterLife(terrain);
+  let moored: AnimatedSprite | undefined;
   const ground = new Container();
   const things = new Container();
   things.sortableChildren = true;
@@ -144,7 +145,8 @@ export function mountIsland(
     boat.position.set(pierLeft + 2 * TILE + 6, (island.dock.y + 1) * TILE + 6);
     boat.zIndex = boat.y * 1000;
     boat.animationSpeed = 1000 / 60 / animation.frameMs;
-    if (!reducedMotion) boat.play();
+    if (!motionReduced()) boat.play();
+    moored = boat;
     things.addChild(boat);
   }
 
@@ -213,7 +215,12 @@ export function mountIsland(
     arrival = false; // the render of this first frame builds every chunk's cache
     elapsed += ticker.deltaMS;
     const next = Math.floor(elapsed / oceanAnimation.animation.frameMs) % oceanAnimation.frames.length;
-    if (next !== oceanFrame && !reducedMotion) {
+    // Reduced effects (a setting that may change while playing): still water, a still boat.
+    if (moored && moored.playing === motionReduced()) {
+      if (moored.playing) moored.stop();
+      else moored.play();
+    }
+    if (next !== oceanFrame && !motionReduced()) {
       oceanFrame = next;
       const texture = oceanAnimation.frames[next];
       if (texture) for (const child of ocean.children) (child as Sprite).texture = texture;

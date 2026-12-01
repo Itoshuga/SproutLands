@@ -3,6 +3,7 @@
 // One source pixel each, on whole pixels (crisp), a little gravity and a quick fade; a few at a time, never
 // enough to hide the game. None at all when the player asked for reduced motion.
 import { type Container, Sprite, Texture } from 'pixi.js';
+import { motionReduced } from '../settings.ts';
 
 interface Particle {
   readonly sprite: Sprite;
@@ -20,7 +21,10 @@ const GRAVITY = 160;
 export class Particles {
   readonly #layer: Container;
   readonly #live: Particle[] = [];
-  readonly #reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  /** Reduced visual effects, as the settings say now (lot 3.8). */
+  get #reducedMotion(): boolean {
+    return motionReduced();
+  }
 
   constructor(layer: Container) {
     this.#layer = layer;

@@ -4,8 +4,10 @@ import type { Content } from '@cozy/content';
 import type { IslandDocument } from '@cozy/shared';
 import type { GameAssets } from '../assets.ts';
 import type { Sounds } from '../audio/sound-board.ts';
+import type { SettingsStore } from '../settings.ts';
 import type { GameStage } from '../stage.ts';
 import type { MenuPanel } from '../ui/menu-panel.ts';
+import { SettingsPanel } from '../ui/settings-panel.ts';
 import { type IslandView, mountIsland } from '../world/island-view.ts';
 
 export interface Game {
@@ -13,6 +15,7 @@ export interface Game {
   readonly stage: GameStage;
   readonly content: Content;
   readonly sounds: Sounds;
+  readonly settings: SettingsStore;
   world: IslandView;
 }
 
@@ -27,6 +30,19 @@ export function show(next: MenuPanel): void {
 export function hideMenu(): void {
   current?.destroy();
   current = undefined;
+}
+/** The menu shown now, if any. */
+export const currentMenu = (): MenuPanel | undefined => current;
+
+/** The settings over the current screen (lot 3.8); `back` is called once they are closed. */
+export function openSettings(game: Game, back: () => void): SettingsPanel {
+  hideMenu();
+  const panel: SettingsPanel = new SettingsPanel(game.assets, game.stage, game.sounds, game.settings, () => {
+    panel.destroy();
+    back();
+  });
+  panel.open();
+  return panel;
 }
 
 export function showIsland(game: Game, island: IslandDocument): void {

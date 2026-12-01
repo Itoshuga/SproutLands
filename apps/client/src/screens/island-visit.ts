@@ -19,6 +19,7 @@ import { MenuPanel } from '../ui/menu-panel.ts';
 import { itemName } from '../ui/slot-view.ts';
 import { COLOURS, FONTS, Label } from '../ui/text.ts';
 import { Toolbar } from '../ui/toolbar.ts';
+import type { SettingsPanel } from '../ui/settings-panel.ts';
 import { WorkbenchPanel } from '../ui/workbench-panel.ts';
 import { ActionController } from '../world/actions.ts';
 import type { ShownCrop, ShownSoil } from '../world/farm.ts';
@@ -26,7 +27,7 @@ import type { ShownObject } from '../world/objects.ts';
 import { Presence } from '../world/presence.ts';
 import type { ShownResource } from '../world/resources.ts';
 import { accessMenu } from './access.ts';
-import { type Game, hideMenu, show, showIsland } from './screen.ts';
+import { currentMenu, type Game, hideMenu, openSettings, show, showIsland } from './screen.ts';
 
 export interface VisitExits {
   home(message?: string): void;
@@ -62,8 +63,10 @@ export async function enterIsland(
     bag?: BagPanel;
     workbench?: WorkbenchPanel;
     chest?: ChestPanel;
-    leaveButton?: Button;
-    accessButton?: Button;
+    menuButton?: Button;
+    settings?: SettingsPanel | undefined;
+    /** Forgets the game menu and what it opened (the connection dropped: the lost panel replaces them). */
+    resetOverlay?: () => void;
     visitorHint?: Label;
     role?: RoleMessage;
     onRole?: (message: RoleMessage) => void;
@@ -98,8 +101,8 @@ export async function enterIsland(
     visit.workbench?.destroy();
     visit.chest?.destroy();
     visit.presence?.destroy();
-    visit.leaveButton?.destroy();
-    visit.accessButton?.destroy();
+    visit.menuButton?.destroy();
+    visit.settings?.destroy();
     visit.visitorHint?.destroy();
     visit.unsubscribe?.();
   };
@@ -143,6 +146,9 @@ export async function enterIsland(
     },
     onReconnecting() {
       if (visit.presence) visit.presence.paused = true;
+      visit.settings?.destroy();
+      visit.settings = undefined;
+      visit.resetOverlay?.();
       show(
         new MenuPanel(game.assets, game.stage, {
           title: t('game.lost.title'),
@@ -286,10 +292,15 @@ export async function enterIsland(
       presence.paused = true;
     }
   });
+  // Escape: closes what is open (a panel, the access screens, the game menu), or opens the game menu.
   presence.keyboard.onPress('cancel', () => {
-    bag.close();
-    workbench.close();
-    chest.close();
+    if (bag.isOpen || workbench.isOpen || chest.isOpen) {
+      bag.close();
+      workbench.close();
+      chest.close();
+    } else if (overlay === 'access') openGameMenu();
+    else if (overlay === 'menu') closeGameMenu();
+    else if (!currentMenu()) openGameMenu();
   });
   const wheel = (event: WheelEvent): void => {
     if (bag.isOpen || workbench.isOpen || chest.isOpen || event.deltaY === 0) return;
@@ -302,38 +313,76 @@ export async function enterIsland(
   if (visit.latest.farm) actions.setFarm(visit.latest.farm.soil, visit.latest.farm.crops);
   if (visit.latest.objects) actions.setObjects(visit.latest.objects);
   if (visit.latest.slots) actions.setSlots(visit.latest.slots);
-  const leaveButton = new Button(game.assets, t('island.leave'), 70, () => void session.leave().then(() => end()));
-  visit.leaveButton = leaveButton;
-  game.stage.ui.addChild(leaveButton);
-  // Access (lot 3.7): codes and members for who may invite or manage; a word for visitors.
-  const accessButton = new Button(game.assets, t('access.button'), 70, () => {
+  // The game menu (lot 3.8): resume, settings, access (codes and members, lot 3.7, for who may invite or
+  // manage), leave. The game keeps running behind it: the island is shared, nothing is paused but the player.
+  let overlay: 'menu' | 'access' | 'settings' | undefined;
+  let gameMenu: MenuPanel | undefined;
+  const resume = (): void => {
+    overlay = undefined;
+    presence.paused = false;
+  };
+  const closeGameMenu = (): void => {
+    if (gameMenu && currentMenu() === gameMenu) hideMenu();
+    gameMenu = undefined;
+    resume();
+  };
+  const openGameMenu = (): void => {
+    if (bag.isOpen || workbench.isOpen || chest.isOpen || visit.ended) return;
+    const permissions = visit.role?.permissions ?? 0;
     presence.paused = true;
-    show(
-      accessMenu(game, island.islandId, visit.role?.permissions ?? 0, () => {
-        hideMenu();
-        presence.paused = false;
-      }),
-    );
+    overlay = 'menu';
+    gameMenu = new MenuPanel(game.assets, game.stage, {
+      title: island.islandName,
+      body: t('menu.body'),
+      buttons: [
+        { label: t('menu.resume'), action: closeGameMenu },
+        {
+          label: t('settings.button'),
+          action: () => {
+            overlay = 'settings';
+            visit.settings = openSettings(game, () => {
+              visit.settings = undefined;
+              openGameMenu();
+            });
+          },
+        },
+        ...(can(permissions, 'invite') || can(permissions, 'manage')
+          ? [
+              {
+                label: t('access.button'),
+                action: () => {
+                  overlay = 'access';
+                  show(accessMenu(game, island.islandId, permissions, openGameMenu));
+                },
+              },
+            ]
+          : []),
+        { label: t('menu.leave'), action: () => void session.leave().then(() => end()) },
+      ],
+    });
+    show(gameMenu);
+  };
+  visit.resetOverlay = () => {
+    overlay = undefined;
+    gameMenu = undefined;
+  };
+  const menuButton = new Button(game.assets, t('menu.button'), 70, () => {
+    if (overlay === 'menu') closeGameMenu();
+    else if (!currentMenu()) openGameMenu();
   });
-  accessButton.visible = false;
-  accessButton.element.hidden = true;
-  visit.accessButton = accessButton;
+  menuButton.element.setAttribute('aria-keyshortcuts', 'Escape');
+  visit.menuButton = menuButton;
   const visitorHint = new Label(game.assets, t('visitor.hint'), FONTS.body, COLOURS.light);
   visitorHint.visible = false;
   visit.visitorHint = visitorHint;
-  game.stage.ui.addChild(accessButton, visitorHint);
+  game.stage.ui.addChild(menuButton, visitorHint);
   visit.onRole = (role) => {
-    const shown = can(role.permissions, 'invite') || can(role.permissions, 'manage');
-    accessButton.visible = shown;
-    accessButton.element.hidden = !shown;
     visitorHint.visible = role.role === 'visitor';
   };
   if (visit.role) visit.onRole(visit.role);
   const stopLayout = game.stage.onResize(({ width, uiScale }) => {
-    leaveButton.scale.set(uiScale);
-    leaveButton.position.set(width - (70 + 8) * uiScale, 8 * uiScale);
-    accessButton.scale.set(uiScale);
-    accessButton.position.set(width - (70 + 8) * uiScale, (8 + 27 + 4) * uiScale);
+    menuButton.scale.set(uiScale);
+    menuButton.position.set(width - (70 + 8) * uiScale, 8 * uiScale);
     visitorHint.scale.set(uiScale);
     visitorHint.position.set(width - (visitorHint.textWidth + 8) * uiScale, (8 + 27 + 6) * uiScale);
   });
