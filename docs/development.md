@@ -143,6 +143,11 @@ Il écrit `build/perf/report.md` (tableau et détails), `report.json` et `metric
 
 - Se déplacer : touches **ZQSD** en AZERTY, **WASD** en QWERTY (mêmes touches physiques), ou les flèches. **Maj** pour courir.
 - La case sélectionnée suit le pointeur quand il est à portée (une case autour du personnage) ; sinon, c'est la case devant le personnage.
+- **Utiliser** l'emplacement choisi sur la case sélectionnée : **E**, **Espace** ou un clic. Cueillir se fait à main nue, quel que soit l'objet tenu.
+- **Barre d'outils** : touches **1** à **8** (rangée des chiffres ou pavé numérique), molette, ou clic sur une case.
+- **Sac** : **I** ou **B** pour l'ouvrir ou le fermer, **Échap** pour lâcher ce qui est tenu, puis pour fermer.
+  - À la souris, glisser une pile pour la déplacer ; clic droit ou Maj pour n'en prendre que la moitié.
+  - Au clavier, **Tab** passe d'une case à l'autre. **Entrée** prend une pile (la moitié avec Maj), puis la pose sur la case choisie ensuite.
 - **Simuler un réseau dégradé** (développement seulement) : ajouter `?net=150,2` à l'adresse du jeu, pour 150 ms d'aller-retour et 2 % de paquets perdus puis retransmis comme en TCP, dans les deux sens.
 - **Sonde de développement** : dans la console du navigateur, `__cozyPresence()` donne :
   - la position prédite et celle confirmée par le serveur ;
