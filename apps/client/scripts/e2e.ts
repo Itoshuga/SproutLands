@@ -239,6 +239,13 @@ try {
     return a.pending === 0 && a.slots.some((s) => s?.item === 'item.stone') ? a : undefined;
   });
   await page.screenshot({ path: `${outDir}/5b-picked.png` });
+  // The connection drops (the network goes away): the player is told at once; it comes back, and the SDK
+  // reconnects to the same seat on its own: the panel goes and the game goes on (the later steps need it).
+  await page.context().setOffline(true);
+  await page.waitForSelector('#a11y h2:text("Connexion perdue")', { state: 'attached', timeout: 10_000 });
+  await page.screenshot({ path: `${outDir}/5b2-dropped.png` });
+  await page.context().setOffline(false);
+  await page.waitForSelector('#a11y h2:text("Connexion perdue")', { state: 'detached', timeout: 20_000 });
   if (picked.slots.filter((s) => s?.item === 'item.stone').length !== 1)
     throw new Error('the pebble gave more than one stone');
   await page.mouse.move(4, 4);
@@ -573,7 +580,7 @@ try {
 
   if (errors.length > 0) throw new Error(`Browser errors:\n  - ${errors.join('\n  - ')}`);
   console.log(
-    `E2E passed: link followed, island created once (asked twice), home after reload, island entered, walked on at 150 ms and 2 % loss (pebble picked once, toolbar and bag by keyboard, oak felled with the axe, a plot tilled, sown and watered, planks and a path made at the workbench, the path laid and taken back, prediction confirmed, a friend invited as a visitor who changed nothing and was sent home when removed, crisp pixels, no pop-in at the edges), left, signed out (screenshots in build/client/)`,
+    `E2E passed: link followed, island created once (asked twice), home after reload, island entered, walked on at 150 ms and 2 % loss (pebble picked once, a dropped connection resumed on the same seat, toolbar and bag by keyboard, oak felled with the axe, a plot tilled, sown and watered, planks and a path made at the workbench, the path laid and taken back, prediction confirmed, a friend invited as a visitor who changed nothing and was sent home when removed, crisp pixels, no pop-in at the edges), left, signed out (screenshots in build/client/)`,
   );
 } catch (error) {
   // The page as it was, and the server's side of the story (local test accounts only; the mail key is blanked).
