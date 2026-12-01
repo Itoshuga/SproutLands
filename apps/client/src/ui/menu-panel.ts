@@ -3,7 +3,7 @@
 import { Container, type NineSliceSprite } from 'pixi.js';
 import type { GameAssets } from '../assets.ts';
 import type { GameStage, StageMetrics } from '../stage.ts';
-import { Button, panel, TextField } from './kit.ts';
+import { Button, panel, semanticLayer, TextField } from './kit.ts';
 import { COLOURS, FONTS, Label } from './text.ts';
 
 export interface MenuSpec {
@@ -25,6 +25,8 @@ export class MenuPanel {
   readonly fields: TextField[];
   readonly buttons: Button[];
   readonly #message: Label;
+  readonly #text: HTMLElement;
+  readonly #spoken: HTMLElement;
   readonly #background: NineSliceSprite;
   readonly #unsubscribe: () => void;
   readonly #fieldTops: number[] = [];
@@ -33,6 +35,18 @@ export class MenuPanel {
   #metrics: StageMetrics | undefined;
 
   constructor(assets: GameAssets, stage: GameStage, spec: MenuSpec) {
+    // What the canvas shows, readable by assistive technologies too: a heading, the text, and the message
+    // line announced as it changes. Placed before the fields and buttons, in reading order.
+    this.#text = document.createElement('section');
+    const heading = document.createElement('h2');
+    heading.textContent = spec.title;
+    const paragraph = document.createElement('p');
+    paragraph.textContent = spec.body;
+    this.#spoken = document.createElement('p');
+    this.#spoken.setAttribute('role', 'status');
+    this.#spoken.setAttribute('aria-live', 'polite');
+    this.#text.append(heading, paragraph, this.#spoken);
+    semanticLayer().append(this.#text);
     const inner = WIDTH - 2 * PADDING;
     const title = new Label(assets, spec.title, FONTS.title, COLOURS.ink, inner);
     const body = new Label(assets, spec.body, FONTS.body, COLOURS.ink, inner);
@@ -66,6 +80,7 @@ export class MenuPanel {
   /** Shows a message above the buttons (empty hides it); the panel grows to hold every line. */
   setMessage(text: string): void {
     this.#message.setText(text);
+    this.#spoken.textContent = text;
     this.#arrange();
     if (this.#metrics) this.#layout(this.#metrics);
   }
@@ -104,6 +119,7 @@ export class MenuPanel {
   }
 
   destroy(): void {
+    this.#text.remove();
     this.#unsubscribe();
     this.fields.forEach((f) => f.destroy());
     this.buttons.forEach((b) => b.destroy());
