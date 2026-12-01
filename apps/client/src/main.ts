@@ -267,6 +267,7 @@ function loadingBar(stage: GameStage): { set(ratio: number): void; destroy(): vo
 
 async function main(): Promise<void> {
   const stage = await GameStage.create(document.body);
+  if (import.meta.env.DEV) void import('./dev/frame-probe.ts').then((probe) => probe.installFrameProbe(stage.app));
   const bar = loadingBar(stage);
   const assets = await loadAssets((ratio) => bar.set(ratio));
   bar.destroy();

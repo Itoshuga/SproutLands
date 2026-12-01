@@ -2,6 +2,21 @@
 // Hypothesis H-09 (decision log): extension radius R = 3, i.e. 7 × 7 = 49 modules of 10 × 10 tiles, and a
 // heavily built island. The figures are deliberately pessimistic; revisit them when phase 4 sets R.
 // The document follows the shape of data-model §3. Deterministic: the same seed gives the same document.
+import {
+  decodeLayer,
+  encodeLayer,
+  footprintTiles,
+  type IslandDocument,
+  type IslandModule,
+  IslandTerrain,
+  MODULE_SIZE,
+  moduleKey,
+  parseModuleKey,
+  type PlacedThing,
+  type PlacementCatalog,
+  TERRAIN_LAYERS,
+  type TerrainLayer,
+} from '@cozy/shared';
 
 export const MAX_ISLAND = {
   radius: 3,
@@ -100,4 +115,92 @@ export function fullInventory(seed: number): Record<string, number> {
   return Object.fromEntries(
     Array.from({ length: MAX_ISLAND.inventorySlots }, (_, i) => [`item.slot${i}`, 1 + Math.floor(next() * 99)]),
   );
+}
+
+/**
+ * The same hypothesis (H-09) in the island document format the game actually serves (schema v1, lot 2.3):
+ * 7 × 7 modules of land (4,900 tiles, three terrain layers), MAX_ISLAND.resources trees, bushes, rocks and
+ * flowers, and lilies around it. A valid document: the real room loads it and the real client draws it.
+ * Crops, objects and chests are not in schema v1 yet; they will join it with phase 3.
+ */
+export function maxIslandV1(catalog: PlacementCatalog, defs: readonly string[], seed = 1): IslandDocument {
+  const next = random(seed);
+  const span = (2 * MAX_ISLAND.radius + 1) * MODULE_SIZE;
+  const min = -MAX_ISLAND.radius * MODULE_SIZE;
+  const max = min + span - 1;
+  // Grass inside a one-tile sandy shore; dark grass patches inside the grass, with a one-tile margin.
+  const patches = Array.from({ length: 24 }, () => ({
+    x: min + 4 + Math.floor(next() * (span - 8)),
+    y: min + 4 + Math.floor(next() * (span - 8)),
+    r: 1.5 + next() * 2.5,
+  }));
+  const layerAt = (layer: TerrainLayer, x: number, y: number): boolean => {
+    if (layer === 'ground') return true;
+    const inner = layer === 'grass' ? 1 : 2;
+    if (x < min + inner || x > max - inner || y < min + inner || y > max - inner) return false;
+    if (layer === 'grass') return true;
+    return patches.some((p) => (x - p.x) ** 2 + (y - p.y) ** 2 <= p.r * p.r);
+  };
+  const modules: Record<string, IslandModule> = {};
+  for (let my = -MAX_ISLAND.radius; my <= MAX_ISLAND.radius; my++) {
+    for (let mx = -MAX_ISLAND.radius; mx <= MAX_ISLAND.radius; mx++) {
+      const terrain = Object.fromEntries(
+        TERRAIN_LAYERS.map((layer) => {
+          const cells = Array.from({ length: MODULE_SIZE * MODULE_SIZE }, (_, i) =>
+            layerAt(layer, mx * MODULE_SIZE + (i % MODULE_SIZE), my * MODULE_SIZE + Math.floor(i / MODULE_SIZE)),
+          );
+          return [layer, encodeLayer(cells)];
+        }),
+      ) as Record<TerrainLayer, string>;
+      modules[moduleKey(mx, my)] = { templateId: mx === 0 && my === 0 ? 'module.start' : 'module.perf', terrain };
+    }
+  }
+  // Dark grass must have grass on all 8 sides: drop the patch cells that would break the rule.
+  const terrain = new IslandTerrain(modules);
+  for (const key of Object.keys(modules)) {
+    const at = parseModuleKey(key);
+    const module = modules[key];
+    if (!at || !module) continue;
+    const dark = decodeLayer(module.terrain.darkGrass).map((on, i) => {
+      const x = at.mx * MODULE_SIZE + (i % MODULE_SIZE);
+      const y = at.my * MODULE_SIZE + Math.floor(i / MODULE_SIZE);
+      return on && [-1, 0, 1].every((dy) => [-1, 0, 1].every((dx) => terrain.has('grass', x + dx, y + dy)));
+    });
+    modules[key] = { ...module, terrain: { ...module.terrain, darkGrass: encodeLayer(dark) } };
+  }
+
+  const dock = { x: max, y: 4, facing: 'east' as const };
+  const spawn = { x: max - 3, y: 4 };
+  const occupied = new Set<string>([`${spawn.x},${spawn.y}`, `${dock.x},${dock.y}`]);
+  const final = new IslandTerrain(modules);
+  const resources: PlacedThing[] = [];
+  let n = 0;
+  for (let attempt = 0; resources.length < MAX_ISLAND.resources && attempt < 50_000; attempt++) {
+    const def = defs[Math.floor(next() * defs.length)] ?? '';
+    const rule = catalog(def);
+    if (!rule || rule.on === 'water') continue;
+    const thing = { x: min + Math.floor(next() * span), y: min + Math.floor(next() * span) };
+    const tiles = footprintTiles(thing, rule);
+    if (tiles.some((t) => occupied.has(`${t.x},${t.y}`) || !final.has(rule.on as TerrainLayer, t.x, t.y))) continue;
+    for (const t of tiles) occupied.add(`${t.x},${t.y}`);
+    resources.push({ id: `perf-r${++n}`, def, ...thing });
+  }
+  // Lilies on the water along the shore, within reach of the land.
+  const decor: PlacedThing[] = [];
+  for (let i = 0; i < 60; i++) {
+    const side = Math.floor(next() * 4);
+    const along = min + Math.floor(next() * span);
+    const off = 1 + Math.floor(next() * 3);
+    const at = [
+      { x: along, y: min - off },
+      { x: along, y: max + off },
+      { x: min - off, y: along },
+      { x: max + off, y: along },
+    ][side] ?? { x: min - 1, y: min - 1 };
+    if (Math.abs(at.y - dock.y) <= 1 && at.x > max) continue; // keep the pier and the boat in open water
+    if (occupied.has(`${at.x},${at.y}`)) continue;
+    occupied.add(`${at.x},${at.y}`);
+    decor.push({ id: `perf-d${i}`, def: next() < 0.5 ? 'decor.lily' : 'decor.lily-flower', ...at });
+  }
+  return { schemaVersion: 1, contentVersion: '0.0.0', spawn, dock, modules, resources, decor };
 }

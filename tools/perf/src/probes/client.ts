@@ -1,22 +1,34 @@
-// Client budgets: frame times and memory in Chromium at 1920×1080 with the CPU throttled ×4 (architecture
-// §15, control level 1). Until the game client exists (phase 2), it measures the PixiJS rendering spike:
-// the 10 × 10 island, animated water and 100 animated entities.
+// Client budgets on the real game client (lot 2.6), in Chromium at 1920×1080 (architecture §15):
+// - frames: the player on an island of the largest planned size (H-09) with seven bots walking around,
+//   the player walking and running too (the camera scrolls), CPU throttled ×4 on the real GPU, then with
+//   software WebGL (SwiftShader), the pessimistic stand-in of an integrated GPU (D-11);
+// - memory: JavaScript heap after the measurement plus the atlas textures;
+// - initial download: the production build, every byte until the sign-in screen answers, compressed.
+// The game server and the bots are real (game-harness.ts); the HTTP API is answered by the probe (signed-in
+// player, tickets straight from the database): sign-in is not what is measured.
 import { existsSync, readFileSync } from 'node:fs';
-import { chromium } from 'playwright';
-import { createServer } from 'vite';
+import { brotliCompressSync, constants } from 'node:zlib';
+import { chromium, type Page } from 'playwright';
+import { build, createServer, preview } from 'vite';
+import { Bot } from '../bots.ts';
+import { type Harness, startHarness } from '../game-harness.ts';
 import { type Probe, round } from '../probe.ts';
 
-const WARMUP_MS = 2_000;
+const WARMUP_MS = 3_000;
 const MEASURE_MS = 10_000;
 const CPU_THROTTLING = 4;
+const VIEWPORT = { width: 1920, height: 1080 };
 
-interface SpikeFrameStats {
+interface FrameStats {
   frames: number;
   fps: number;
   medianMs: number;
+  p95Ms: number;
   p99Ms: number;
-  workP99Ms: number;
+  maxMs: number;
   over20Ms: number;
+  workMedianMs: number;
+  workP99Ms: number;
   drawCallsPerFrame: number;
   heapMb: number | null;
 }
@@ -26,28 +38,145 @@ interface SpikeFrameStats {
 const HARDWARE_GPU = ['--enable-gpu', '--ignore-gpu-blocklist', '--use-angle=d3d11', '--enable-precise-memory-info'];
 const SOFTWARE_GPU = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--enable-precise-memory-info'];
 
-async function measure(
+const port = (): number => 20000 + Math.floor(Math.random() * 20000);
+
+/** The player on the island, walking a loop (right, down, left running, up) until `walking.stop`. */
+async function walkAround(page: Page, walking: { stop: boolean }): Promise<void> {
+  const legs = [
+    { key: 'KeyD', ms: 1500 },
+    { key: 'KeyS', ms: 1000 },
+    { key: 'KeyA', ms: 1500, run: true },
+    { key: 'KeyW', ms: 1000 },
+  ];
+  for (let i = 0; !walking.stop; i++) {
+    const leg = legs[i % legs.length];
+    if (!leg) continue;
+    if (leg.run) await page.keyboard.down('ShiftLeft');
+    await page.keyboard.down(leg.key);
+    await page.waitForTimeout(leg.ms);
+    await page.keyboard.up(leg.key);
+    if (leg.run) await page.keyboard.up('ShiftLeft');
+  }
+}
+
+async function measureOnIsland(
   url: string,
+  harness: Harness,
   args: string[],
   cpuThrottling: number,
-): Promise<{ stats: SpikeFrameStats; renderer: string }> {
+  screenshot?: string,
+): Promise<{ stats: FrameStats; renderer: string }> {
+  const island = harness.islands[0];
+  if (!island) throw new Error('no island');
   const browser = await chromium.launch({ args });
   try {
-    const context = await browser.newContext({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 });
+    const context = await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: 1 });
     const page = await context.newPage();
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
+    const player = {
+      characterId: island.owner.characterId,
+      characterName: island.owner.characterName,
+      islandId: island.islandId,
+      islandName: island.islandName,
+    };
+    await page.route('**/api/me', (route) =>
+      route.fulfill({ json: { signedIn: true, email: 'perf@example.invalid', player } }),
+    );
+    await page.route('**/api/game/ticket', async (route) =>
+      route.fulfill({ json: { ticket: await harness.ticket(island.owner.accountId, island.islandId) } }),
+    );
     await page.goto(url);
-    await page.waitForFunction(() => window.spike !== undefined, undefined, { timeout: 30_000 });
-    const renderer = await page.evaluate(() => window.spike?.renderer ?? '?');
+    await page.waitForSelector('#a11y button:text("Entrer sur l’île")', { timeout: 60_000 });
+    await page.focus('#a11y button:text("Entrer sur l’île")');
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('#a11y button:text("Quitter")', { timeout: 30_000 });
+    await page.waitForFunction(() => window.__cozyFrames !== undefined);
+    const renderer = await page.evaluate(() => {
+      const gl = document.createElement('canvas').getContext('webgl2');
+      const info = gl?.getExtension('WEBGL_debug_renderer_info');
+      return gl && info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : '?';
+    });
     const cdp = await context.newCDPSession(page);
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: cpuThrottling });
+    const walking = { stop: false };
+    const walk = walkAround(page, walking);
     await page.waitForTimeout(WARMUP_MS);
-    const stats = (await page.evaluate((ms) => window.spike?.measure(ms), MEASURE_MS)) as SpikeFrameStats | undefined;
-    if (!stats || errors.length > 0) throw new Error(`rendering spike failed: ${errors.join('; ') || 'no API'}`);
+    const stats = (await page.evaluate((ms) => window.__cozyFrames?.measure(ms), MEASURE_MS)) as FrameStats | undefined;
+    walking.stop = true;
+    await walk;
+    if (screenshot) await page.screenshot({ path: screenshot }); // to check the picture by eye
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+    // Leave on purpose: a dropped connection would keep the seat for 30 s and refuse the next run.
+    await page.focus('#a11y button:text("Quitter")');
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('#a11y button:text("Entrer sur l’île")');
+    if (!stats || errors.length > 0) throw new Error(`game client failed: ${errors.join('; ') || 'no frame probe'}`);
     return { stats, renderer };
   } finally {
     await browser.close();
+  }
+}
+
+const COMPRESSIBLE = /javascript|css|json|html|svg|xml|text/;
+
+/** Bytes downloaded by the production build until the sign-in screen answers, compressed as served. */
+async function initialDownload(
+  clientRoot: string,
+  outDir: string,
+): Promise<{ mb: number; files: { url: string; type: string; raw: number; compressed: number }[]; ms: number }> {
+  // A real production build: the dev server started before set NODE_ENV=development for the whole
+  // process, which would make this a development build (frame probe included, unminified).
+  const nodeEnv = process.env['NODE_ENV'];
+  process.env['NODE_ENV'] = 'production';
+  await build({
+    mode: 'production',
+    root: clientRoot,
+    configFile: `${clientRoot}vite.config.ts`,
+    logLevel: 'warn',
+    build: { outDir, emptyOutDir: true },
+  });
+  if (nodeEnv === undefined) delete process.env['NODE_ENV'];
+  else process.env['NODE_ENV'] = nodeEnv;
+  const server = await preview({
+    root: clientRoot,
+    configFile: `${clientRoot}vite.config.ts`,
+    logLevel: 'warn',
+    build: { outDir },
+    preview: { host: '127.0.0.1', port: port(), strictPort: false },
+  });
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: VIEWPORT });
+    await page.route('**/api/me', (route) => route.fulfill({ json: { signedIn: false } }));
+    const files: { url: string; type: string; raw: number; compressed: number }[] = [];
+    const pending: Promise<void>[] = [];
+    page.on('response', (response) => {
+      if (response.url().includes('/api/')) return;
+      pending.push(
+        response.body().then(
+          (body) => {
+            const type = response.headers()['content-type'] ?? '';
+            // Text is served compressed (brotli); PNG and Opus are compressed already.
+            const compressed = COMPRESSIBLE.test(type)
+              ? brotliCompressSync(body, { params: { [constants.BROTLI_PARAM_QUALITY]: 11 } }).length
+              : body.length;
+            files.push({ url: new URL(response.url()).pathname, type, raw: body.length, compressed });
+          },
+          () => undefined,
+        ),
+      );
+    });
+    const started = performance.now();
+    await page.goto(server.resolvedUrls?.local[0] ?? '');
+    await page.waitForSelector('input.field', { timeout: 30_000 });
+    const ms = performance.now() - started;
+    await Promise.all(pending);
+    const mb = files.reduce((n, f) => n + f.compressed, 0) / 1048576;
+    return { mb, files: files.sort((a, b) => b.compressed - a.compressed), ms };
+  } finally {
+    await browser.close();
+    await server.close();
   }
 }
 
@@ -61,34 +190,63 @@ export const clientProbe: Probe = {
     'client.memory',
     'client.initialLoad',
   ],
-  requires: 'atlas construit (`pnpm assets:build`, packs sous licence)',
+  requires: 'atlas construit (`pnpm assets:build`, packs sous licence) et PostgreSQL',
   async run(repoRoot) {
     const atlasPath = `${repoRoot}build/assets/atlas.json`;
     if (!existsSync(atlasPath)) throw new Error('build/assets/atlas.json is missing: run `pnpm assets:build` first');
     const atlas = JSON.parse(readFileSync(atlasPath, 'utf8')) as { width: number; height: number };
     const textureMb = (atlas.width * atlas.height * 4) / 1048576;
+    const clientRoot = `${repoRoot}apps/client/`;
 
-    const spikeRoot = `${repoRoot}spikes/rendering/`;
+    const harness = await startHarness({ islands: 1, visitorsPerIsland: 7, graceMs: 60_000 });
+    const bots: Bot[] = [];
     const server = await createServer({
-      root: spikeRoot,
-      configFile: `${spikeRoot}vite.config.ts`,
+      root: clientRoot,
+      configFile: `${clientRoot}vite.config.ts`,
       logLevel: 'warn',
-      server: { port: 20000 + Math.floor(Math.random() * 20000), strictPort: false },
+      server: {
+        port: port(),
+        strictPort: false,
+        proxy: {
+          '/game': {
+            target: `http://127.0.0.1:${harness.port}`,
+            ws: true,
+            rewrite: (path) => path.replace(/^\/game/, ''),
+          },
+        },
+      },
     });
-    await server.listen();
-    const url = `${server.resolvedUrls?.local[0] ?? ''}pixi.html?zoom=4&entities=100&lowres=1`; // ADR 0011: world at source-pixel resolution
     try {
-      const { stats, renderer } = await measure(url, HARDWARE_GPU, CPU_THROTTLING);
-      const software = await measure(url, SOFTWARE_GPU, 1);
-      const source = 'essai de rendu PixiJS (île 10 × 10, 100 entités, basse résolution), CPU ×4';
+      const island = harness.islands[0];
+      if (!island) throw new Error('no island');
+      for (const visitor of island.visitors) {
+        const bot = new Bot(`http://127.0.0.1:${harness.port}`);
+        await bot.join(island.islandId, await harness.ticket(visitor.accountId, island.islandId));
+        bot.walk();
+        bots.push(bot);
+      }
+      await server.listen();
+      const url = server.resolvedUrls?.local[0] ?? '';
+      const { stats, renderer } = await measureOnIsland(
+        url,
+        harness,
+        HARDWARE_GPU,
+        CPU_THROTTLING,
+        `${repoRoot}build/perf/client-island.png`,
+      );
+      const software = await measureOnIsland(url, harness, SOFTWARE_GPU, 1);
+      // Last: the production build changes NODE_ENV for the whole process while it runs.
+      const download = await initialDownload(clientRoot, `${repoRoot}build/perf/dist`);
+      const source = `vrai client, île maximale H-09, 8 joueurs qui marchent, caméra en mouvement, CPU ×${CPU_THROTTLING}`;
+      const top = download.files.slice(0, 6).map((f) => `${f.url} ${round(f.compressed / 1024)} Ko`);
       return {
         measurements: {
           'client.frame.p50': { value: stats.medianMs, source },
           'client.frame.p99': { value: stats.p99Ms, source, note: `${stats.over20Ms} frames > 20 ms` },
-          'client.work.p99': { value: stats.workP99Ms, source },
+          'client.work.p99': { value: stats.workP99Ms, source, note: `médiane ${stats.workMedianMs} ms` },
           'client.frame.p99.softwareGpu': {
             value: software.stats.p99Ms,
-            source: 'essai de rendu PixiJS (basse résolution), rendu GPU logiciel SwiftShader, CPU ×1',
+            source: 'vrai client, île maximale H-09, 8 joueurs, rendu GPU logiciel SwiftShader, CPU ×1',
             note: `médiane ${software.stats.medianMs} ms ; ${software.stats.over20Ms} frames > 20 ms`,
           },
           ...(stats.heapMb === null
@@ -97,30 +255,40 @@ export const clientProbe: Probe = {
                 'client.memory': {
                   value: stats.heapMb + textureMb,
                   source,
-                  note: `tas ${round(stats.heapMb)} Mo + textures ${round(textureMb)} Mo`,
+                  note: `tas ${round(stats.heapMb)} Mo (développement) + textures ${round(textureMb)} Mo`,
                 },
               }),
+          'client.initialLoad': {
+            value: download.mb,
+            source: 'build de production, jusqu’à l’écran de connexion interactif',
+            note: `${download.files.length} fichiers, texte compressé en brotli ; ≈ ${round((download.mb * 8.39) / 50)} s à 50 Mbit/s hors latence`,
+          },
         },
-        notMeasured: {
-          'client.initialLoad':
-            'aucun client joueur avant la phase 2 ; le poids de l’essai ne serait pas représentatif',
-          ...(stats.heapMb === null ? { 'client.memory': 'API mémoire indisponible dans ce navigateur' } : {}),
-        },
+        notMeasured: stats.heapMb === null ? { 'client.memory': 'API mémoire indisponible dans ce navigateur' } : {},
         details: {
           measureMs: MEASURE_MS,
           textureMb: round(textureMb),
           hardwareGpu: { renderer, cpuThrottling: CPU_THROTTLING, ...stats },
           softwareGpu: { renderer: software.renderer, cpuThrottling: 1, ...software.stats },
+          initialDownload: {
+            mb: round(download.mb),
+            rawMb: round(download.files.reduce((n, f) => n + f.raw, 0) / 1048576),
+            files: download.files.length,
+            largest: top,
+            localMs: Math.round(download.ms),
+          },
         },
       };
     } finally {
+      await Promise.all(bots.map((bot) => bot.leave()));
       await server.close();
+      await harness.close();
     }
   },
 };
 
 declare global {
   interface Window {
-    spike?: { renderer: string; measure(durationMs: number): Promise<unknown> };
+    __cozyFrames?: { measure(durationMs: number): Promise<unknown> };
   }
 }

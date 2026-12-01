@@ -8,7 +8,7 @@ export interface ProbeResult {
 }
 
 export interface Probe {
-  readonly name: 'client' | 'server' | 'network';
+  readonly name: 'client' | 'server' | 'game';
   /** Budgets this probe is responsible for (reported as "probe not run" when it is skipped). */
   readonly budgets: readonly BudgetId[];
   readonly requires: string;

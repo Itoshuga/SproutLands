@@ -14,6 +14,7 @@
     "@colyseus/sdk": "^0.18.10",
     "@cozy/content": "workspace:*",
     "@cozy/shared": "workspace:*",
+    "@cozy/telemetry": "workspace:*",
     "pixi.js": "^8.23.0"
   },
   "devDependencies": {

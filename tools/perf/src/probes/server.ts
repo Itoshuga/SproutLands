@@ -1,8 +1,8 @@
 // Server budgets measured on the production persistence code (packages/persistence) and a real
 // PostgreSQL, with an island of the largest planned size (hypothesis H-09) and 8 characters:
 // - checkpoint: the atomic, fenced save of the island and the 8 inventories;
-// - wake: lease, island state, 8 sessions and 8 inventories loaded (the persistence share of a wake; the
-//   room construction it lacks comes in phase 2).
+// - the persistence share of a wake (lease, island state, 8 sessions and 8 inventories), a detail: the wake
+//   budget is measured on the real game server by the game probe (lot 2.6).
 // It also measures a worst case outside the budget: several islands checkpointing at the same instant.
 import { randomUUID } from 'node:crypto';
 import {
@@ -111,7 +111,7 @@ const timed = async (run: () => Promise<void>): Promise<number> => {
 
 export const serverProbe: Probe = {
   name: 'server',
-  budgets: ['server.checkpoint.p95', 'server.wake.p95', 'server.emptyIsland'],
+  budgets: ['server.checkpoint.p95'],
   requires: 'PostgreSQL (`docker compose up -d --wait`, DATABASE_URL)',
   async run() {
     const url = process.env['DATABASE_URL'];
@@ -167,20 +167,11 @@ export const serverProbe: Probe = {
             source: conditions,
             note: `${CHECKPOINTS} sauvegardes`,
           },
-          'server.wake.p95': {
-            value: wakeStats.p95,
-            source: conditions,
-            note: `part persistance seule (bail, état, sessions, inventaires) ; ${WAKES} réveils`,
-          },
-        },
-        notMeasured: {
-          'server.emptyIsland':
-            'salles de production en phase 2 ; garanti par conception (bail libéré au départ du dernier joueur, ADR 0004)',
         },
         details: {
           documentBytes,
           checkpointMs: roundSummary(checkpointStats),
-          wakeMs: roundSummary(wakeStats),
+          wakePersistenceShareMs: roundSummary(wakeStats),
           histogramEstimate: {
             checkpointP95Ms: round(metrics.checkpointSeconds.quantile(0.95) * 1000),
             wakeP95Ms: round(metrics.wakeSeconds.quantile(0.95) * 1000),

@@ -5,7 +5,7 @@ import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
   {
-    ignores: ['**/node_modules/', '**/dist/', '**/coverage/', 'assets/', 'docs/assets/generated/'],
+    ignores: ['**/node_modules/', '**/dist/', '**/coverage/', 'build/', 'assets/', 'docs/assets/generated/'],
   },
   js.configs.recommended,
   ...tseslint.configs.recommendedTypeChecked,

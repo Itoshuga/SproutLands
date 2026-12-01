@@ -1,4 +1,4 @@
-// `pnpm perf [--only client,server,network]`: measures the performance budgets of the architecture (§15)
+// `pnpm perf [--only client,server,game]`: measures the performance budgets of the architecture (§15)
 // and writes build/perf/report.{json,md} and build/perf/metrics.prom. Exits with 1 when a budget is
 // exceeded or a probe fails. A budget that nothing measured is reported as such, never as passed.
 import { execFileSync } from 'node:child_process';
@@ -8,15 +8,15 @@ import { fileURLToPath } from 'node:url';
 import { type BudgetId, evaluateBudgets, formatBudgetReport, type Measurement } from '@cozy/telemetry';
 import type { Probe } from '../src/probe.ts';
 import { clientProbe } from '../src/probes/client.ts';
-import { networkProbe } from '../src/probes/network.ts';
+import { gameProbe } from '../src/probes/game.ts';
 import { serverProbe } from '../src/probes/server.ts';
 
-const PROBES: readonly Probe[] = [clientProbe, serverProbe, networkProbe];
+const PROBES: readonly Probe[] = [clientProbe, serverProbe, gameProbe];
 const repoRoot = fileURLToPath(new URL('../../..', import.meta.url));
 const onlyIndex = process.argv.indexOf('--only');
 const only = onlyIndex >= 0 ? (process.argv[onlyIndex + 1] ?? '').split(',') : PROBES.map((p) => p.name);
 const unknown = only.filter((name) => !PROBES.some((p) => p.name === name));
-if (unknown.length > 0) throw new Error(`Unknown probe(s): ${unknown.join(', ')} (client, server, network)`);
+if (unknown.length > 0) throw new Error(`Unknown probe(s): ${unknown.join(', ')} (client, server, game)`);
 
 const measurements: Partial<Record<BudgetId, Measurement>> = {};
 const notMeasured: Partial<Record<BudgetId, string>> = {};

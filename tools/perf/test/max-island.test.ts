@@ -1,5 +1,7 @@
+import { loadContent, placementCatalog } from '@cozy/content';
+import { IslandTerrain, validateIslandDocument } from '@cozy/shared';
 import { describe, expect, it } from 'vitest';
-import { fullInventory, MAX_ISLAND, maxIslandDocument } from '../src/max-island.ts';
+import { fullInventory, MAX_ISLAND, maxIslandDocument, maxIslandV1 } from '../src/max-island.ts';
 
 describe('maxIslandDocument', () => {
   it('matches the hypothesis it claims to model', () => {
@@ -19,5 +21,24 @@ describe('maxIslandDocument', () => {
     expect(JSON.stringify(maxIslandDocument(8))).not.toBe(json);
     expect(json.length).toBeGreaterThan(300_000);
     expect(json.length).toBeLessThan(800_000);
+  });
+});
+
+describe('maxIslandV1', () => {
+  const content = loadContent();
+  const catalog = placementCatalog(content);
+  const defs = [...content.resources.keys()];
+
+  it('is a valid island of the largest planned size, in the format the game serves', () => {
+    const doc = maxIslandV1(catalog, defs, 3);
+    expect(validateIslandDocument(doc, catalog)).toEqual([]);
+    expect(Object.keys(doc.modules)).toHaveLength(MAX_ISLAND.modules);
+    expect([...new IslandTerrain(doc.modules).landTiles()]).toHaveLength(MAX_ISLAND.modules * 100);
+    expect(doc.resources).toHaveLength(MAX_ISLAND.resources);
+    expect(doc.decor.length).toBeGreaterThan(30);
+  });
+
+  it('is deterministic', () => {
+    expect(JSON.stringify(maxIslandV1(catalog, defs, 5))).toBe(JSON.stringify(maxIslandV1(catalog, defs, 5)));
   });
 });

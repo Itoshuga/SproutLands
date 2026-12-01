@@ -1,14 +1,18 @@
 {
   "name": "@cozy/perf",
   "private": true,
-  "description": "Automatic measurement of the architecture performance budgets (lot 1.9). Development only, never shipped.",
+  "description": "Automatic measurement of the architecture performance budgets on the real client and game server (lots 1.9 and 2.6). Development only, never shipped.",
   "type": "module",
   "scripts": {
     "perf": "node --env-file-if-exists=../../.env --max-http-header-size=65536 scripts/perf.ts",
     "typecheck": "tsc --noEmit -p ."
   },
   "dependencies": {
+    "@colyseus/sdk": "^0.18.10",
+    "@cozy/content": "workspace:*",
     "@cozy/persistence": "workspace:*",
+    "@cozy/server": "workspace:*",
+    "@cozy/shared": "workspace:*",
     "@cozy/telemetry": "workspace:*",
     "kysely": "^0.28.20"
   },
