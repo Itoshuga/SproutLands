@@ -96,6 +96,12 @@
     "stackSize": 1
   },
   {
+    "id": "item.pickaxe",
+    "category": "tool",
+    "icon": "icons.tools/pickaxe",
+    "stackSize": 1
+  },
+  {
     "id": "item.flower.yellow",
     "category": "forage",
     "icon": "nature.flowers/yellow",

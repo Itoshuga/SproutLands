@@ -166,7 +166,10 @@ export function spriteReferences(raw: RawContent): { frames: Map<string, string>
   for (const i of raw.items) frames.set(i.icon, i.id);
   for (const s of raw.stations) frames.set(s.sprite, s.id);
   for (const c of raw.crops) for (const stage of c.stages) frames.set(stage.sprite, c.id);
-  for (const r of raw.resources) frames.set(r.sprite, r.id);
+  for (const r of raw.resources) {
+    frames.set(r.sprite, r.id);
+    if (r.harvest?.remains) frames.set(r.harvest.remains.sprite, r.id);
+  }
   for (const d of raw.decor) frames.set(d.sprite, d.id);
   for (const t of raw.tools) animations.set(t.animation, t.id);
   return { frames, animations };

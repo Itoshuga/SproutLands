@@ -19,5 +19,12 @@
     "action": "chop",
     "animation": "character.player/chop",
     "cooldownMs": 500
+  },
+  {
+    "id": "tool.pickaxe",
+    "item": "item.pickaxe",
+    "action": "mine",
+    "animation": "character.player/mine",
+    "cooldownMs": 450
   }
 ]

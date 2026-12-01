@@ -12,6 +12,10 @@
     "qty": 1
   },
   {
+    "item": "item.pickaxe",
+    "qty": 1
+  },
+  {
     "item": "item.carrot.seeds",
     "qty": 5
   },

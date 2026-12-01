@@ -71,6 +71,8 @@ export const Harvest = z.strictObject({
   hits: positiveInt.max(20),
   drops: z.array(z.strictObject({ item: ItemId, min: z.number().int().min(0), max: positiveInt })).min(1),
   regrowMs: positiveInt.optional(),
+  /** What stays while it grows back (a felled tree's stump), and whether it blocks the way. */
+  remains: z.strictObject({ sprite: SpriteRef, blocking: z.boolean() }).optional(),
 });
 
 export const Resource = z.strictObject({
