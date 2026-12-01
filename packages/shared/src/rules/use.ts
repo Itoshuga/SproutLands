@@ -1,16 +1,20 @@
 // "Use" (lot 3.1): the one action of the hands and tools. The player uses the selected toolbar slot on a
 // tile; what happens depends on what lies there and on what is held. Pure: the server applies it with its
 // own position of the character, its clock and its random source (authority); the client can ask the same
-// questions to show what an action would do. Picking by hand and hitting with the right tool come first;
-// tilling, sowing and watering join the same entry point with their lots.
+// questions to show what an action would do. On a resource: picking by hand, hitting with the right tool.
+// On the ground (lot 3.4): tilling grass with the hoe, sowing on tilled soil, watering it, harvesting.
 import { type Body, type CollisionMap, createCollisionMap, withinReach } from '../movement.ts';
 import {
+  type CropThing,
   footprintTiles,
   type IslandDocument,
   isPresent,
   type PlacementCatalog,
   type ResourceThing,
+  type SoilTile,
 } from '../island/document.ts';
+import { IslandTerrain } from '../island/terrain.ts';
+import { cropProgress, type CropRule, isRipe, settleCrop } from './farming.ts';
 import {
   addItem,
   type CharacterDocument,
@@ -48,13 +52,21 @@ export interface GameCatalog {
   readonly stackSize: StackSize;
   harvest(def: string): HarvestRule | undefined;
   tool(item: string): ToolRule | undefined;
+  crop(def: string): CropRule | undefined;
+  /** The crop a seed grows into. */
+  cropOfSeed(item: string): string | undefined;
+  /** How long a watering keeps the soil wet (server time). */
+  readonly waterLastsMs: number;
 }
 
 /** The tool action each harvesting tool stands for. */
 const TOOL_ACTION: Readonly<Record<'axe' | 'pickaxe', ToolRule['action']>> = { axe: 'chop', pickaxe: 'mine' };
 
 export type UseOutcome =
-  | 'gathered' // the resource gave its drops
+  | 'gathered' // the resource (or a ripe crop) gave its drops
+  | 'tilled'
+  | 'planted'
+  | 'watered'
   | 'hit' // a hit landed; more are needed
   | 'nothing' // nothing to do there with this
   | 'wrong-tool'
@@ -81,6 +93,8 @@ export interface UseContext {
   readonly now: number;
   /** A number in [0, 1): quantities of drops. */
   readonly random: () => number;
+  /** A new stable identifier (a crop sown). */
+  readonly newId: () => string;
 }
 
 export interface UseResult {
@@ -121,8 +135,9 @@ export function useOnTile(context: UseContext, request: UseRequest): UseResult {
   if (!Number.isInteger(slot) || slot < 0 || slot >= HOTBAR_SLOTS) return { outcome: 'invalid' };
   if (!withinReach(body, { x, y })) return { outcome: 'out-of-reach' };
   const target = resourceAt(island, catalog, x, y);
-  const rule = target && catalog.harvest(target.def);
-  if (!target || !rule) return { outcome: 'nothing' };
+  if (!target) return useOnGround(context, request);
+  const rule = catalog.harvest(target.def);
+  if (!rule) return { outcome: 'nothing' };
 
   if (rule.tool !== 'hand') {
     const held = character.slots[slot];
@@ -156,6 +171,95 @@ export function useOnTile(context: UseContext, request: UseRequest): UseResult {
     slots,
     island: replaceResource(island, target, regrown),
   };
+}
+
+/** The ground at a tile: a crop, tilled soil, or grass to till. */
+function useOnGround(context: UseContext, request: UseRequest): UseResult {
+  const { island, character, catalog, now } = context;
+  const { x, y, slot } = request;
+  const held = character.slots[slot] ?? null;
+  const tool = held ? catalog.tool(held.item) : undefined;
+  const soil = island.soil.find((s) => s.x === x && s.y === y);
+  const crop = island.crops.find((c) => c.x === x && c.y === y);
+  if (crop) {
+    const rule = catalog.crop(crop.def);
+    if (!rule) return { outcome: 'nothing' };
+    if (isRipe(rule, cropProgress(crop, soil, rule, now))) {
+      // Harvested by hand, whatever is held: the produce fits, or nothing happens.
+      const qty = rule.produce.min + Math.floor(context.random() * (rule.produce.max - rule.produce.min + 1));
+      const size = catalog.stackSize(rule.produce.item) ?? 1;
+      if (roomFor(character.slots, rule.produce.item, size) < qty)
+        return { outcome: 'inventory-full', target: crop.id };
+      const slots = addItem(character.slots, rule.produce.item, qty, size).slots;
+      return {
+        outcome: 'gathered',
+        action: 'pick',
+        target: crop.id,
+        gained: [{ item: rule.produce.item, qty }],
+        slots,
+        island: { ...island, crops: island.crops.filter((c) => c.id !== crop.id) },
+      };
+    }
+    return tool?.action === 'water' ? water(context, x, y) : { outcome: 'nothing' };
+  }
+  if (soil) {
+    const def = held ? catalog.cropOfSeed(held.item) : undefined;
+    if (held && def) {
+      const slots = [...character.slots];
+      slots[slot] = held.qty > 1 ? { item: held.item, qty: held.qty - 1 } : null;
+      const sown: CropThing = { id: context.newId(), def, x, y, progressMs: 0, progressAt: now };
+      return {
+        outcome: 'planted',
+        action: 'pick',
+        target: sown.id,
+        slots,
+        island: { ...island, crops: [...island.crops, sown] },
+      };
+    }
+    return tool?.action === 'water' ? water(context, x, y) : { outcome: 'nothing' };
+  }
+  if (tool?.action === 'till' && tillable(island, catalog, x, y)) {
+    return { outcome: 'tilled', action: 'till', island: { ...island, soil: [...island.soil, { x, y }] } };
+  }
+  return { outcome: 'nothing' };
+}
+
+/** Waters the soil of a tile; a crop there keeps what it grew so far, and grows on while it is wet. */
+function water(context: UseContext, x: number, y: number): UseResult {
+  const { island, catalog, now } = context;
+  const soil = island.soil.find((s) => s.x === x && s.y === y);
+  if (!soil) return { outcome: 'nothing' };
+  const crop = island.crops.find((c) => c.x === x && c.y === y);
+  const rule = crop && catalog.crop(crop.def);
+  const crops =
+    crop && rule ? island.crops.map((c) => (c === crop ? settleCrop(crop, soil, rule, now) : c)) : island.crops;
+  const wet: SoilTile = { x, y, wateredUntil: now + catalog.waterLastsMs };
+  return {
+    outcome: 'watered',
+    action: 'water',
+    island: { ...island, crops, soil: island.soil.map((s) => (s === soil ? wet : s)) },
+  };
+}
+
+const terrains = new WeakMap<object, IslandTerrain>();
+/** The terrain of an island's modules, decoded once (documents are never changed in place). */
+export function terrainOf(island: IslandDocument): IslandTerrain {
+  let terrain = terrains.get(island.modules);
+  if (!terrain) {
+    terrain = new IslandTerrain(island.modules);
+    terrains.set(island.modules, terrain);
+  }
+  return terrain;
+}
+
+/** Grass not tilled yet, and free of any resource (standing or growing back). */
+export function tillable(island: IslandDocument, catalog: GameCatalog, x: number, y: number): boolean {
+  if (!terrainOf(island).has('grass', x, y)) return false;
+  if (island.soil.some((s) => s.x === x && s.y === y)) return false;
+  return !island.resources.some((thing) => {
+    const rule = catalog.placement(thing.def);
+    return rule !== undefined && footprintTiles(thing, rule).some((t) => t.x === x && t.y === y);
+  });
 }
 
 /**

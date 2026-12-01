@@ -110,6 +110,8 @@ export {
   type HarvestRule,
   regrowResources,
   resourceAt,
+  terrainOf,
+  tillable,
   type ToolRule,
   type UseContext,
   type UseOutcome,
@@ -117,3 +119,4 @@ export {
   type UseResult,
   useOnTile,
 } from './rules/use.ts';
+export { cropProgress, type CropRule, cropStage, isRipe, settleCrop } from './rules/farming.ts';

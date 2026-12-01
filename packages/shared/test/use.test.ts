@@ -14,6 +14,8 @@ import {
   INVENTORY_SLOTS,
   type IslandDocument,
   type ModuleTemplate,
+  cropProgress,
+  cropStage,
   regrowResources,
   type Slot,
   SUBPIXELS,
@@ -34,9 +36,38 @@ const HARVEST: Record<string, HarvestRule> = {
 };
 const catalog: GameCatalog = {
   placement: (def) => ({ footprint: { width: 1, height: 1 }, blocking: def === 'tree', on: 'grass' }),
-  stackSize: (item) => ({ 'item.flower': 99, 'item.stone': 99, 'item.log': 99, 'item.axe': 1 })[item],
+  stackSize: (item) =>
+    ({
+      'item.flower': 99,
+      'item.stone': 99,
+      'item.log': 99,
+      'item.axe': 1,
+      'item.hoe': 1,
+      'item.can': 1,
+      'item.seed': 99,
+      'item.veg': 99,
+    })[item],
   harvest: (def) => HARVEST[def],
-  tool: (item) => (item === 'item.axe' ? { action: 'chop', cooldownMs: 400 } : undefined),
+  tool: (item) =>
+    (
+      ({
+        'item.axe': { action: 'chop', cooldownMs: 400 },
+        'item.hoe': { action: 'till', cooldownMs: 400 },
+        'item.can': { action: 'water', cooldownMs: 400 },
+      }) as const
+    )[item as 'item.axe'],
+  crop: (def) =>
+    def === 'crop.test'
+      ? {
+          seedItem: 'item.seed',
+          produce: { item: 'item.veg', min: 1, max: 2 },
+          growthMs: 100_000,
+          stages: [0, 0.5, 1],
+          needsWater: true,
+        }
+      : undefined,
+  cropOfSeed: (item) => (item === 'item.seed' ? 'crop.test' : undefined),
+  waterLastsMs: 60_000,
 };
 const TEMPLATE: ModuleTemplate = {
   id: 'module.test',
@@ -68,6 +99,7 @@ const context = (overrides: Partial<UseContext> = {}): UseContext => ({
   catalog,
   now: NOW,
   random: () => 0.5,
+  newId: () => 'crop-1',
   ...overrides,
 });
 const use = (x: number, y: number, slot = 0, overrides: Partial<UseContext> = {}) =>
@@ -135,5 +167,77 @@ describe('use: a full inventory', () => {
     expect(result.outcome).toBe('inventory-full');
     expect(result.island).toBeUndefined();
     expect(result.slots).toBeUndefined();
+  });
+});
+
+describe('use: farming', () => {
+  const hands = (...stacks: [number, Slot][]): CharacterDocument => {
+    const slots = emptySlots();
+    for (const [i, stack] of stacks) slots[i] = stack;
+    return character(slots);
+  };
+  const farmer = hands(
+    [0, { item: 'item.hoe', qty: 1 }],
+    [1, { item: 'item.seed', qty: 3 }],
+    [2, { item: 'item.can', qty: 1 }],
+  );
+  const at = (doc: IslandDocument | undefined) => doc ?? island;
+
+  it('tills grass with the hoe, once, and never sand, a resource, or without the hoe', () => {
+    const tilled = use(6, 6, 0, { character: farmer });
+    expect(tilled).toMatchObject({ outcome: 'tilled', action: 'till' });
+    expect(tilled.island?.soil).toEqual([{ x: 6, y: 6 }]);
+    expect(use(6, 6, 0, { character: farmer, island: at(tilled.island) }).outcome).toBe('nothing'); // already tilled
+    expect(use(4, 5, 0, { character: farmer }).outcome).toBe('gathered'); // a flower is picked, not tilled
+    expect(use(6, 6, 2, { character: farmer }).outcome).toBe('nothing'); // the can on grass
+    const sand = useOnTile(
+      context({ character: farmer, body: { x: (5 * 16 + 8) * 16, y: (9 * 16 + 14) * 16, facing: 'down' } }),
+      {
+        id: 'request-0002',
+        x: 5,
+        y: 9,
+        slot: 0,
+      },
+    );
+    expect(sand.outcome).toBe('nothing'); // the sandy shore
+  });
+
+  it('sows one seed on tilled soil, and grows it only while the soil is watered', () => {
+    const soil = at(use(6, 6, 0, { character: farmer }).island);
+    const sown = use(6, 6, 1, { character: farmer, island: soil });
+    expect(sown).toMatchObject({ outcome: 'planted', target: 'crop-1' });
+    expect(sown.slots?.[1]).toEqual({ item: 'item.seed', qty: 2 });
+    const crop = sown.island?.crops[0];
+    expect(crop).toEqual({ id: 'crop-1', def: 'crop.test', x: 6, y: 6, progressMs: 0, progressAt: NOW });
+    const rule = catalog.crop('crop.test');
+    if (!crop || !rule) throw new Error('no crop');
+    // Dry: an hour later, not a millisecond of growth (and nothing dies).
+    expect(cropProgress(crop, sown.island?.soil[0], rule, NOW + 3_600_000)).toBe(0);
+    // Watered at NOW + 10 s for 60 s: grows 60 s, then pauses.
+    const watered = use(6, 6, 2, { character: farmer, island: at(sown.island), now: NOW + 10_000 });
+    expect(watered).toMatchObject({ outcome: 'watered', action: 'water' });
+    const wet = watered.island?.soil[0];
+    const settled = watered.island?.crops[0];
+    expect(wet?.wateredUntil).toBe(NOW + 70_000);
+    if (!settled) throw new Error('no crop');
+    expect(cropProgress(settled, wet, rule, NOW + 40_000)).toBe(30_000);
+    expect(cropProgress(settled, wet, rule, NOW + 3_600_000)).toBe(60_000); // paused when dry, not lost
+    expect(cropStage(rule, 60_000)).toBe(1);
+    // Not ripe: nothing to harvest.
+    expect(use(6, 6, 0, { character: farmer, island: at(watered.island), now: NOW + 3_600_000 }).outcome).toBe(
+      'nothing',
+    );
+  });
+
+  it('harvests a ripe crop by hand, whatever is held, and loses nothing to a full bag', () => {
+    const soil = at(use(6, 6, 0, { character: farmer }).island);
+    const sown = at(use(6, 6, 1, { character: farmer, island: soil }).island);
+    const ripe: IslandDocument = { ...sown, crops: sown.crops.map((c) => ({ ...c, progressMs: 100_000 })) };
+    const harvest = use(6, 6, 2, { character: farmer, island: ripe, random: () => 0.99 });
+    expect(harvest).toMatchObject({ outcome: 'gathered', action: 'pick', gained: [{ item: 'item.veg', qty: 2 }] });
+    expect(harvest.island?.crops).toEqual([]);
+    expect(harvest.island?.soil).toEqual([{ x: 6, y: 6 }]); // the soil stays tilled
+    const full: Slot[] = Array.from({ length: INVENTORY_SLOTS }, () => ({ item: 'item.stone', qty: 99 }));
+    expect(use(6, 6, 0, { character: character(full), island: ripe }).outcome).toBe('inventory-full');
   });
 });
