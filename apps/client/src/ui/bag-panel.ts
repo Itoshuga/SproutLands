@@ -69,7 +69,9 @@ export class BagPanel {
     const layer = semanticLayer();
     for (let i = 0; i < INVENTORY_SLOTS; i++) {
       const caption =
-        i < HOTBAR_SLOTS ? t('toolbar.slot', { n: String(i + 1) }) : t('bag.slot', { n: String(i - HOTBAR_SLOTS + 1) });
+        i < HOTBAR_SLOTS
+          ? t('bag.toolbar-slot', { n: String(i + 1) })
+          : t('bag.slot', { n: String(i - HOTBAR_SLOTS + 1) });
       const view = new SlotView(assets, caption, layer, iconOf);
       const row = Math.floor(i / COLUMNS);
       view.position.set(
@@ -90,6 +92,7 @@ export class BagPanel {
     this.#ghost.anchor.set(0.5);
     this.#ghost.visible = false;
     this.container.visible = false;
+    this.#setElementsVisible(false); // a closed bag is not reached with Tab nor read aloud
     stage.ui.addChild(this.container, this.#ghost);
     this.#unsubscribe = stage.onResize(() => this.#layout());
 
@@ -124,6 +127,7 @@ export class BagPanel {
   open(): void {
     if (this.isOpen) return;
     this.container.visible = true;
+    this.#setElementsVisible(true);
     this.#layout();
     this.#sounds.play('sfx.bip.1', { bus: 'ui', volume: 0.7 });
     this.#views[0]?.element.focus({ preventScroll: true });
@@ -139,6 +143,7 @@ export class BagPanel {
     this.container.visible = false;
     this.#sounds.play('sfx.bip.1', { bus: 'ui', volume: 0.5, vary: -200 });
     for (const view of this.#views) view.element.blur();
+    this.#setElementsVisible(false);
     this.#onClose();
   }
 
@@ -196,6 +201,10 @@ export class BagPanel {
         ? `${itemName(pointed.item)}${pointed.qty > 1 ? ` (${pointed.qty})` : ''}`
         : t('bag.help');
     this.#footer.setText(text);
+  }
+
+  #setElementsVisible(visible: boolean): void {
+    for (const view of this.#views) view.element.hidden = !visible;
   }
 
   #layout(): void {
