@@ -516,9 +516,13 @@ export function islandRoomClass(deps: IslandRoomDependencies, registry: RoomRegi
       }
     }
 
-    /** A dropped connection (network blip, reloaded tab) keeps its place for a while. */
+    /**
+     * A dropped connection (network blip, reloaded tab) keeps its place for a while. The window closing
+     * without a return is the ordinary end of a drop, not an error: Colyseus then calls onLeave, which
+     * frees the place (lot 3.9: the rejection used to reach the logs as "onDrop error" for every one).
+     */
     override async onDrop(client: Client): Promise<void> {
-      await this.allowReconnection(client, deps.timings.reconnectSeconds);
+      await this.allowReconnection(client, deps.timings.reconnectSeconds).catch(() => undefined);
     }
 
     /** The player left for good (by choice, or the reconnection window closed). */
