@@ -34,10 +34,10 @@ Voir les questions L1 à L6 du [registre des licences](../legal/third-party-regi
 
 | # | Hypothèse | Vérification prévue |
 |---|---|---|
-\1 ; **confirmée sur le vrai serveur** (lot 2.6) : 0,56 % d'un cœur et 0,9 Mo de tas par île maximale à 8 joueurs en mouvement |
+| H-01 | Une île tient dans une salle d'un seul processus, avec ≤ 8 joueurs et un tick à 20 Hz | **Confirmée** (essai 1.3) : 25 îles pleines utilisent 9 % de CPU et ≈ 1,4 Mo par île ; **confirmée sur le vrai serveur** (lot 2.6) : 0,56 % d'un cœur et 0,9 Mo de tas par île maximale à 8 joueurs en mouvement |
 | H-02 | Un checkpoint toutes les ≤ 10 s est un compromis acceptable entre perte maximale et charge de la base | **Mesurée** (essai 1.3) : avec 5 s, la perte après crash se limite aux gestes des 5 dernières secondes (≈ 2 récoltes par joueur), sans duplication. Sauvegarde p99 de 102 ms à 25 îles : regrouper les écritures. |
-\1 ; **1,05 Ko/s** sur le vrai serveur, îles maximales à 8 joueurs en mouvement (lot 2.6) |
-\1Sur le **vrai client** (lot 2.6) : 60 images par seconde à CPU ×4 sur une île maximale à 8 joueurs, 30 en rendu logiciel 1080p (D-15). À confirmer sur machine réelle (D-11). |
+| H-03 | ≤ 5 Ko/s descendant par joueur suffit à 8 joueurs | **Dépassée** en JSON (5,8 Ko/s, essai 1.3) : il faut des identifiants courts, un encodage binaire et des envois différentiels. **Respectée** avec Colyseus (0,58 Ko/s, [ADR 0009](../architecture/adr/0009-colyseus-transport-around-a-transport-free-core.md), mesure `pnpm perf`) ; **1,05 Ko/s** sur le vrai serveur, îles maximales à 8 joueurs en mouvement (lot 2.6) |
+| H-04 | Le rendu tient 60 images par seconde stables en 1080p avec 100+ entités animées sur un PC bureautique (GPU intégré) | **Indicateurs favorables** (essai 1.2) : environ 1 ms de CPU par image à CPU ×4, 1 appel de dessin par image. Sur le **vrai client** (lot 2.6) : 60 images par seconde à CPU ×4 sur une île maximale à 8 joueurs, 30 en rendu logiciel 1080p (D-15). À confirmer sur machine réelle (D-11). |
 | H-05 | Le style Sprout Lands supporte un système « paper doll » sans perte de lisibilité à 16 px | Prototype artistique en phase 5 |
 | H-06 | Une interface en DOM peut être aussi nette et « jeu vidéo » qu'une interface canvas | **Infirmée** par l'essai 1.2 : artefacts et texte décalé en DOM, netteté parfaite en canvas ; voir l'[ADR 0008](../architecture/adr/0008-game-ui-rendered-in-canvas.md) |
 | H-07 | Les contenus « Early Access » proviennent du *sorry pack* de Cup Nooble | Archives d'origine, réponse de l'autrice |
