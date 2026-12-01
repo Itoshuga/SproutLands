@@ -4,6 +4,7 @@ import pg from 'pg';
 import * as m0001 from './migrations/0001-initial.ts';
 import * as m0002 from './migrations/0002-connection-tickets.ts';
 import * as m0003 from './migrations/0003-auth.ts';
+import * as m0004 from './migrations/0004-chest-transfers.ts';
 
 type Timestamp = ColumnType<Date, Date | string | undefined, Date | string>;
 type Json<T> = ColumnType<T, string, string>; // written as JSON text, read back parsed by pg
@@ -80,6 +81,16 @@ export interface Database {
     consumed_at: Timestamp | null;
     created_at: Generated<Timestamp>;
   };
+  chest_transfers: {
+    id: Generated<string>;
+    island_id: string;
+    chest_id: string;
+    character_id: string;
+    item: string;
+    qty: number;
+    request_id: string;
+    occurred_at: Timestamp;
+  };
   audit_log: {
     id: Generated<string>;
     island_id: string | null;
@@ -106,6 +117,7 @@ export const MIGRATIONS: Readonly<Record<string, Migration>> = {
   '0001-initial': m0001,
   '0002-connection-tickets': m0002,
   '0003-auth': m0003,
+  '0004-chest-transfers': m0004,
 };
 
 /**

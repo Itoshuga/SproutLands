@@ -11,6 +11,7 @@ import {
   type Db,
   FencedError,
   IslandUnavailableError,
+  listChestTransfers,
   listSnapshots,
   loadInventory,
   loadIslandState,
@@ -117,6 +118,52 @@ describe.skipIf(!DATABASE_URL)('persistence on PostgreSQL', () => {
       await expect(attempt).rejects.toThrow('simulated crash');
       expect((await loadIslandState(db, p.islandId)).stateVersion).toBe(0);
       expect(await loadInventory(db, p.characterId)).toEqual({});
+    });
+
+    it('writes the chest transfers with the island, and none when the save fails', async () => {
+      const p = await newPlayer('Fay');
+      const epoch = (await acquireIslandLease(db, p.islandId, 'room-1', 10_000)) ?? 0;
+      const session = (await acquireCharacterSession(db, p.characterId, p.islandId, 'room-1', 10_000)) ?? 0;
+      const save = (requestId: string, hooks = {}) =>
+        checkpoint(
+          db,
+          {
+            ...VERSIONS,
+            islandId: p.islandId,
+            holderId: 'room-1',
+            epoch,
+            document: { crops: {} },
+            characters: [{ id: p.characterId, sessionEpoch: session, inventory: {} }],
+            transfers: [
+              {
+                chestId: 'chest-1',
+                characterId: p.characterId,
+                item: 'item.log',
+                qty: 5,
+                requestId,
+                occurredAt: new Date(1_000),
+              },
+              {
+                chestId: 'chest-1',
+                characterId: p.characterId,
+                item: 'item.stone',
+                qty: -2,
+                requestId,
+                occurredAt: new Date(1_000),
+              },
+            ],
+          },
+          hooks,
+        );
+      await expect(save('request-a', { afterIslandWrite: () => Promise.reject(new Error('crash')) })).rejects.toThrow();
+      expect(await listChestTransfers(db, p.islandId)).toEqual([]);
+      await save('request-a');
+      expect((await listChestTransfers(db, p.islandId)).map((t) => [t.item, t.qty, t.requestId])).toEqual([
+        ['item.stone', -2, 'request-a'],
+        ['item.log', 5, 'request-a'],
+      ]);
+      await expect(save('request-a')).rejects.toThrow(); // the same request twice: refused by the database
+      expect(await listChestTransfers(db, p.islandId)).toHaveLength(2);
     });
 
     it('rejects a writer whose island lease or character session was taken over', async () => {

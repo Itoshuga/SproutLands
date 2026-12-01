@@ -188,6 +188,18 @@ export interface CheckpointInput extends Versions {
   readonly characters: readonly { readonly id: string; readonly sessionEpoch: number; readonly inventory: Inventory }[];
   /** Version of the character documents written (their own schema; the island's by default). */
   readonly characterSchemaVersion?: number;
+  /** What went in and out of the island's chests since the last save, written with it. */
+  readonly transfers?: readonly ChestTransfer[];
+}
+
+/** One kind of item put in (qty > 0) or taken out (qty < 0) of a chest by a character, by one request. */
+export interface ChestTransfer {
+  readonly chestId: string;
+  readonly characterId: string;
+  readonly item: string;
+  readonly qty: number;
+  readonly requestId: string;
+  readonly occurredAt: Date;
 }
 
 export interface CheckpointHooks {
@@ -245,8 +257,44 @@ export async function checkpoint(db: Db, input: CheckpointInput, hooks: Checkpoi
           SET inventory = EXCLUDED.inventory, schema_version = EXCLUDED.schema_version,
               content_version = EXCLUDED.content_version, updated_at = now()`.execute(trx);
     }
+    if (input.transfers && input.transfers.length > 0) {
+      await trx
+        .insertInto('chest_transfers')
+        .values(
+          input.transfers.map((t) => ({
+            island_id: input.islandId,
+            chest_id: t.chestId,
+            character_id: t.characterId,
+            item: t.item,
+            qty: t.qty,
+            request_id: t.requestId,
+            occurred_at: t.occurredAt,
+          })),
+        )
+        .execute();
+    }
     return Number(updated.state_version);
   });
+}
+
+/** The latest transfers of an island's chests, newest first (support, and the future journal screen). */
+export async function listChestTransfers(db: Db, islandId: string, limit = 100): Promise<ChestTransfer[]> {
+  const rows = await db
+    .selectFrom('chest_transfers')
+    .select(['chest_id', 'character_id', 'item', 'qty', 'request_id', 'occurred_at'])
+    .where('island_id', '=', islandId)
+    .orderBy('occurred_at', 'desc')
+    .orderBy('id', 'desc')
+    .limit(limit)
+    .execute();
+  return rows.map((r) => ({
+    chestId: r.chest_id,
+    characterId: r.character_id,
+    item: r.item,
+    qty: r.qty,
+    requestId: r.request_id,
+    occurredAt: new Date(r.occurred_at),
+  }));
 }
 
 export type SnapshotReason = Database['island_state_snapshots']['reason'];
