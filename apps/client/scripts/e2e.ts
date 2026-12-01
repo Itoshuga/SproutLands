@@ -204,6 +204,7 @@ try {
     readonly pending: number;
     readonly selected: number;
     readonly crafts: number;
+    readonly objects: readonly { def: string; x: number; y: number }[];
     readonly field: {
       soil: readonly { x: number; y: number; watered: boolean }[];
       crops: readonly { def: string; x: number; y: number; stage: number }[];
@@ -370,7 +371,45 @@ try {
     throw new Error(`a craft should take one log: ${count(before, 'item.log')} → ${count(made, 'item.log')}`);
   await page.waitForTimeout(300);
   await page.screenshot({ path: `${outDir}/5g-workbench.png` });
+  // A stone path from the pebble's stone: Tab to the fourth recipe, Enter. The stone's slot (7) frees, so
+  // the two paths land there.
+  for (let i = 0; i < 3; i++) await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  const paved = await poll('the paths confirmed', async () => {
+    const a = await actions();
+    return a.crafts === 0 && a.slots[6]?.item === 'item.path.stone' ? a : undefined;
+  });
+  if (paved.slots[6]?.qty !== 2) throw new Error(`a stone should give two paths: ${JSON.stringify(paved.slots[6])}`);
   await page.keyboard.press('Escape');
+
+  // Lay a path on the sand beside the character (key 7), then take it back with the pickaxe (key 4).
+  const pathAt = { x: 6, y: 8 };
+  const isPath = (o: { def: string; x: number; y: number }) =>
+    o.def === 'object.path.stone' && o.x === pathAt.x && o.y === pathAt.y;
+  const pointAt = async (tx: number, ty: number): Promise<void> => {
+    const p = await probe();
+    await page.mouse.move(
+      p.origin.x + (tx * 16 + 8 - p.view.left) * p.zoom,
+      p.origin.y + (ty * 16 + 8 - p.view.top) * p.zoom,
+    );
+  };
+  await page.keyboard.press('Digit7');
+  await pointAt(pathAt.x, pathAt.y);
+  await page.waitForTimeout(150);
+  await page.screenshot({ path: `${outDir}/5h-preview.png` }); // the ghost of the path
+  await page.mouse.down();
+  await page.mouse.up();
+  await poll('the path on the island', async () => ((await actions()).objects.some(isPath) ? true : undefined));
+  await page.waitForTimeout(500);
+  await page.keyboard.press('Digit4');
+  await pointAt(pathAt.x, pathAt.y);
+  await page.mouse.down();
+  await page.mouse.up();
+  const taken = await poll('the path taken back', async () => {
+    const a = await actions();
+    return a.pending === 0 && !a.objects.some(isPath) ? a : undefined;
+  });
+  if (count(taken, 'item.path.stone') !== 2) throw new Error('the path should be back in the bag');
   await page.mouse.move(4, 4);
 
   // Walk right (physical key D: D on AZERTY and QWERTY alike), check the picture mid-walk, then run up
@@ -448,7 +487,7 @@ try {
 
   if (errors.length > 0) throw new Error(`Browser errors:\n  - ${errors.join('\n  - ')}`);
   console.log(
-    `E2E passed: link followed, island created once (double submit), home after reload, island entered, walked on at 150 ms and 2 % loss (pebble picked once, toolbar and bag by keyboard, oak felled with the axe, a plot tilled, sown and watered, planks made at the workbench, prediction confirmed, crisp pixels, no pop-in at the edges), left, signed out (screenshots in build/client/)`,
+    `E2E passed: link followed, island created once (double submit), home after reload, island entered, walked on at 150 ms and 2 % loss (pebble picked once, toolbar and bag by keyboard, oak felled with the axe, a plot tilled, sown and watered, planks and a path made at the workbench, the path laid and taken back, prediction confirmed, crisp pixels, no pop-in at the edges), left, signed out (screenshots in build/client/)`,
   );
 } catch (error) {
   // The page as it was, and the server's side of the story (local test accounts only; the mail key is blanked).
