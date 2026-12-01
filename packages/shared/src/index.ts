@@ -51,8 +51,12 @@ export {
   parseMoveMessage,
   parseUseRequest,
   USE_MESSAGE,
-  USE_RESULT_MESSAGE,
-  type UseResultMessage,
+  MOVE_ITEMS_MESSAGE,
+  type MoveItemsRequest,
+  parseMoveItems,
+  type RequestOutcome,
+  RESULT_MESSAGE,
+  type ResultMessage,
 } from './protocol.ts';
 export {
   type Body,

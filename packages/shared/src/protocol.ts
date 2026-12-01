@@ -1,7 +1,7 @@
 // Contract of the game connection (lot 2.4), shared by the client and the server. The transport is
 // Colyseus (ADR 0009): matchmaking over HTTP, then a WebSocket with binary state patches.
 
-import type { Slot } from './inventory.ts';
+import { INVENTORY_SLOTS, type Slot } from './inventory.ts';
 import type { MoveInput } from './movement.ts';
 import type { UseOutcome, UseRequest } from './rules/use.ts';
 
@@ -59,13 +59,24 @@ export function parseMoveMessage(value: unknown): MoveMessage | null {
 
 /** Client → server: use the selected toolbar slot on a tile (lot 3.1). */
 export const USE_MESSAGE = 'use';
-/** Server → the acting client: what became of a use request. */
-export const USE_RESULT_MESSAGE = 'use-result';
-export interface UseResultMessage {
+/** Server → the requesting client: what became of a request (use, move items). */
+export const RESULT_MESSAGE = 'result';
+export type RequestOutcome = UseOutcome | 'moved' | 'too-fast' | 'not-allowed';
+export interface ResultMessage {
   readonly id: string;
-  readonly outcome: UseOutcome | 'too-fast' | 'not-allowed';
+  readonly outcome: RequestOutcome;
   /** The request had already been applied: this is its recorded outcome, nothing happened again. */
   readonly replayed: boolean;
+}
+
+/** Client → server: move items between two slots of one's own inventory (lot 3.2). */
+export const MOVE_ITEMS_MESSAGE = 'move-items';
+export interface MoveItemsRequest {
+  readonly id: string;
+  readonly from: number;
+  readonly to: number;
+  /** How many; the whole stack when absent. */
+  readonly qty?: number;
 }
 /** Server → one client: their own inventory, after joining and after every change (private). */
 export const INVENTORY_MESSAGE = 'inventory';
@@ -75,6 +86,19 @@ export interface InventoryMessage {
 
 const REQUEST_ID = /^[A-Za-z0-9-]{8,64}$/;
 const COORDINATE = 10_000;
+
+/** A move-items request from the network, or null when anything about it is wrong. */
+export function parseMoveItems(value: unknown): MoveItemsRequest | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const { id, from, to, qty } = value as Record<string, unknown>;
+  if (typeof id !== 'string' || !REQUEST_ID.test(id)) return null;
+  const slot = (n: unknown): n is number =>
+    typeof n === 'number' && Number.isInteger(n) && n >= 0 && n < INVENTORY_SLOTS;
+  if (!slot(from) || !slot(to)) return null;
+  if (qty === undefined) return { id, from, to };
+  if (typeof qty !== 'number' || !Number.isInteger(qty) || qty < 1 || qty > 999) return null;
+  return { id, from, to, qty };
+}
 
 /** A use request from the network, or null when anything about it is wrong. */
 export function parseUseRequest(value: unknown): UseRequest | null {
