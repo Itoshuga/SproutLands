@@ -134,7 +134,10 @@ pnpm perf --only server        # une seule sonde
   - îles vides déchargées ;
   - CPU et mémoire par île active.
 
-Il écrit `build/perf/report.md` (tableau et détails), `report.json` et `metrics.prom` (format Prometheus), puis échoue si un budget est dépassé. Comparer avec la [mesure de référence](performance/2026-12-01-real-client-and-server.md). En développement, la console du navigateur expose aussi `__cozyFrames.measure(ms)` et `__cozyApp`, l'application PixiJS, pour les expériences.
+Il écrit `build/perf/report.md` (tableau et détails), `report.json` et `metrics.prom` (format Prometheus), puis échoue si un budget est dépassé. Comparer avec la [mesure de référence](performance/2026-12-01-real-client-and-server.md). En développement, la console du navigateur expose aussi :
+- `__cozyFrames.measure(ms)` : statistiques d'images ;
+- `__cozyContinuity(ms)` : contrôle qu'aucun pixel n'apparaît sur les bords pendant un déplacement. Il est à lancer avec les mouvements réduits, en marchant ;
+- `__cozyApp` : l'application PixiJS, pour les expériences.
 
 ### Commandes du jeu et conditions réseau
 

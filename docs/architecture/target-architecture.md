@@ -237,7 +237,7 @@ Le poste de développement est très puissant ; ses mesures ne valent pas valida
 
 | Domaine | Cible |
 |---|---|
-| Images par seconde | **60 stables** en 1080p sur la référence : temps de frame médian ≤ 16,7 ms (1000/60 ; la limite automatique est de 16,8 ms, car les navigateurs arrondissent les horodatages à 0,1 ms), 99e centile ≤ 20 ms, aucune saccade perceptible en déplacement de caméra ; logique et rendu ≤ 8 ms sur le poste de développement à CPU ×4 ; 99e centile ≤ 20 ms en rendu GPU logiciel |
+| Images par seconde | **60 stables** en 1080p sur la référence : temps de frame médian ≤ 16,7 ms (1000/60 ; la limite automatique est de 16,8 ms, car les navigateurs arrondissent les horodatages à 0,1 ms), 99e centile ≤ 20 ms, aucune saccade perceptible en déplacement de caméra ; logique et rendu ≤ 8 ms sur le poste de développement à CPU ×4. **Même objectif en 1440p** avec l'accélération matérielle (D-15). En rendu GPU logiciel (substitut pessimiste, D-11 et D-15) : 99e centile ≤ 20 ms en 720p, et ≥ 30 images par seconde (≤ 34 ms) en 1080p. **Aucun pixel du monde ne se dessine sur les bords pendant un déplacement** (contrôle image par image, 0 toléré) |
 | Chargement initial | ≤ 10 Mo compressés avant l'écran titre interactif ; ≤ 5 s sur une connexion de 50 Mbit/s |
 | Mémoire client | ≤ 300 Mo (tas JS et textures) |
 | Réseau | ≤ 5 Ko/s descendant par joueur, île pleine |
@@ -250,6 +250,13 @@ Le poste de développement est très puissant ; ses mesures ne valent pas valida
 - `game` : réseau, réveil et île vide.
 
 Elle écrit `build/perf/report.md` et échoue si un budget est dépassé. Un budget qu'aucune sonde ne mesure est déclaré « non mesuré », jamais « respecté ». Les budgets sont définis comme données dans `packages/telemetry`. Mesures de référence : [2026-11-30](../performance/2026-11-30-budget-baseline.md) sur les essais, [2026-12-01](../performance/2026-12-01-real-client-and-server.md) sur le vrai jeu. Le terrain est dessiné une fois par module, puis seule la vue est dessinée : le coût d'une image suit la taille de l'écran, pas celle de l'île.
+
+**Zones de vue du monde** (`world/camera.ts`) :
+- **visible** : exactement l'image du monde de l'image en cours ;
+- **dessinée** : la zone visible plus une case, couverte quel que soit le décalage de la caméra dans une case (océan, écume) ;
+- **préparée** : la zone visible plus un écran de chaque côté. Les modules de terrain, avec leur texture en cache, et les objets y sont prêts un écran avant d'entrer dans le champ.
+
+Seuls les pixels visibles sont rendus : les marges coûtent de la préparation, pas du remplissage. La sonde `client` le vérifie image par image sur une île maximale ; le test de bout en bout, sur l'île de départ.
 
 ## 16. Questions techniques ouvertes
 

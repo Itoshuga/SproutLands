@@ -29,7 +29,11 @@ En rendu logiciel, le JavaScript ne pèse presque rien : le coût vient du **rem
 
 - **Mesure sur le vrai client (lot 2.6)** :
   - Le jeu agrandit le monde **dans WebGL**, et non en CSS comme l'essai, pour garder l'interface à sa propre échelle (ADR 0008). Cette passe plein écran coûte environ 10 ms à SwiftShader en 1080p : le rendu logiciel tombe à 30 images par seconde, alors que le calcul ne prend que 1,7 ms par image.
-  - Un GPU intégré fait cette passe en une fraction de milliseconde, mais aucune machine ne permet de le vérifier. La suite est soumise à la décision **D-15** ([mesure](../../performance/2026-12-01-real-client-and-server.md)).
+  - Un GPU intégré fait cette passe en une fraction de milliseconde, mais aucune machine ne permet de le vérifier. **Décision D-15 (option A)** : l'architecture est conservée. Le rendu logiciel a ses propres budgets (60 images par seconde en 720p, au moins 30 en 1080p), et l'objectif matériel reste 60 images par seconde en 1080p comme en 1440p ([mesure](../../performance/2026-12-01-real-client-and-server.md)).
+- **Apparitions sur les bords (corrigé après le lot 2.6)** :
+  - En cause : les tuiles d'océan, comptées d'après la position de la vue au moment où la caméra changeait de case, et non d'après sa taille. Dans la même case, une bande de 1 à 15 pixels restait vide à droite et en bas : le monde semblait « se dessiner » pendant la marche.
+  - Désormais, trois zones de vue (visible, dessinée, préparée) garantissent que tout ce qui peut toucher un pixel visible est déjà dans la scène.
+  - Un contrôle image par image (`__cozyContinuity`) le vérifie : aucun pixel vide, et rien qui change à une même position du monde d'une image à l'autre.
 - **Régression trouvée au lot 2.5** : dans le jeu, la cible du monde était créée avant que les assets ne règlent l'échantillonnage par défaut sur le plus proche voisin. L'agrandissement était donc lissé, et 44 % des pixels sources couvraient un bloc non uniforme. La cible demande désormais elle-même l'échantillonnage au plus proche. Le scénario de bout en bout compte les blocs non uniformes en pleine marche et doit en trouver 0.
 
 - L'image est identique à celle du rendu pleine résolution : 0 bloc 4 × 4 non uniforme dans les deux cas, puisque la caméra et les sprites sont déjà calés sur les pixels sources (ADR 0005).

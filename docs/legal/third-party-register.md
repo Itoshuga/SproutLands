@@ -65,7 +65,7 @@ Points d'attention :
 | Dossiers locaux | `Early Access/` (Dungeon Pack, halloween, Ocean Pack, Plant update 2, Sprout winter, Village pack), `Audio/` (supposé : la page annonce des « sound effects ») |
 | Version | Contenu évolutif : la page précise que des assets « will be added, changed, and some removed over time » |
 | Licence | **Aucune licence formelle sur la page.** Seuls des commentaires de l'autrice existent : « yes it can ^.^ ! » et « yes, you can use the sorry pack in a commercial game ^^ ! » |
-| Statut | **Suspendu pour toute version publique**, en attente d'une confirmation écrite. Usage autorisé pour le prototypage interne. |
+| Statut | **Autorisé sur décision du porteur du projet** (D-16, 2026-12-01) : utilisable dans les builds publiés, statut `owner-approved` du pipeline. La confirmation écrite reste demandée ; chaque build rappelle qu'elle manque. |
 
 Actions requises (validation externe) :
 1. Confirmer l'origine exacte de ces dossiers : Patreon, sorry pack ou autre.
@@ -118,7 +118,7 @@ Revue MPL-2.0 : copyleft faible au niveau du fichier, qui ne s'applique qu'en ca
 |---|---|---|---|
 | L1 | ~~Le dépôt GitHub distant est-il privé ?~~ **Réglé** : il est public (2026-11-30) | Les packs ne doivent jamais y être poussés (ADR 0002, définitif) ; les builds qui en ont besoin restent locaux ou privés | — |
 | L2 | ~~Preuves d'achat des packs Premium~~ **Réglé** : factures itch.io détenues (2026-11-30) | Seule la version Premium autorise l'usage commercial | — |
-| L3 | Licence écrite pour les contenus Early Access et l'audio | Aucune licence formelle publiée ; [demande rédigée](licence-request-cup-nooble.md) (D-06), à envoyer | Leur usage public |
+| L3 | Licence écrite pour les contenus Early Access et l'audio | Aucune licence formelle publiée ; [demande rédigée](licence-request-cup-nooble.md), à envoyer. Restriction levée par le porteur du projet (D-16) | Plus rien : la confirmation reste souhaitée pour réduire le risque R2 |
 | L4 | Un jeu **navigateur** free-to-play avec achats cosmétiques est-il couvert, y compris la diffusion des polices en WOFF2 ? | Les assets sont livrés au client ; la licence ne mentionne pas explicitement le web | Lancement public |
 | L5 | Peut-on vendre des cosmétiques **dérivés** des sprites du pack (recoloration, accessoire) ? | Risque d'être assimilé à une revente d'asset modifié | Boutique ; d'ici là, cosmétiques payants 100 % originaux |
 | L6 | Obligations de crédit exactes | « Please credit » : format et emplacement à confirmer | Lancement |
