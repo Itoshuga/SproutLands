@@ -222,6 +222,8 @@ Permissions par défaut (proposition) :
 
 La révocation d'un membre prend effet **immédiatement** : la salle est notifiée, retire les permissions et éjecte le joueur s'il est connecté.
 
+**Mise en œuvre (lot 3.7, migration 0005)** : `island_members` et `island_invites` comme ci-dessus (`expires_at` obligatoire). Le propriétaire est le premier membre de son île, ajouté à sa création ; la migration l'a ajouté à chaque île existante. Un index partiel garantit un seul propriétaire par île. Les bannissements (`island_bans`) restent à faire. Chaque création, révocation, adhésion, changement de rôle ou retrait est écrit dans `audit_log`. Un changement de membre émet `pg_notify('island_access', <île>)` dans sa transaction : la salle qui tient l'île relit alors les adhésions des joueurs présents.
+
 ### 2.4 Économie (registre en partie double)
 
 ```sql
