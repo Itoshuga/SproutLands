@@ -30,6 +30,12 @@ if (result.content) {
         problems.push(`${owner}: animation ${animation}.${direction} is not declared`);
     }
   }
+  for (const [animation, owner] of refs.plainAnimations) {
+    if (!ids.animations.has(animation)) problems.push(`${owner}: animation ${animation} is not declared`);
+  }
+  for (const [tileset, owner] of refs.tilesets) {
+    if (!ids.tilesets.has(tileset)) problems.push(`${owner}: tileset ${tileset} is not declared`);
+  }
 }
 
 // Every localized text must be drawable by every game font (decision D-05).

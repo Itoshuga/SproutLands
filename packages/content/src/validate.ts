@@ -11,6 +11,7 @@ import {
   type Decor,
   type Item,
   type ModuleTemplate,
+  type Placeable,
   RawContent,
   type Recipe,
   type Resource,
@@ -26,6 +27,7 @@ export interface Content {
   readonly crops: ReadonlyMap<string, Crop>;
   readonly recipes: ReadonlyMap<string, Recipe>;
   readonly stations: ReadonlyMap<string, Station>;
+  readonly objects: ReadonlyMap<string, Placeable>;
   readonly resources: ReadonlyMap<string, Resource>;
   readonly decor: ReadonlyMap<string, Decor>;
   readonly modules: ReadonlyMap<string, ModuleTemplate>;
@@ -62,6 +64,7 @@ export function validateContent(raw: unknown, locale: Readonly<Record<string, st
   const crops = index(data.crops);
   const recipes = index(data.recipes);
   const stations = index(data.stations);
+  const objects = index(data.objects);
   const resources = index(data.resources);
   const decor = index(data.decor);
   const modules = index(data.modules);
@@ -72,6 +75,8 @@ export function validateContent(raw: unknown, locale: Readonly<Record<string, st
     if (resource) return { footprint: resource.footprint, blocking: resource.blocking, on: resource.on };
     const station = stations.get(def);
     if (station) return { footprint: station.footprint, blocking: station.blocking, on: station.on };
+    const object = objects.get(def);
+    if (object) return { footprint: object.footprint, blocking: object.blocking, on: object.on };
     return decor.has(def) ? { footprint: { width: 1, height: 1 }, blocking: false, on: 'water' } : undefined;
   };
   for (const template of data.modules) {
@@ -122,6 +127,20 @@ export function validateContent(raw: unknown, locale: Readonly<Record<string, st
     if (recipe.outputs.some((s) => inputs.has(s.item))) issues.push(`${recipe.id}: an output is also an input`);
   }
 
+  // Placeable objects: each placeable item places exactly one object, and only placeable items do.
+  const placedBy = new Map<string, string>();
+  for (const object of data.objects) {
+    const found = item(object.id, object.item);
+    if (found && found.category !== 'placeable') issues.push(`${object.id}: ${object.item} is not a placeable item`);
+    const other = placedBy.get(object.item);
+    if (other) issues.push(`${object.id}: ${object.item} already places ${other}`);
+    placedBy.set(object.item, object.id);
+    if (object.storage !== undefined && object.look.kind !== 'chest') issues.push(`${object.id}: only a chest stores`);
+  }
+  for (const placeable of data.items.filter((i) => i.category === 'placeable')) {
+    if (!placedBy.has(placeable.id)) issues.push(`${placeable.id}: no object is placed from this item`);
+  }
+
   for (const resource of data.resources) {
     for (const drop of resource.harvest?.drops ?? []) {
       const found = item(resource.id, drop.item);
@@ -152,6 +171,7 @@ export function validateContent(raw: unknown, locale: Readonly<Record<string, st
             crops,
             recipes,
             stations,
+            objects,
             resources,
             decor,
             modules,
@@ -164,9 +184,17 @@ export function validateContent(raw: unknown, locale: Readonly<Record<string, st
 }
 
 /** Atlas references used by the content, for the cross-check against the asset manifest. */
-export function spriteReferences(raw: RawContent): { frames: Map<string, string>; animations: Map<string, string> } {
+export function spriteReferences(raw: RawContent): {
+  frames: Map<string, string>;
+  animations: Map<string, string>;
+  /** Animations without directions (a chest opening). */
+  plainAnimations: Map<string, string>;
+  tilesets: Map<string, string>;
+} {
   const frames = new Map<string, string>();
   const animations = new Map<string, string>();
+  const plainAnimations = new Map<string, string>();
+  const tilesets = new Map<string, string>();
   for (const i of raw.items) frames.set(i.icon, i.id);
   for (const s of raw.stations) frames.set(s.sprite, s.id);
   for (const c of raw.crops) for (const stage of c.stages) frames.set(stage.sprite, c.id);
@@ -176,5 +204,10 @@ export function spriteReferences(raw: RawContent): { frames: Map<string, string>
   }
   for (const d of raw.decor) frames.set(d.sprite, d.id);
   for (const t of raw.tools) animations.set(t.animation, t.id);
-  return { frames, animations };
+  for (const o of raw.objects) {
+    if (o.look.kind === 'sprite') frames.set(o.look.sprite, o.id);
+    if (o.look.kind === 'connected' || o.look.kind === 'blob') tilesets.set(o.look.tileset, o.id);
+    if (o.look.kind === 'chest') plainAnimations.set(o.look.animation, o.id);
+  }
+  return { frames, animations, plainAnimations, tilesets };
 }

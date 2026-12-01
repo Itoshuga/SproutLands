@@ -9,6 +9,7 @@ import recipes from '../data/recipes.json' with { type: 'json' };
 import resources from '../data/resources.json' with { type: 'json' };
 import starterKit from '../data/starter-kit.json' with { type: 'json' };
 import stations from '../data/stations.json' with { type: 'json' };
+import objects from '../data/objects.json' with { type: 'json' };
 import tools from '../data/tools.json' with { type: 'json' };
 import version from '../data/version.json' with { type: 'json' };
 import fr from '../locales/fr.json' with { type: 'json' };
@@ -20,6 +21,8 @@ export type {
   Harvest,
   Item,
   ModuleTemplate,
+  ObjectLook,
+  Placeable,
   RawContent,
   Recipe,
   Resource,
@@ -38,6 +41,7 @@ export const RAW_CONTENT: unknown = {
   crops,
   recipes,
   stations,
+  objects,
   resources,
   decor,
   modules: [moduleStart],

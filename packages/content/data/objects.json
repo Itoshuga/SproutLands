@@ -1,0 +1,64 @@
+[
+  {
+    "id": "object.fence",
+    "item": "item.fence",
+    "look": {
+      "kind": "connected",
+      "tileset": "objects.fences",
+      "frames": [24, 16, 25, 17, 0, 8, 1, 9, 27, 19, 26, 18, 3, 11, 2, 10]
+    },
+    "footprint": {
+      "width": 1,
+      "height": 1
+    },
+    "blocking": true,
+    "on": "ground",
+    "removedWith": ["chop"]
+  },
+  {
+    "id": "object.path.stone",
+    "item": "item.path.stone",
+    "look": {
+      "kind": "blob",
+      "tileset": "objects.stone-path"
+    },
+    "footprint": {
+      "width": 1,
+      "height": 1
+    },
+    "blocking": false,
+    "on": "ground",
+    "removedWith": ["mine"]
+  },
+  {
+    "id": "object.chest",
+    "item": "item.chest",
+    "look": {
+      "kind": "chest",
+      "animation": "objects.chest/open"
+    },
+    "footprint": {
+      "width": 1,
+      "height": 1
+    },
+    "blocking": true,
+    "on": "ground",
+    "removedWith": ["chop"],
+    "storage": 24
+  },
+  {
+    "id": "object.sign",
+    "item": "item.sign",
+    "look": {
+      "kind": "sprite",
+      "sprite": "objects.signs/blank"
+    },
+    "footprint": {
+      "width": 1,
+      "height": 1
+    },
+    "blocking": true,
+    "on": "ground",
+    "removedWith": ["chop"]
+  }
+]

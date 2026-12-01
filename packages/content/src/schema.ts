@@ -10,6 +10,7 @@ export const CropId = id('crop');
 export const ToolId = id('tool');
 export const RecipeId = id('recipe');
 export const StationId = id('station');
+export const PlaceableId = id('object');
 export const ResourceId = id('resource');
 export const DecorId = id('decor');
 export const ModuleTemplateId = id('module');
@@ -68,6 +69,42 @@ export const Station = z.strictObject({
   footprint: z.strictObject({ width: positiveInt.max(3), height: positiveInt.max(3) }),
   blocking: z.boolean(),
   on: z.enum(['ground', 'grass']),
+});
+
+/** An atlas tileset id, e.g. "objects.fences" (its frames are "objects.fences#index"). */
+const TilesetRef = z.string().regex(new RegExp(`^${SLUG}$`), 'must be an atlas tileset id');
+
+/**
+ * How a placed object looks (lot 3.6): one sprite (a sign); a tile joined to its neighbours of the same
+ * kind, chosen by which of the four are there (a fence: `frames` gives the tile of the tileset for each
+ * mask, north 1, east 2, south 4, west 8); a flat tile joined to its 8 neighbours by the tileset's blob
+ * table, under everything that stands (a path); or a chest that opens (its animation's first frame is the
+ * closed chest).
+ */
+export const ObjectLook = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('sprite'), sprite: SpriteRef }),
+  z.strictObject({
+    kind: z.literal('connected'),
+    tileset: TilesetRef,
+    frames: z.array(z.number().int().min(0)).length(16),
+  }),
+  z.strictObject({ kind: z.literal('blob'), tileset: TilesetRef }),
+  z.strictObject({ kind: z.literal('chest'), animation: AnimationRef }),
+]);
+
+/** An object the player places from an item, and takes back with a tool (lot 3.6). */
+export const Placeable = z.strictObject({
+  id: PlaceableId,
+  /** The item that places it, and that it gives back when taken. */
+  item: ItemId,
+  look: ObjectLook,
+  footprint: z.strictObject({ width: positiveInt.max(3), height: positiveInt.max(3) }),
+  blocking: z.boolean(),
+  on: z.enum(['ground', 'grass']),
+  /** The tool actions that take it back: the axe for wood, the pickaxe for stone. */
+  removedWith: z.array(z.enum(['chop', 'mine'])).min(1),
+  /** Slots it stores (a chest); it is taken back only when empty. */
+  storage: positiveInt.max(64).optional(),
 });
 
 /** Natural resource placed on an island (trees, rocks, flowers...). Harvest data arrives in phase 3. */
@@ -129,6 +166,7 @@ export const RawContent = z.strictObject({
   crops: z.array(Crop),
   recipes: z.array(Recipe),
   stations: z.array(Station),
+  objects: z.array(Placeable),
   resources: z.array(Resource),
   decor: z.array(Decor),
   modules: z.array(ModuleTemplate),
@@ -143,6 +181,8 @@ export type Tool = z.infer<typeof Tool>;
 export type Crop = z.infer<typeof Crop>;
 export type Recipe = z.infer<typeof Recipe>;
 export type Station = z.infer<typeof Station>;
+export type Placeable = z.infer<typeof Placeable>;
+export type ObjectLook = z.infer<typeof ObjectLook>;
 export type Resource = z.infer<typeof Resource>;
 export type Harvest = z.infer<typeof Harvest>;
 export type Stack = z.infer<typeof Stack>;

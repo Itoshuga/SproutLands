@@ -10,6 +10,11 @@ export function placementCatalog(content: Content): PlacementCatalog {
     if (content.decor.has(def)) return { footprint: { width: 1, height: 1 }, blocking: false, on: 'water' };
     const station = content.stations.get(def);
     if (station) return { footprint: station.footprint, blocking: station.blocking, on: station.on };
+    const object = content.objects.get(def);
+    if (object) {
+      const { footprint, blocking, on, storage } = object;
+      return { footprint, blocking, on, ...(storage === undefined ? {} : { storage }) };
+    }
     // Crops stand on tilled grass and block nothing.
     return content.crops.has(def) ? { footprint: { width: 1, height: 1 }, blocking: false, on: 'grass' } : undefined;
   };
@@ -21,6 +26,7 @@ export function gameCatalog(content: Content): GameCatalog {
     [...content.tools.values()].map((t) => [t.item, { action: t.action, cooldownMs: t.cooldownMs }]),
   );
   const cropsBySeed = new Map([...content.crops.values()].map((c) => [c.seedItem, c.id]));
+  const objectsByItem = new Map([...content.objects.values()].map((o) => [o.item, o.id]));
   return {
     placement: placementCatalog(content),
     stackSize: (item) => content.items.get(item)?.stackSize,
@@ -41,5 +47,16 @@ export function gameCatalog(content: Content): GameCatalog {
     cropOfSeed: (item) => cropsBySeed.get(item),
     waterLastsMs: content.farming.waterLastsMs,
     recipe: (id) => content.recipes.get(id),
+    placeable: (item) => objectsByItem.get(item),
+    object: (def) => {
+      const object = content.objects.get(def);
+      return (
+        object && {
+          item: object.item,
+          removedWith: object.removedWith,
+          ...(object.storage === undefined ? {} : { storage: object.storage }),
+        }
+      );
+    },
   };
 }
