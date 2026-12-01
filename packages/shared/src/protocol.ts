@@ -1,7 +1,9 @@
 // Contract of the game connection (lot 2.4), shared by the client and the server. The transport is
 // Colyseus (ADR 0009): matchmaking over HTTP, then a WebSocket with binary state patches.
 
+import type { Slot } from './inventory.ts';
 import type { MoveInput } from './movement.ts';
+import type { UseOutcome, UseRequest } from './rules/use.ts';
 
 /** Name of the island room type. */
 export const ISLAND_ROOM = 'island';
@@ -53,4 +55,34 @@ export function parseMoveMessage(value: unknown): MoveMessage | null {
   if (typeof dx !== 'number' || !AXIS.has(dx) || typeof dy !== 'number' || !AXIS.has(dy)) return null;
   if (typeof run !== 'boolean') return null;
   return { seq, dx: dx as MoveInput['dx'], dy: dy as MoveInput['dy'], run };
+}
+
+/** Client → server: use the selected toolbar slot on a tile (lot 3.1). */
+export const USE_MESSAGE = 'use';
+/** Server → the acting client: what became of a use request. */
+export const USE_RESULT_MESSAGE = 'use-result';
+export interface UseResultMessage {
+  readonly id: string;
+  readonly outcome: UseOutcome | 'too-fast' | 'not-allowed';
+  /** The request had already been applied: this is its recorded outcome, nothing happened again. */
+  readonly replayed: boolean;
+}
+/** Server → one client: their own inventory, after joining and after every change (private). */
+export const INVENTORY_MESSAGE = 'inventory';
+export interface InventoryMessage {
+  readonly slots: readonly Slot[];
+}
+
+const REQUEST_ID = /^[A-Za-z0-9-]{8,64}$/;
+const COORDINATE = 10_000;
+
+/** A use request from the network, or null when anything about it is wrong. */
+export function parseUseRequest(value: unknown): UseRequest | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const { id, x, y, slot } = value as Record<string, unknown>;
+  if (typeof id !== 'string' || !REQUEST_ID.test(id)) return null;
+  for (const n of [x, y, slot]) if (typeof n !== 'number' || !Number.isInteger(n)) return null;
+  const [tx, ty, s] = [x, y, slot] as number[];
+  if (Math.abs(tx ?? 0) > COORDINATE || Math.abs(ty ?? 0) > COORDINATE) return null;
+  return { id, x: tx ?? 0, y: ty ?? 0, slot: s ?? 0 };
 }

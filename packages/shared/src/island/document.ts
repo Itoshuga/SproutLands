@@ -1,5 +1,6 @@
-// The island state document (data model §3), schema version 1: terrain modules, spawn, dock, natural
-// resources and sea decor. Crops and placed objects join in phase 3 (schema version 2, with a migration).
+// The island state document (data model §3): terrain modules, spawn, dock, natural resources and sea decor.
+// Schema version 2 (lot 3.1) gives resources a state: hits taken, and the server time they grow back at
+// while they are gone. Older documents are brought up to date by pure migrations (migrations.ts).
 // `validateIslandDocument` enforces the joining rules that keep shores coherent.
 import {
   IslandTerrain,
@@ -34,14 +35,30 @@ export interface PlacedThing extends TilePoint {
   readonly def: string;
 }
 
+/**
+ * A natural resource and its state. While `regrowAt` is set, the resource is gone (picked, felled) and
+ * grows back at that server time (milliseconds since the epoch); its footprint stays reserved meanwhile,
+ * so that nothing can be built where it will reappear.
+ */
+export interface ResourceThing extends PlacedThing {
+  /** Hits taken since it last grew (trees and rocks take several). */
+  readonly hits?: number;
+  readonly regrowAt?: number;
+}
+
+/** Whether a resource stands on the island (it is not waiting to grow back). */
+export const isPresent = (thing: ResourceThing): boolean => thing.regrowAt === undefined;
+
+export const ISLAND_SCHEMA_VERSION = 2;
+
 export interface IslandDocument {
-  readonly schemaVersion: 1;
+  readonly schemaVersion: typeof ISLAND_SCHEMA_VERSION;
   readonly contentVersion: string;
   readonly spawn: TilePoint;
   /** Shore tile where the future boat docks; the pier extends from it towards `facing`. */
   readonly dock: TilePoint & { readonly facing: Facing };
   readonly modules: Readonly<Record<string, IslandModule>>;
-  readonly resources: readonly PlacedThing[];
+  readonly resources: readonly ResourceThing[];
   /** Purely visual elements on the water around the island. */
   readonly decor: readonly PlacedThing[];
 }
@@ -73,7 +90,7 @@ export function footprintTiles(thing: TilePoint, rule: PlacementRule): TilePoint
 
 export function validateIslandDocument(doc: IslandDocument, catalog: PlacementCatalog): string[] {
   const problems: string[] = [];
-  if (doc.schemaVersion !== 1) return [`unsupported schema version ${String(doc.schemaVersion)}`];
+  if (doc.schemaVersion !== ISLAND_SCHEMA_VERSION) return [`unsupported schema version ${String(doc.schemaVersion)}`];
 
   // Modules: valid keys, within the extension radius, orthogonally connected to the starting module.
   const keys = Object.keys(doc.modules);
@@ -170,6 +187,12 @@ export function validateIslandDocument(doc: IslandDocument, catalog: PlacementCa
       const label = `${kind} ${thing.id} (${thing.def})`;
       if (ids.has(thing.id)) problems.push(`${label}: duplicate id`);
       ids.add(thing.id);
+      if (kind === 'resource') {
+        const { hits, regrowAt } = thing as ResourceThing;
+        if (hits !== undefined && !(Number.isInteger(hits) && hits > 0)) problems.push(`${label}: invalid hits`);
+        if (regrowAt !== undefined && !(Number.isSafeInteger(regrowAt) && regrowAt > 0))
+          problems.push(`${label}: invalid regrowth time`);
+      }
       const rule = catalog(thing.def);
       if (!rule) {
         problems.push(`${label}: unknown definition`);

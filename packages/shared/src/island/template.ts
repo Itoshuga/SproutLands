@@ -1,6 +1,12 @@
 // Module templates (data model §4): hand-composed terrain and placements, from which islands are built.
 // The terrain is written as text for level designers: 10 rows of 10 characters.
-import type { Facing, IslandDocument, PlacedThing, TilePoint } from './document.ts';
+import {
+  type Facing,
+  type IslandDocument,
+  ISLAND_SCHEMA_VERSION,
+  type PlacedThing,
+  type TilePoint,
+} from './document.ts';
 import { encodeLayer, MODULE_SIZE, moduleKey, TERRAIN_LAYERS, type TerrainLayer } from './terrain.ts';
 
 /** Terrain legend: which layers each character stacks. */
@@ -52,7 +58,7 @@ export function createIslandDocument(
 ): IslandDocument {
   const place = (things: ModuleTemplate['resources']): PlacedThing[] => things.map((t) => ({ id: newId(), ...t }));
   return {
-    schemaVersion: 1,
+    schemaVersion: ISLAND_SCHEMA_VERSION,
     contentVersion,
     spawn: { ...template.spawn },
     dock: { ...template.dock },

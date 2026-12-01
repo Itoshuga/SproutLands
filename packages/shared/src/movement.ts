@@ -2,7 +2,13 @@
 // pure function, so a prediction replayed from the server's position lands exactly where the server does.
 // Integer arithmetic in sixteenths of a source pixel: exact on every JavaScript engine, no drift of the
 // speed, and a character stops in contact with an obstacle instead of a fraction of a pixel short of it.
-import { FACING_STEP, footprintTiles, type IslandDocument, type PlacementCatalog } from './island/document.ts';
+import {
+  FACING_STEP,
+  footprintTiles,
+  type IslandDocument,
+  isPresent,
+  type PlacementCatalog,
+} from './island/document.ts';
 import { IslandTerrain, TILE } from './island/terrain.ts';
 
 /** Positions are integers in sixteenths of a source pixel (exact in the state, the network and replays). */
@@ -50,7 +56,8 @@ export function createCollisionMap(island: IslandDocument, catalog: PlacementCat
   const blocked = new Set<string>();
   for (const thing of island.resources) {
     const rule = catalog(thing.def);
-    if (rule?.blocking) for (const t of footprintTiles(thing, rule)) blocked.add(`${t.x},${t.y}`);
+    // A resource waiting to grow back is not there: it blocks nothing until it reappears.
+    if (rule?.blocking && isPresent(thing)) for (const t of footprintTiles(thing, rule)) blocked.add(`${t.x},${t.y}`);
   }
   // The pier is walkable: two tiles over the water beyond the dock tile (the boat beyond it is not).
   const pier = new Set<string>();
