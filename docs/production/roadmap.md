@@ -84,6 +84,27 @@ Prérequis : **solution de police française** (extension ou police OFL), **prem
 
 Tests obligatoires : récolte concurrente, réémission après coupure, crash pendant un checkpoint, déconnexion du propriétaire, réveil d'île froide, progression hors ligne (horloge simulée), conservation des objets (tests de propriété).
 
+**État des prérequis** (2026-12-01) :
+- **Police française** : réglée (polices composées, D-05).
+- **Licences** : réglées (D-16 pour les contenus Early Access).
+- **Sons** : seuls les 22 bruitages génériques du pack Early Access existent. Ils ne couvrent ni les outils, ni la récolte, ni l'ambiance, ni la musique : la lacune est traitée au lot 3.8.
+
+**Découpage en lots** (2026-12-01), dans l'ordre des dépendances :
+- Chaque lot laisse le jeu jouable et ses tests verts.
+- Les règles de jeu restent dans le cœur de salle, indépendant du transport (ADR 0009) ; les valeurs d'équilibrage, dans le contenu.
+
+| Lot | Contenu | Critères d'acceptation | État |
+|---|---|---|---|
+| 3.1 Actions et inventaire côté serveur | Document d'île en version 2, avec des migrations pures (modèle de données §8) et une bibliothèque de documents de référence. Inventaire par emplacements (8 de barre d'outils, 24 de sac), avec un kit de départ. Protocole des actions : demande numérotée, validation serveur (portée d'après la position serveur, outil, cible, cadence), résultat explicite, rejouée sans effet en cas de réémission. Première action de bout en bout : la cueillette | Aucune duplication ni perte d'objet (tests de propriété) ; une demande réémise après coupure n'est appliquée qu'une fois ; deux joueurs ne cueillent pas la même fleur ; documents v1 migrés à l'identique (bibliothèque de référence) | À faire |
+| 3.2 Barre d'outils et inventaire | Barre de 8 emplacements (touches 1 à 8, molette), sac de 24 emplacements (déplacer, échanger, scinder), icônes et quantités, infobulles, sons d'interface, couche sémantique accessible | Tout se fait au clavier comme à la souris ; l'état affiché est toujours celui du serveur ; 60 images par seconde inchangées | À faire |
+| 3.3 Bois, pierre et cueillette | Coupe des arbres (coups, secousse, chute, souche, repousse à l'heure du serveur), minage des rochers (pioche), cueillette ; objets ramassés aimantés vers le joueur ; animations d'outil, particules et sons | Une ressource n'est obtenue qu'une fois (récolte concurrente) ; la repousse suit l'heure du serveur, y compris île déchargée | À faire |
+| 3.4 Cultures | Labour (terre labourée en autotile), semis, arrosage, croissance à l'heure du serveur, pause sans mort quand la terre est sèche, récolte avec rebond | Progression hors ligne exacte (horloge simulée) ; aucune perte imposée par une absence ; raccords de terre labourée corrects | À faire |
+| 3.5 Artisanat | Établi sur l'île de départ, 5 recettes (planches, clôture, chemin, coffre, panneau), fabrication atomique (entrées consommées et sorties créées ensemble), interface d'établi | Aucune fabrication partielle ni double (crash et réémission) | À faire |
+| 3.6 Placement et coffres | Mode construction avec aperçu valide ou invalide, placement et retrait (coffre, clôtures, chemins, panneaux), coffre de l'île avec transferts tracés | Transferts sans duplication (tests concurrents) ; collisions et raccords cohérents après placement | À faire |
+| 3.7 Invitations et permissions | Codes d'invitation révocables (jamais stockés en clair), rôles propriétaire, membre et visiteur, permissions fines (construire, récolter, coffres, inviter, gérer), règle d'admission de la salle | Un visiteur ne peut rien modifier (tests) ; révocation immédiate ; 8 joueurs au plus | À faire |
+| 3.8 Interface, réglages et son | Écran titre, chargement, paramètres (volumes séparés, touches, taille d'interface, réduction des effets), confirmations ; sons de chaque action, ambiance ; reprise de connexion alignée sur celle du SDK Colyseus | Chaque action a un retour visuel **et** sonore ; aucun texte coupé ou illisible ; réglages conservés | À faire |
+| 3.9 Validation du *slice* | Tests de robustesse restants (crash pendant un checkpoint, déconnexion du propriétaire, île froide), mesures avec cultures et objets, protocole de *playtest* | Critères du GDD §5.3 ; *playtest* de 5 personnes extérieures (organisé par le porteur du projet) | À faire |
+
 ## Phase 4 — Construction et extensions
 
 Placement, déplacement et retrait avec aperçu ; maison modulaire (tileset bois) ; décoration ; **modules d'extension** (interface, coût, conditions, gabarits faits main) ; permissions collectives.
