@@ -16,6 +16,7 @@ import {
   collides,
   countItem,
   createIslandDocument,
+  ISLAND_SCHEMA_VERSION,
   migrateCharacterDocument,
   MOVEMENT,
   type MoveMessage,
@@ -314,11 +315,12 @@ describe.skipIf(!DATABASE_URL)('island room core on PostgreSQL', () => {
       let now = T0;
       const core = await IslandCore.open(db, zoe.islandId, { ...options('room'), clock: () => now });
       await core.join(zoe.characterId, 'Zoé');
-      const tooFast = request(8, 6);
-      expect(core.act(zoe.characterId, request(8, 6)).outcome).toBe('nothing');
-      expect(core.act(zoe.characterId, request(8, 6)).outcome).toBe('nothing'); // a short burst is allowed
+      const empty = 7; // bare hands on bare sand: nothing to do, at the hand's pace
+      const tooFast = request(8, 8, empty);
+      expect(core.act(zoe.characterId, request(8, 8, empty)).outcome).toBe('nothing');
+      expect(core.act(zoe.characterId, request(8, 8, empty)).outcome).toBe('nothing'); // a short burst is allowed
       expect(core.act(zoe.characterId, tooFast).outcome).toBe('too-fast');
-      now += core.catalog.tool('item.hoe')?.cooldownMs ?? 0; // slot 0 holds the hoe of the starting kit
+      now += 250;
       expect(core.act(zoe.characterId, tooFast)).toMatchObject({ outcome: 'nothing', replayed: false }); // not recorded before
       await core.close();
     });
@@ -347,6 +349,42 @@ describe.skipIf(!DATABASE_URL)('island room core on PostgreSQL', () => {
       standOn(core, zoe.characterId, 8, 7);
       expect(core.regrow()).toEqual([oak?.id]);
       expect(core.document.resources.find((r) => r.id === oak?.id)).toEqual(oak);
+      await core.close();
+    });
+
+    it('grows a crop from tilling to harvest at server time, across an unloaded island, harvested once', async () => {
+      const zoe = await newPlayer('Zoé');
+      const max = await newPlayer('Max');
+      let now = T0;
+      let core = await IslandCore.open(db, zoe.islandId, { ...options('room'), clock: () => now, random: () => 0 });
+      await core.join(zoe.characterId, 'Zoé');
+      const slotOf = (item: string) => (core.slotsOf(zoe.characterId) ?? []).findIndex((s) => s?.item === item);
+      standOn(core, zoe.characterId, 4, 7); // grass all around (4, 6)
+      const act = (slot: number) => {
+        now += 1_000;
+        return core.act(zoe.characterId, request(4, 6, slot)).outcome;
+      };
+      expect(act(slotOf('item.hoe'))).toBe('tilled');
+      expect(act(slotOf('item.carrot.seeds'))).toBe('planted');
+      expect(countItem(core.slotsOf(zoe.characterId) ?? [], 'item.carrot.seeds')).toBe(4);
+      expect(act(slotOf('item.watering-can'))).toBe('watered');
+      const crop = core.document.crops[0];
+      const rule = core.catalog.crop('crop.carrot');
+      if (!crop || !rule) throw new Error('no crop');
+      expect(act(slotOf('item.hoe'))).toBe('nothing'); // not ripe yet
+      await core.close();
+
+      now += rule.growthMs; // the island unloaded the whole time
+      core = await IslandCore.open(db, zoe.islandId, { ...options('room-2'), clock: () => now, random: () => 0 });
+      await core.join(zoe.characterId, 'Zoé');
+      await core.join(max.characterId, 'Max');
+      standOn(core, zoe.characterId, 4, 7);
+      standOn(core, max.characterId, 5, 6);
+      const outcomes = [core.act(zoe.characterId, request(4, 6, 0)), core.act(max.characterId, request(4, 6, 0))];
+      expect(outcomes.map((o) => o.outcome)).toEqual(['gathered', 'nothing']);
+      expect(countItem(core.slotsOf(zoe.characterId) ?? [], 'item.carrot')).toBe(rule.produce.min);
+      expect(core.document.crops).toEqual([]);
+      expect(core.document.soil).toEqual([{ x: 4, y: 6, wateredUntil: T0 + 3_000 + core.catalog.waterLastsMs }]);
       await core.close();
     });
 
@@ -386,14 +424,17 @@ describe.skipIf(!DATABASE_URL)('island room core on PostgreSQL', () => {
     it('migrates a version 1 island when it wakes, keeping a snapshot of the stored version', async () => {
       const zoe = await newPlayer('Zoé', 1);
       const core = await IslandCore.open(db, zoe.islandId, options('room'));
-      expect(core.document.schemaVersion).toBe(2);
+      expect(core.document.schemaVersion).toBe(ISLAND_SCHEMA_VERSION);
       expect((await listSnapshots(db, zoe.islandId)).map((s) => s.reason)).toEqual(['before_migration']);
       await core.close();
       const saved = await loadIslandState(db, zoe.islandId);
-      expect([saved.schemaVersion, (saved.document as { schemaVersion: number }).schemaVersion]).toEqual([2, 2]);
+      expect([saved.schemaVersion, (saved.document as { schemaVersion: number }).schemaVersion]).toEqual([
+        ISLAND_SCHEMA_VERSION,
+        ISLAND_SCHEMA_VERSION,
+      ]);
     });
 
-    it('conserves every item over 400 random actions of two players', async () => {
+    it('conserves every item over 800 random actions of two players', async () => {
       const zoe = await newPlayer('Zoé');
       const max = await newPlayer('Max');
       let now = T0;
@@ -403,29 +444,36 @@ describe.skipIf(!DATABASE_URL)('island room core on PostgreSQL', () => {
       const players = [zoe, max];
       for (const p of players) await core.join(p.characterId, 'P');
       const before = players.map((p) => totals(core.slotsOf(p.characterId) ?? []));
-      const gathered = new Map<string, number>();
-      for (let i = 0; i < 400; i++) {
+      const outcomes = new Set<string>();
+      const balance = new Map<string, number>();
+      const count = (stacks: readonly { item: string; qty: number }[] | undefined, sign: number) => {
+        for (const s of stacks ?? []) balance.set(s.item, (balance.get(s.item) ?? 0) + sign * s.qty);
+      };
+      for (let i = 0; i < 800; i++) {
         now += 100 + Math.floor(random() * 400);
         if (i % 50 === 0) core.regrow(now);
         const actor = players[i % 2];
         if (!actor) continue;
         const [tx, ty] = [1 + Math.floor(random() * 8), 1 + Math.floor(random() * 8)];
         standOn(core, actor.characterId, tx, Math.min(8, ty + 1));
-        const target = core.document.resources.find((r) => r.x === tx && r.y === ty && r.regrowAt === undefined);
         const report = core.act(actor.characterId, request(tx, ty, Math.floor(random() * 8)));
-        if (report.outcome === 'gathered' && target) {
-          for (const drop of core.catalog.harvest(target.def)?.drops ?? [])
-            gathered.set(drop.item, (gathered.get(drop.item) ?? 0) + drop.min);
-        }
+        count(report.gained, 1);
+        count(report.spent, -1);
+        if (report.outcome !== 'nothing' && report.outcome !== 'too-fast') outcomes.add(report.outcome);
       }
       const after = players.map((p) => totals(core.slotsOf(p.characterId) ?? []));
-      const items = new Set([...after.flatMap((m) => [...m.keys()]), ...gathered.keys()]);
+      const items = new Set([
+        ...after.flatMap((m) => [...m.keys()]),
+        ...before.flatMap((m) => [...m.keys()]),
+        ...balance.keys(),
+      ]);
       for (const item of items) {
         const held = after.reduce((n, m) => n + (m.get(item) ?? 0), 0);
         const had = before.reduce((n, m) => n + (m.get(item) ?? 0), 0);
-        expect(held - had).toBe(gathered.get(item) ?? 0);
+        expect(held - had).toBe(balance.get(item) ?? 0);
       }
-      expect(gathered.size).toBeGreaterThan(0);
+      // Picking, felling, tilling, sowing and watering all happened.
+      expect([...outcomes].sort()).toEqual(expect.arrayContaining(['gathered', 'hit', 'planted', 'tilled', 'watered']));
       await core.close();
     });
   });

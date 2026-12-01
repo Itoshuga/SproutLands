@@ -181,6 +181,40 @@ describe.skipIf(!DATABASE_URL)('game server on PostgreSQL', () => {
     await room.leave();
   });
 
+  it('tills, sows and waters, and shows each change of the field to everyone with its version', async () => {
+    const ana = await newPlayer('Ana');
+    const client = new Client(endpoint);
+    const room = await client.joinOrCreate(ISLAND_ROOM, { islandId: ana.islandId, ticket: await ticketFor(ana) });
+    const results: ResultMessage[] = [];
+    room.onMessage(ISLAND_MESSAGE, () => undefined);
+    room.onMessage(INVENTORY_MESSAGE, () => undefined);
+    room.onMessage(RESULT_MESSAGE, (m: ResultMessage) => results.push(m));
+    interface Field {
+      farmVersion?: number;
+      soil?: Map<string, boolean>;
+      crops?: Map<string, { def: string; stage: number; ripe: boolean }>;
+    }
+    const field = () => room.state as Field;
+    await until('the field version', () => field().farmVersion !== undefined);
+    const versions = [field().farmVersion];
+    // From the spawn (8, 7), the grass above is within reach: the hoe (slot 0), the carrot seeds (slot 4),
+    // the watering can (slot 1), one after the other at the tools' pace.
+    for (const [i, slot] of [0, 4, 1].entries()) {
+      room.send(USE_MESSAGE, { id: `request-${randomUUID()}`, x: 8, y: 6, slot });
+      await until(`result ${i + 1}`, () => results.length === i + 1);
+      await until(`field version ${i + 1}`, () => field().farmVersion !== versions.at(-1));
+      versions.push(field().farmVersion);
+      await new Promise((resolve) => setTimeout(resolve, 450));
+    }
+    expect(results.map((r) => r.outcome)).toEqual(['tilled', 'planted', 'watered']);
+    expect(versions).toEqual([0, 1, 2, 3]);
+    expect(field().soil?.get('8,6')).toBe(true);
+    expect([...(field().crops?.entries() ?? [])]).toMatchObject([
+      ['8,6', { def: 'crop.carrot', stage: 0, ripe: false }],
+    ]);
+    await room.leave();
+  });
+
   it('refuses bad, replayed and foreign tickets without loading the island', async () => {
     const owner = await newPlayer('Ana');
     const stranger = await newPlayer('Max');

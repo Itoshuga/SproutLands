@@ -193,7 +193,7 @@ describe.skipIf(!DATABASE_URL)('server application on PostgreSQL', () => {
 
     // The stored document is the validated starting island, and the owner can now get a game ticket.
     const state = await loadIslandState(db, first.player.islandId);
-    expect(state.document).toMatchObject({ schemaVersion: 2, modules: { '0,0': { templateId: 'module.start' } } });
+    expect(state.document).toMatchObject({ schemaVersion: 3, modules: { '0,0': { templateId: 'module.start' } } });
     expect((await post('/api/game/ticket', cookie, { islandId: first.player.islandId })).status).toBe(200);
   });
 

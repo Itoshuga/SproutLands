@@ -12,6 +12,7 @@
 //   is recorded in the character document, saved with the island in the same transaction, so a request
 //   sent again (reconnection, retry, even after a crash and a restart) finds it instead of acting twice.
 // - Documents are migrated to the current version when loaded (a snapshot of the island is taken first).
+import { randomUUID } from 'node:crypto';
 import { type Content, gameCatalog } from '@cozy/content';
 import {
   acquireCharacterSession,
@@ -50,6 +51,7 @@ import {
   regrowResources,
   remember,
   type Slot,
+  type Stack,
   stepMovement,
   SUBPIXELS,
   TILE,
@@ -95,6 +97,9 @@ export interface ActionReport {
   readonly changed?: string;
   /** The character's slots changed. */
   readonly inventoryChanged: boolean;
+  /** What the action gave the character, and what it took (a seed sown). */
+  readonly gained?: readonly Stack[];
+  readonly spent?: readonly Stack[];
 }
 
 export interface PresentPlayer {
@@ -345,6 +350,7 @@ export class IslandCore {
         catalog: this.catalog,
         now,
         random: this.#random,
+        newId: () => randomUUID(),
       },
       request,
     );
@@ -365,6 +371,8 @@ export class IslandCore {
       replayed: false,
       inventoryChanged: result.slots !== undefined,
       ...(result.island && result.target ? { changed: result.target } : {}),
+      ...(result.gained ? { gained: result.gained } : {}),
+      ...(outcome === 'planted' && held ? { spent: [{ item: held.item, qty: 1 }] } : {}),
     };
   }
 

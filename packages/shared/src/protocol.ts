@@ -33,7 +33,10 @@ export const GAME_CODES = {
   alreadyHere: 4305,
 } as const;
 
-/** Server → client: the island document, sent once on joining. */
+/**
+ * Server → client: the island document, sent once on joining, without its field (`soil` and `crops` are
+ * empty): the room's state shows the field as it stands, and changes.
+ */
 export const ISLAND_MESSAGE = 'island';
 
 /**

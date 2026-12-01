@@ -4,6 +4,9 @@
 import { consumeConnectionTicket, type Db, findPlayer } from '@cozy/persistence';
 import {
   CHARACTER_ACTIONS,
+  cropProgress,
+  cropStage,
+  isRipe,
   DIRECTIONS,
   GAME_CODES,
   INVENTORY_MESSAGE,
@@ -17,6 +20,7 @@ import {
   parseMoveMessage,
   parseUseRequest,
   type ResourceThing,
+  type SoilTile,
   USE_MESSAGE,
   RESULT_MESSAGE,
   type ResultMessage,
@@ -119,9 +123,28 @@ function mirrorResource(view: ResourceView, thing: ResourceThing): void {
   view.present = isPresent(thing);
 }
 
-const IslandState = schema({ players: t.map(PlayerState), resources: t.map(ResourceState) }, 'IslandState');
+/**
+ * The field, keyed by tile ("x,y"): a large island has thousands of tiles of it, so each entry is as small
+ * as can be (no identifier, no coordinates besides its key). A tilled tile is only whether it is wet now (a
+ * plain boolean, no object); a crop (one per tile) is its stage now and whether it is ripe, growth being
+ * counted on the server.
+ */
+const CropState = schema({ def: t.string(), stage: t.uint8(), ripe: t.boolean() }, 'CropState');
+
+const IslandState = schema(
+  {
+    players: t.map(PlayerState),
+    resources: t.map(ResourceState),
+    soil: t.map('boolean'),
+    crops: t.map(CropState),
+    farmVersion: t.uint32(),
+  },
+  'IslandState',
+);
 type Players = MapSchema<InstanceType<typeof PlayerState>>;
 type Resources = MapSchema<ResourceView>;
+type SoilViews = MapSchema<boolean>;
+type CropViews = MapSchema<InstanceType<typeof CropState>>;
 
 /** How often resources are checked for regrowth (server time). */
 const REGROW_CHECK_MS = 1_000;
@@ -174,6 +197,7 @@ export function islandRoomClass(deps: IslandRoomDependencies) {
       deps.metrics.wakeSeconds.observe((performance.now() - started) / 1000);
       deps.metrics.roomsActive.inc();
       this.setState(new IslandState());
+      (this.state as { farmVersion: number }).farmVersion = 0; // a schema number starts undefined
       const core = this.#core;
       const resources = (this.state as { resources: Resources }).resources;
       const syncResource = (id: string): void => {
@@ -186,8 +210,65 @@ export function islandRoomClass(deps: IslandRoomDependencies) {
         mirrorResource(view, thing);
         if (!resources.has(id)) resources.set(id, view);
       };
+      const { soil: soilViews, crops: cropViews } = this.state as { soil: SoilViews; crops: CropViews };
+      /** Soil and crops as they stand at server time `now`: wet or dry, stage, ripe (counted, not simulated). */
+      const farmState = this.state as { farmVersion: number };
+      /**
+       * Soil and crops as they stand at server time `now`: wet or dry, stage, ripe (counted, not simulated).
+       * Only what changed is written (and so sent); `farmVersion` counts the changes, so that clients look
+       * at the field only when it moved.
+       */
+      const syncFarm = (now = Date.now()): void => {
+        const document = core.document;
+        let changed = false;
+        const soilAt = new Map<string, SoilTile>();
+        for (const tile of document.soil) {
+          const key = `${tile.x},${tile.y}`;
+          soilAt.set(key, tile);
+          const watered = (tile.wateredUntil ?? 0) > now;
+          if (soilViews.get(key) !== watered) {
+            soilViews.set(key, watered);
+            changed = true;
+          }
+        }
+        for (const key of [...soilViews.keys()]) {
+          if (soilAt.has(key)) continue;
+          soilViews.delete(key);
+          changed = true;
+        }
+        const cropTiles = new Set<string>();
+        for (const crop of document.crops) {
+          const key = `${crop.x},${crop.y}`;
+          const rule = core.catalog.crop(crop.def);
+          if (!rule) continue;
+          cropTiles.add(key);
+          const progress = cropProgress(crop, soilAt.get(key), rule, now);
+          const stage = cropStage(rule, progress);
+          const ripe = isRipe(rule, progress);
+          const view = cropViews.get(key);
+          if (!view) {
+            const created = new CropState();
+            Object.assign(created, { def: crop.def, stage, ripe });
+            cropViews.set(key, created);
+            changed = true;
+          } else if (view.def !== crop.def || view.stage !== stage || view.ripe !== ripe) {
+            // Another crop on the same tile (harvested and sown again within a second) is the same entry.
+            if (view.def !== crop.def) view.def = crop.def;
+            if (view.stage !== stage) view.stage = stage;
+            if (view.ripe !== ripe) view.ripe = ripe;
+            changed = true;
+          }
+        }
+        for (const key of [...cropViews.keys()]) {
+          if (cropTiles.has(key)) continue;
+          cropViews.delete(key);
+          changed = true;
+        }
+        if (changed) farmState.farmVersion = (farmState.farmVersion + 1) % 0x1_0000_0000;
+      };
       core.regrow(); // what grew back while the island was unloaded
       for (const thing of core.document.resources) syncResource(thing.id);
+      syncFarm();
       this.onMessage(USE_MESSAGE, (client: Client, raw: unknown) => {
         const auth = client.auth as SeatAuth | undefined;
         const request = parseUseRequest(raw);
@@ -198,6 +279,7 @@ export function islandRoomClass(deps: IslandRoomDependencies) {
         const report = core.act(auth.characterId, request);
         if (report.outcome === 'too-fast') deps.metrics.rejectedMessages.inc();
         if (report.changed) syncResource(report.changed);
+        if (report.outcome !== 'nothing' && report.outcome !== 'too-fast') syncFarm();
         const actor = core.players.get(auth.characterId);
         const actorView = (this.state as { players: Players }).players.get(client.sessionId);
         if (actor && actorView) mirror(actorView, actor); // everyone sees the character act
@@ -236,6 +318,7 @@ export function islandRoomClass(deps: IslandRoomDependencies) {
         setInterval(() => void this.#save(), deps.timings.checkpointMs),
         setInterval(() => {
           for (const id of core.regrow()) syncResource(id);
+          syncFarm(); // crops grow and soils dry, at server time
         }, REGROW_CHECK_MS),
         setInterval(() => {
           void core.renew().then((kept) => {
@@ -269,7 +352,8 @@ export function islandRoomClass(deps: IslandRoomDependencies) {
       }
       this.#cancelDrain();
       deps.metrics.players.inc();
-      client.send(ISLAND_MESSAGE, core.document);
+      // The field travels in the state (it changes, and may be thousands of tiles): not twice on arrival.
+      client.send(ISLAND_MESSAGE, { ...core.document, soil: [], crops: [] });
       this.#sendInventory(client, core, auth.characterId);
     }
 
