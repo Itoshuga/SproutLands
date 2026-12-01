@@ -81,7 +81,15 @@ export class WaterLife {
   }
 
   setView(view: ViewRect): void {
+    const previous = this.#view;
     this.#view = view;
+    // Still water (reduced motion) is drawn only when the view moves; moving water redraws every frame.
+    const moved =
+      view.left !== previous.left ||
+      view.top !== previous.top ||
+      view.width !== previous.width ||
+      view.height !== previous.height;
+    if (this.#reducedMotion && moved) this.#drawFoam();
   }
 
   update(ticker: Ticker): void {
@@ -104,7 +112,16 @@ export class WaterLife {
    */
   #drawFoam(): void {
     this.#foam.clear();
+    const { left: viewLeft, top: viewTop, width, height } = this.#view;
     for (const { x, y, dx, dy, start, length, phase } of this.#edges) {
+      // Only the shore in view: the cost follows the screen, not the length of the coast.
+      if (
+        x * TILE + TILE < viewLeft ||
+        x * TILE > viewLeft + width ||
+        y * TILE + TILE < viewTop ||
+        y * TILE > viewTop + height
+      )
+        continue;
       const t = (((this.#elapsed / FOAM_PERIOD_MS + phase) % 1) + 1) % 1;
       const offset = this.#reducedMotion ? 1 : Math.round(Math.sin(t * Math.PI) * 2);
       const left = x * TILE;

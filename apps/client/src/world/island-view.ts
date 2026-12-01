@@ -1,6 +1,9 @@
 // Draws an island in the world target: animated ocean, living water, terrain layers (blob-47 autotile
 // over the whole island), then resources, sea decor, the dock and the moored boat, depth-sorted by their
 // base. A projection of the island document only: it never changes the game state.
+// Cost bounded by the view, not by the island (lot 2.6, measured on the largest planned island): the
+// terrain of each module is drawn once into a cached texture and only the modules in view are drawn; things
+// outside the view are skipped; the ocean tiles are reused as the camera moves, never recreated.
 import type { AtlasAnimation } from '@cozy/asset-pipeline/atlas-format';
 import type { Content } from '@cozy/content';
 import {
@@ -8,6 +11,7 @@ import {
   FACING_STEP,
   type IslandDocument,
   IslandTerrain,
+  MODULE_SIZE,
   planTerrain,
   TERRAIN_LAYERS,
   type TerrainLayer,
@@ -79,11 +83,26 @@ export function mountIsland(
       return [layer, blob];
     }),
   ) as Record<TerrainLayer, BlobTable>;
+  // One chunk per module: its tiles are drawn once into a texture (static until the terrain changes).
+  const chunks = new Map<string, Container>();
   for (const tile of planTerrain(terrain, tables)) {
+    const key = `${Math.floor(tile.x / MODULE_SIZE)},${Math.floor(tile.y / MODULE_SIZE)}`;
+    let chunk = chunks.get(key);
+    if (!chunk) {
+      chunk = new Container();
+      chunks.set(key, chunk);
+      ground.addChild(chunk);
+    }
     const sprite = new Sprite(assets.texture(tile.frame));
     sprite.position.set(tile.x * TILE, tile.y * TILE);
-    ground.addChild(sprite);
+    chunk.addChild(sprite);
   }
+  const chunkSpan = MODULE_SIZE * TILE;
+  const chunkList = [...chunks].map(([key, chunk]) => {
+    const [mx = 0, my = 0] = key.split(',').map(Number);
+    chunk.cacheAsTexture({ scaleMode: 'nearest', resolution: 1, antialias: false });
+    return { chunk, left: mx * chunkSpan, top: my * chunkSpan };
+  });
 
   // Resources and decor, anchored at the bottom-centre of their footprint.
   const place = (x: number, y: number, sprite: string, width: number): void => {
@@ -127,13 +146,33 @@ export function mountIsland(
     const key = `${left},${top},${view.width},${view.height}`;
     if (key === covered) return;
     covered = key;
-    ocean.removeChildren().forEach((child) => child.destroy());
-    for (let y = top; y < view.top + view.height; y += TILE) {
-      for (let x = left; x < view.left + view.width; x += TILE) {
-        const sprite = new Sprite(oceanAnimation.frames[oceanFrame]);
-        sprite.position.set(x, y);
-        ocean.addChild(sprite);
-      }
+    // The tiles covering the view, reused: only their number changes, on a resize.
+    const columns = Math.ceil((view.left + view.width - left) / TILE);
+    const rows = Math.ceil((view.top + view.height - top) / TILE);
+    while (ocean.children.length < columns * rows) ocean.addChild(new Sprite(oceanAnimation.frames[oceanFrame]));
+    while (ocean.children.length > columns * rows) ocean.removeChildAt(ocean.children.length - 1).destroy();
+    ocean.children.forEach((child, i) =>
+      child.position.set(left + (i % columns) * TILE, top + Math.floor(i / columns) * TILE),
+    );
+  };
+
+  /** Only what the view shows is drawn: terrain chunks and things beyond it are skipped. */
+  const cull = (view: ViewRect): void => {
+    for (const { chunk, left, top } of chunkList) {
+      chunk.visible =
+        left < view.left + view.width &&
+        left + chunkSpan > view.left &&
+        top < view.top + view.height &&
+        top + chunkSpan > view.top;
+    }
+    // Things reach at most 48 px around their anchor (the largest sprites): a margin keeps them whole.
+    const margin = 48;
+    for (const thing of things.children) {
+      thing.visible =
+        thing.x > view.left - margin &&
+        thing.x < view.left + view.width + margin &&
+        thing.y > view.top - margin &&
+        thing.y < view.top + view.height + margin;
     }
   };
 
@@ -145,11 +184,13 @@ export function mountIsland(
   const unsubscribe = stage.onResize((metrics) => {
     const view = camera.apply(root, metrics);
     coverOcean(view);
+    cull(view);
     water.setView(view);
   });
   const tick = (ticker: Ticker): void => {
     const view = camera.apply(root, stage.metrics);
     coverOcean(view);
+    cull(view);
     water.setView(view);
     water.update(ticker);
     elapsed += ticker.deltaMS;
