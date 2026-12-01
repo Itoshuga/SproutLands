@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { loadContent, placementCatalog } from '@cozy/content';
 import { createDatabase, createIsland, type Db, issueConnectionTicket, migrateToLatest } from '@cozy/persistence';
-import { createIslandDocument, type IslandDocument } from '@cozy/shared';
+import { createIslandDocument, ISLAND_SCHEMA_VERSION, type IslandDocument } from '@cozy/shared';
 import { sql } from 'kysely';
 import type { HostReply, HostRequest, HostStats } from './game-host-protocol.ts';
 import { maxIslandV1 } from './max-island.ts';
@@ -55,7 +55,7 @@ export async function startHarness(options: {
   const defs = [...content.resources.keys()];
   const start = content.modules.get('module.start');
   if (!start) throw new Error('content lacks module.start');
-  const versions = { schemaVersion: 1, contentVersion: content.contentVersion } as const;
+  const versions = { schemaVersion: ISLAND_SCHEMA_VERSION, contentVersion: content.contentVersion } as const;
 
   const account = async (name: string, document: IslandDocument): Promise<PerfAccount & { islandId: string }> => {
     const accountId = randomUUID();

@@ -34,7 +34,7 @@ const CONCURRENT_ROUNDS = 15;
 
 interface Island {
   islandId: string;
-  characters: { id: string; sessionEpoch: number; inventory: Record<string, number> }[];
+  characters: { id: string; sessionEpoch: number; inventory: Record<string, unknown> }[];
   epoch: number;
   document: Record<string, unknown>;
 }
@@ -100,7 +100,13 @@ function mutate(island: Island, step: number): void {
     if (crop) crop.progressMs += 1_000;
   }
   const character = island.characters[step % island.characters.length];
-  if (character) character.inventory['item.slot0'] = step;
+  if (character) {
+    const slots = character.inventory['slots'] as { item: string; qty: number }[];
+    character.inventory = {
+      ...character.inventory,
+      slots: [{ item: 'item.slot0', qty: 1 + (step % 99) }, ...slots.slice(1)],
+    };
+  }
 }
 
 const timed = async (run: () => Promise<void>): Promise<number> => {

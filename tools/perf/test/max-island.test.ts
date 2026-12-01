@@ -1,5 +1,5 @@
 import { loadContent, placementCatalog } from '@cozy/content';
-import { IslandTerrain, validateIslandDocument } from '@cozy/shared';
+import { INVENTORY_SLOTS, IslandTerrain, RECENT_REQUESTS, validateIslandDocument } from '@cozy/shared';
 import { describe, expect, it } from 'vitest';
 import { fullInventory, MAX_ISLAND, maxIslandDocument, maxIslandV1 } from '../src/max-island.ts';
 
@@ -12,7 +12,8 @@ describe('maxIslandDocument', () => {
     expect(objects).toHaveLength(MAX_ISLAND.objects);
     expect(objects.filter((o) => o.inventory?.length === MAX_ISLAND.stacksPerChest)).toHaveLength(MAX_ISLAND.chests);
     expect(doc['resources']).toHaveLength(MAX_ISLAND.resources);
-    expect(Object.keys(fullInventory(1))).toHaveLength(MAX_ISLAND.inventorySlots);
+    expect(fullInventory(1)['slots']).toHaveLength(INVENTORY_SLOTS);
+    expect(fullInventory(1)['recent']).toHaveLength(RECENT_REQUESTS);
   });
 
   it('is deterministic, and weighs about half a megabyte of JSON', () => {

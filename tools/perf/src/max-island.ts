@@ -6,6 +6,8 @@ import {
   decodeLayer,
   encodeLayer,
   footprintTiles,
+  INVENTORY_SLOTS,
+  ISLAND_SCHEMA_VERSION,
   type IslandDocument,
   type IslandModule,
   IslandTerrain,
@@ -14,6 +16,7 @@ import {
   parseModuleKey,
   type PlacedThing,
   type PlacementCatalog,
+  RECENT_REQUESTS,
   TERRAIN_LAYERS,
   type TerrainLayer,
 } from '@cozy/shared';
@@ -28,7 +31,6 @@ export const MAX_ISLAND = {
   stacksPerChest: 30,
   resources: 300,
   characters: 8,
-  inventorySlots: 36,
 } as const;
 
 /** Small deterministic generator (mulberry32). */
@@ -98,7 +100,7 @@ export function maxIslandDocument(seed = 1): Record<string, unknown> {
     respawnAt: null,
   }));
   return {
-    schemaVersion: 1,
+    schemaVersion: ISLAND_SCHEMA_VERSION,
     contentVersion: '0.1.0',
     spawn: { x: 4, y: 6 },
     dock: { x: 9, y: 5, facing: 'east' },
@@ -109,12 +111,20 @@ export function maxIslandDocument(seed = 1): Record<string, unknown> {
   };
 }
 
-/** A full inventory: every slot holds a stack. */
-export function fullInventory(seed: number): Record<string, number> {
+/**
+ * A full character document (@cozy/shared inventory.ts): every slot holds a stack, and the recent requests
+ * are all remembered, as in the largest document a character can have.
+ */
+export function fullInventory(seed: number): Record<string, unknown> {
   const next = random(seed);
-  return Object.fromEntries(
-    Array.from({ length: MAX_ISLAND.inventorySlots }, (_, i) => [`item.slot${i}`, 1 + Math.floor(next() * 99)]),
-  );
+  return {
+    v: 2,
+    slots: Array.from({ length: INVENTORY_SLOTS }, (_, i) => ({
+      item: `item.slot${i}`,
+      qty: 1 + Math.floor(next() * 99),
+    })),
+    recent: Array.from({ length: RECENT_REQUESTS }, () => ({ id: id(next).slice(0, 36), outcome: 'gathered' })),
+  };
 }
 
 /**
@@ -202,5 +212,5 @@ export function maxIslandV1(catalog: PlacementCatalog, defs: readonly string[], 
     occupied.add(`${at.x},${at.y}`);
     decor.push({ id: `perf-d${i}`, def: next() < 0.5 ? 'decor.lily' : 'decor.lily-flower', ...at });
   }
-  return { schemaVersion: 1, contentVersion: '0.0.0', spawn, dock, modules, resources, decor };
+  return { schemaVersion: ISLAND_SCHEMA_VERSION, contentVersion: '0.0.0', spawn, dock, modules, resources, decor };
 }
