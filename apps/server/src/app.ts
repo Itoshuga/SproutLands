@@ -1,5 +1,5 @@
-// HTTP application: health, identity (/api/auth/*), the player's island (/api/me, /api/island) and game
-// tickets (/api/game/ticket). The island game server joins this same HTTP server in lot 2.4. Failures
+// HTTP application: health, identity (/api/auth/*), the player's island (/api/me, /api/island), access to
+// islands (/api/islands/:id/invites|members, /api/invites/redeem) and game tickets (/api/game/ticket). The island game server joins this same HTTP server in lot 2.4. Failures
 // never leak internals to the client.
 import { createServer, type Server } from 'node:http';
 import { createAuthService, type Mailer } from '@cozy/auth';
@@ -8,6 +8,7 @@ import type { Db } from '@cozy/persistence';
 import { sql } from 'kysely';
 import type { ServerConfig } from './config.ts';
 import { PayloadTooLargeError, sendFetchResponse, toFetchRequest } from './http.ts';
+import { createAccessRoutes } from './access-routes.ts';
 import { createIslandRoutes } from './island-routes.ts';
 
 export interface AppDependencies {
@@ -33,6 +34,7 @@ export function createApp(config: ServerConfig, deps: AppDependencies): Server {
     mailer: deps.mailer,
   });
   const islandRoutes = createIslandRoutes({ db: deps.db, auth, content: deps.content, log });
+  const accessRoutes = createAccessRoutes({ db: deps.db, auth });
 
   const server = createServer((request, response) => {
     const reply = (status: number, body: unknown): void => {
@@ -54,7 +56,8 @@ export function createApp(config: ServerConfig, deps: AppDependencies): Server {
         return;
       }
       const fetchRequest = await toFetchRequest(request, config.publicOrigin);
-      const answer = (await islandRoutes(fetchRequest)) ?? (await auth.handle(fetchRequest));
+      const answer =
+        (await islandRoutes(fetchRequest)) ?? (await accessRoutes(fetchRequest)) ?? (await auth.handle(fetchRequest));
       await sendFetchResponse(answer, response);
     })().catch((error: unknown) => {
       if (response.headersSent) {

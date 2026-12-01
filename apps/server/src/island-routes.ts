@@ -4,7 +4,7 @@
 import { randomUUID } from 'node:crypto';
 import type { AuthService } from '@cozy/auth';
 import { type Content, placementCatalog } from '@cozy/content';
-import { AccountUnavailableError, createIsland, type Db, findPlayer } from '@cozy/persistence';
+import { AccountUnavailableError, createIsland, type Db, findPlayer, listVisitableIslands } from '@cozy/persistence';
 import {
   createIslandDocument,
   ISLAND_SCHEMA_VERSION,
@@ -35,7 +35,11 @@ export function createIslandRoutes(deps: IslandRoutesDependencies): (request: Re
     // Asking "who am I" while signed out is a normal question, not an error.
     const account = await auth.session(request);
     if (!account) return jsonResponse(200, { signedIn: false });
-    return jsonResponse(200, { signedIn: true, email: account.email, player: await findPlayer(db, account.accountId) });
+    const [player, islands] = await Promise.all([
+      findPlayer(db, account.accountId),
+      listVisitableIslands(db, account.accountId),
+    ]);
+    return jsonResponse(200, { signedIn: true, email: account.email, player, islands });
   }
 
   async function create(request: Request): Promise<Response> {

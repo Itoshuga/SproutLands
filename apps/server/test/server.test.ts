@@ -173,7 +173,7 @@ describe.skipIf(!DATABASE_URL)('server application on PostgreSQL', () => {
       email: string;
       player: unknown;
     };
-    expect(me).toEqual({ signedIn: true, email: 'eve@example.com', player: null });
+    expect(me).toEqual({ signedIn: true, email: 'eve@example.com', player: null, islands: [] });
 
     const invalid = await post('/api/island', cookie, { characterName: 'E', islandName: 'Île@home' });
     expect([invalid.status, await invalid.json()]).toEqual([
@@ -195,6 +195,69 @@ describe.skipIf(!DATABASE_URL)('server application on PostgreSQL', () => {
     const state = await loadIslandState(db, first.player.islandId);
     expect(state.document).toMatchObject({ schemaVersion: 4, modules: { '0,0': { templateId: 'module.start' } } });
     expect((await post('/api/game/ticket', cookie, { islandId: first.player.islandId })).status).toBe(200);
+  });
+
+  it('invites with a code, joins with it, manages members, and checks every permission on the server', async () => {
+    const send = (method: string, path: string, cookie: string, body?: unknown, origin = base) =>
+      fetch(`${base}${path}`, {
+        method,
+        headers: { cookie, origin, 'content-type': 'application/json' },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      });
+    const create = async (email: string, character: string, island: string) => {
+      const cookie = await signIn(email);
+      const created = (await (
+        await post('/api/island', cookie, { characterName: character, islandName: island })
+      ).json()) as {
+        player: { islandId: string };
+      };
+      return { cookie, islandId: created.player.islandId };
+    };
+    const host = await create('host@example.com', 'Hôte', 'Île hôte');
+    const guest = await create('guest@example.com', 'Invité', 'Île invitée');
+    const invites = `/api/islands/${host.islandId}/invites`;
+    const members = `/api/islands/${host.islandId}/members`;
+
+    // Only who may invite creates codes; the code is shown once.
+    expect((await send('POST', invites, guest.cookie, { role: 'member' })).status).toBe(403);
+    expect((await send('POST', invites, host.cookie, { role: 'owner' })).status).toBe(400);
+    expect((await send('POST', invites, host.cookie, { role: 'member' }, 'https://evil.example')).status).toBe(403);
+    const made = await send('POST', invites, host.cookie, { role: 'visitor' });
+    const { code, id } = (await made.json()) as { code: string; id: string };
+    expect(made.status).toBe(201);
+    const listed = (await (await send('GET', invites, host.cookie)).json()) as { invites: { id: string }[] };
+    expect(listed.invites.map((i) => i.id)).toEqual([id]);
+    expect(JSON.stringify(listed)).not.toContain(code);
+
+    // The guest joins with it: the island is theirs to visit, as a visitor.
+    const joined = await post('/api/invites/redeem', guest.cookie, { code: code.toLowerCase() });
+    expect([joined.status, await joined.json()]).toEqual([200, { islandId: host.islandId, role: 'visitor' }]);
+    expect((await post('/api/invites/redeem', guest.cookie, { code })).status).toBe(409);
+    const me = (await (await fetch(`${base}/api/me`, { headers: { cookie: guest.cookie } })).json()) as {
+      islands: { islandId: string; role: string; ownerName: string }[];
+    };
+    expect(me.islands.map((i) => [i.ownerName, i.role])).toEqual([
+      ['Invité', 'owner'],
+      ['Hôte', 'visitor'],
+    ]);
+    expect((await post('/api/game/ticket', guest.cookie, { islandId: host.islandId })).status).toBe(200);
+
+    // A visitor manages nothing; the owner changes their role, then takes their access back.
+    const guestAccount = (await (await send('GET', members, host.cookie)).json()) as {
+      members: { accountId: string; role: string }[];
+    };
+    const guestId = guestAccount.members.find((m) => m.role === 'visitor')?.accountId ?? '';
+    expect((await send('PATCH', `${members}/${guestId}`, guest.cookie, { role: 'member' })).status).toBe(403);
+    expect((await send('PATCH', `${members}/${guestId}`, host.cookie, { role: 'member' })).status).toBe(200);
+    expect((await send('DELETE', `${invites}/${id}`, host.cookie)).status).toBe(200);
+    expect((await send('DELETE', `${members}/${guestId}`, host.cookie)).status).toBe(200);
+    expect((await post('/api/game/ticket', guest.cookie, { islandId: host.islandId })).status).toBe(403);
+    // Wrong codes, tried too often, are stopped.
+    const tries: number[] = [];
+    for (let i = 0; i < 11; i++)
+      tries.push((await post('/api/invites/redeem', guest.cookie, { code: 'WRONG2345X' })).status);
+    expect(tries.slice(0, 8).every((s) => s === 404)).toBe(true);
+    expect(tries.at(-1)).toBe(429);
   });
 
   it('creates exactly one island when the button is clicked twice at once', async () => {
