@@ -41,7 +41,7 @@ pnpm dev                      # serveur et client : http://127.0.0.1:5173
 
 Le serveur refuse de démarrer si des migrations sont en attente, ou en production tant qu'aucun service d'envoi d'e-mails n'est choisi (décision D-14).
 
-`pnpm --filter @cozy/client e2e` rejoue dans Chromium la connexion, l'entrée sur l'île, la cueillette, le sac, l'abattage d'un chêne, une parcelle labourée, semée et arrosée, puis une marche à 150 ms de latence et 2 % de perte, avec vérification de la netteté des pixels et de la continuité des bords (captures dans `build/client/`). En cas d'échec, il garde une capture de la page (`failure.png`) et affiche la fin du journal du serveur. Ce test a besoin des packs et de PostgreSQL : il ne tourne pas en CI.
+`pnpm --filter @cozy/client e2e` rejoue dans Chromium la connexion, l'entrée sur l'île, la cueillette, le sac, l'abattage d'un chêne, une parcelle labourée, semée et arrosée, des planches fabriquées à l'établi, puis une marche à 150 ms de latence et 2 % de perte, avec vérification de la netteté des pixels et de la continuité des bords (captures dans `build/client/`). En cas d'échec, il garde une capture de la page (`failure.png`) et affiche la fin du journal du serveur. Ce test a besoin des packs et de PostgreSQL : il ne tourne pas en CI.
 
 | Commande | Effet |
 |---|---|
@@ -145,11 +145,12 @@ Il écrit `build/perf/report.md` (tableau et détails), `report.json` et `metric
 - La case sélectionnée suit le pointeur quand il est à portée (une case autour du personnage) ; sinon, c'est la case devant le personnage.
 - **Utiliser** l'emplacement choisi sur la case sélectionnée : **E**, **Espace** ou un clic. Cueillir se fait à main nue, quel que soit l'objet tenu.
 - **Champ** : la houe laboure l'herbe libre ; des graines tenues sèment sur la terre labourée ; l'arrosoir l'humidifie pour 12 h. Une culture mûre se récolte à main nue, quel que soit l'objet tenu.
+- **Établi** : l'utiliser à portée l'ouvre. Clic sur une recette pour la choisir, puis « Fabriquer » ; au clavier, **Tab** passe d'une recette à l'autre et **Entrée** fabrique celle qui a le focus. **Échap** ou « Fermer » le ferme.
 - **Barre d'outils** : touches **1** à **8** (rangée des chiffres ou pavé numérique), molette, ou clic sur une case.
 - **Sac** : **I** ou **B** pour l'ouvrir ou le fermer, **Échap** pour lâcher ce qui est tenu, puis pour fermer.
   - À la souris, glisser une pile pour la déplacer ; clic droit ou Maj pour n'en prendre que la moitié.
   - Au clavier, **Tab** passe d'une case à l'autre. **Entrée** prend une pile (la moitié avec Maj), puis la pose sur la case choisie ensuite.
-- **Simuler un réseau dégradé** (développement seulement) : ajouter `?net=150,2` à l'adresse du jeu, pour 150 ms d'aller-retour et 2 % de paquets perdus puis retransmis comme en TCP, dans les deux sens.
+- **Simuler un réseau dégradé** (développement seulement) : ajouter `?net=150,2` à l'adresse du jeu, pour 150 ms d'aller-retour et 2 % de paquets perdus puis retransmis comme en TCP, dans les deux sens. Comme TCP, le simulateur ne réordonne jamais les paquets : ceux qui attendent derrière une retransmission repartent dans l'ordre.
 - **Sonde de développement** : dans la console du navigateur, `__cozyPresence()` donne :
   - la position prédite et celle confirmée par le serveur ;
   - les entrées en attente d'acquittement ;

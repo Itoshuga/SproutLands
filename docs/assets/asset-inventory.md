@@ -133,7 +133,7 @@ Le personnage est un petit chat (« Teemo » dans les noms de fichiers de l'inte
 | `Fences`, `Fence gates animation sprites` | Clôtures en autotile, portillons animés |
 | `Paths`, `Stone_Path`, `Wooden_Bridge(_v2)` | Chemins en planches ou pierre, ponts |
 | `Animal Structures/` | Poulaillers (6 couleurs, 2 tailles), éléments de grange, abreuvoir |
-| `Objects/work station.png`, `Water well.png`, `signs*.png`, pique-nique | Établi (artisanat), puits, 24 panneaux de cultures |
+| `Objects/work station.png`, `Water well.png`, `signs*.png`, pique-nique | **Lot 3.5** : l'établi est posé sur l'île (emprise 2 × 1 cases). Les icônes du coffre fermé (`Chest.png`), de la clôture (pièce centrale de `Fences.png`), du pas japonais (`Stone_Path.png`) et du panneau vierge (`signs.png`) servent aux objets fabriqués ; leurs sprites dans le monde arrivent avec le placement (lot 3.6). Établi (artisanat), puits, 24 panneaux de cultures |
 | `Objects/Boats.png` | Barque (plusieurs variantes, sillage) : **base visuelle du futur bateau** |
 | `Early Access/Village pack/` | Petites maisons (9 couleurs), huttes, maisons en brique, ombres séparées, portes |
 
