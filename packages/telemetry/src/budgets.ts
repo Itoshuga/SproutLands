@@ -6,7 +6,7 @@ export interface Budget {
   readonly label: string;
   /** The measured value must be less than or equal to this limit. */
   readonly limit: number;
-  readonly unit: 'ms' | 'MB' | 'KB/s' | 'rooms';
+  readonly unit: 'ms' | 'MB' | 'KB/s' | 'rooms' | 'px';
   /** Conditions under which the automatic measurement is meaningful. */
   readonly conditions: string;
 }
@@ -36,11 +36,42 @@ export const BUDGETS = [
     conditions: 'Poste de développement, CPU ralenti ×4',
   },
   {
-    id: 'client.frame.p99.softwareGpu',
-    label: 'Temps de frame, 99e centile, GPU logiciel',
+    id: 'client.frame.p50.1440p',
+    label: 'Temps de frame médian en 1440p',
+    limit: 16.8,
+    unit: 'ms',
+    conditions: 'Chromium 2560×1440, GPU matériel, CPU ralenti ×4 (D-15 : 60 images par seconde en 1080p et 1440p)',
+  },
+  {
+    id: 'client.frame.p99.1440p',
+    label: 'Temps de frame en 1440p, 99e centile',
     limit: 20,
     unit: 'ms',
-    conditions: 'Chromium 1920×1080, rendu WebGL logiciel (SwiftShader) : substitut pessimiste d’un GPU intégré (D-11)',
+    conditions: 'Chromium 2560×1440, GPU matériel, CPU ralenti ×4',
+  },
+  {
+    id: 'client.frame.p99.softwareGpu.720p',
+    label: 'Temps de frame en rendu logiciel 720p, 99e centile',
+    limit: 20,
+    unit: 'ms',
+    conditions:
+      'Chromium 1280×720, rendu WebGL logiciel (SwiftShader), substitut pessimiste d’un GPU intégré (D-11, D-15)',
+  },
+  {
+    id: 'client.frame.p99.softwareGpu.1080p',
+    label: 'Temps de frame en rendu logiciel 1080p, 99e centile',
+    // A floor of 30 frames per second (33.3 ms, measured 33.4 with the browsers' 0.1 ms timestamps): in
+    // 1080p, SwiftShader pays about 10 ms for the one full-screen pass that enlarges the world (D-15).
+    limit: 34,
+    unit: 'ms',
+    conditions: 'Chromium 1920×1080, rendu WebGL logiciel (SwiftShader) : plancher de 30 images par seconde (D-15)',
+  },
+  {
+    id: 'client.edges',
+    label: 'Pixels du monde non dessinés ou apparus en retard pendant un déplacement',
+    limit: 0,
+    unit: 'px',
+    conditions: 'Île maximale, 1920×1080, mouvements réduits, marche dans les quatre directions à travers les modules',
   },
   {
     id: 'client.memory',

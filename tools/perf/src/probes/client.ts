@@ -1,7 +1,10 @@
-// Client budgets on the real game client (lot 2.6), in Chromium at 1920×1080 (architecture §15):
+// Client budgets on the real game client (lot 2.6), in Chromium (architecture §15, decision D-15):
 // - frames: the player on an island of the largest planned size (H-09) with seven bots walking around,
-//   the player walking and running too (the camera scrolls), CPU throttled ×4 on the real GPU, then with
-//   software WebGL (SwiftShader), the pessimistic stand-in of an integrated GPU (D-11);
+//   the player walking and running too (the camera scrolls); on the real GPU with the CPU throttled ×4 in
+//   1080p and 1440p (the target: 60 frames per second), then with software WebGL (SwiftShader, the
+//   pessimistic stand-in of an integrated GPU, D-11) in 720p and 1080p;
+// - edges: nothing appears at the edges of the screen while walking across the modules (continuity of
+//   consecutive frames, reduced motion, the bots gone);
 // - memory: JavaScript heap after the measurement plus the atlas textures;
 // - initial download: the production build, every byte until the sign-in screen answers, compressed.
 // The game server and the bots are real (game-harness.ts); the HTTP API is answered by the probe (signed-in
@@ -14,10 +17,26 @@ import { Bot } from '../bots.ts';
 import { type Harness, startHarness } from '../game-harness.ts';
 import { type Probe, round } from '../probe.ts';
 
-const WARMUP_MS = 3_000;
-const MEASURE_MS = 10_000;
+const WARMUP_MS = 5_000;
+const MEASURE_MS = 15_000; // 900 frames: a p99 that one hitch of the machine does not decide
 const CPU_THROTTLING = 4;
-const VIEWPORT = { width: 1920, height: 1080 };
+const FULL_HD = { width: 1920, height: 1080 };
+const QHD = { width: 2560, height: 1440 };
+const HD = { width: 1280, height: 720 };
+const EDGES_MS = 5_000;
+
+interface Viewport {
+  readonly width: number;
+  readonly height: number;
+}
+
+interface Continuity {
+  frames: number;
+  movingFrames: number;
+  comparedPixels: number;
+  transparentPixels: number;
+  mismatchedPixels: number;
+}
 
 interface FrameStats {
   frames: number;
@@ -59,18 +78,27 @@ async function walkAround(page: Page, walking: { stop: boolean }): Promise<void>
   }
 }
 
-async function measureOnIsland(
-  url: string,
-  harness: Harness,
-  args: string[],
-  cpuThrottling: number,
-  screenshot?: string,
-): Promise<{ stats: FrameStats; renderer: string }> {
+interface Run<T> {
+  readonly args: string[];
+  readonly cpuThrottling: number;
+  readonly viewport: Viewport;
+  readonly reducedMotion?: boolean;
+  readonly screenshot?: string | undefined;
+  /** What is measured while the player walks around, after the warm-up. */
+  measure(page: Page): Promise<T | undefined>;
+}
+
+/** The player enters the island, walks around while `run.measure` runs, then leaves on purpose. */
+async function onIsland<T>(url: string, harness: Harness, run: Run<T>): Promise<{ result: T; renderer: string }> {
   const island = harness.islands[0];
   if (!island) throw new Error('no island');
-  const browser = await chromium.launch({ args });
+  const browser = await chromium.launch({ args: run.args });
   try {
-    const context = await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: 1 });
+    const context = await browser.newContext({
+      viewport: run.viewport,
+      deviceScaleFactor: 1,
+      reducedMotion: run.reducedMotion ? 'reduce' : 'no-preference',
+    });
     const page = await context.newPage();
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
@@ -91,28 +119,30 @@ async function measureOnIsland(
     await page.focus('#a11y button:text("Entrer sur l’île")');
     await page.keyboard.press('Enter');
     await page.waitForSelector('#a11y button:text("Quitter")', { timeout: 30_000 });
-    await page.waitForFunction(() => window.__cozyFrames !== undefined);
+    await page.waitForFunction(() => window.__cozyFrames !== undefined && window.__cozyContinuity !== undefined);
     const renderer = await page.evaluate(() => {
       const gl = document.createElement('canvas').getContext('webgl2');
       const info = gl?.getExtension('WEBGL_debug_renderer_info');
       return gl && info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : '?';
     });
     const cdp = await context.newCDPSession(page);
-    await cdp.send('Emulation.setCPUThrottlingRate', { rate: cpuThrottling });
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: run.cpuThrottling });
     const walking = { stop: false };
     const walk = walkAround(page, walking);
     await page.waitForTimeout(WARMUP_MS);
-    const stats = (await page.evaluate((ms) => window.__cozyFrames?.measure(ms), MEASURE_MS)) as FrameStats | undefined;
+    const result = await run.measure(page);
     walking.stop = true;
     await walk;
-    if (screenshot) await page.screenshot({ path: screenshot }); // to check the picture by eye
+    if (run.screenshot) await page.screenshot({ path: run.screenshot }); // to check the picture by eye
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
     // Leave on purpose: a dropped connection would keep the seat for 30 s and refuse the next run.
     await page.focus('#a11y button:text("Quitter")');
     await page.keyboard.press('Enter');
     await page.waitForSelector('#a11y button:text("Entrer sur l’île")');
-    if (!stats || errors.length > 0) throw new Error(`game client failed: ${errors.join('; ') || 'no frame probe'}`);
-    return { stats, renderer };
+    if (result === undefined || errors.length > 0) {
+      throw new Error(`game client failed: ${errors.join('; ') || 'no development probe'}`);
+    }
+    return { result, renderer };
   } finally {
     await browser.close();
   }
@@ -147,7 +177,7 @@ async function initialDownload(
   });
   const browser = await chromium.launch();
   try {
-    const page = await browser.newPage({ viewport: VIEWPORT });
+    const page = await browser.newPage({ viewport: FULL_HD });
     await page.route('**/api/me', (route) => route.fulfill({ json: { signedIn: false } }));
     const files: { url: string; type: string; raw: number; compressed: number }[] = [];
     const pending: Promise<void>[] = [];
@@ -186,7 +216,11 @@ export const clientProbe: Probe = {
     'client.frame.p50',
     'client.frame.p99',
     'client.work.p99',
-    'client.frame.p99.softwareGpu',
+    'client.frame.p50.1440p',
+    'client.frame.p99.1440p',
+    'client.frame.p99.softwareGpu.720p',
+    'client.frame.p99.softwareGpu.1080p',
+    'client.edges',
     'client.memory',
     'client.initialLoad',
   ],
@@ -227,14 +261,37 @@ export const clientProbe: Probe = {
       }
       await server.listen();
       const url = server.resolvedUrls?.local[0] ?? '';
-      const { stats, renderer } = await measureOnIsland(
-        url,
-        harness,
-        HARDWARE_GPU,
-        CPU_THROTTLING,
-        `${repoRoot}build/perf/client-island.png`,
-      );
-      const software = await measureOnIsland(url, harness, SOFTWARE_GPU, 1);
+      const frames = (page: Page): Promise<FrameStats | undefined> =>
+        page.evaluate((ms) => window.__cozyFrames?.measure(ms) as Promise<FrameStats> | undefined, MEASURE_MS);
+      const hardware = (viewport: Viewport, screenshot?: string) =>
+        onIsland(url, harness, {
+          args: HARDWARE_GPU,
+          cpuThrottling: CPU_THROTTLING,
+          viewport,
+          screenshot,
+          measure: frames,
+        });
+      const softwareRun = (viewport: Viewport) =>
+        onIsland(url, harness, { args: SOFTWARE_GPU, cpuThrottling: 1, viewport, measure: frames });
+      const { result: stats, renderer } = await hardware(FULL_HD, `${repoRoot}build/perf/client-island.png`);
+      const qhd = (await hardware(QHD)).result;
+      const software720 = await softwareRun(HD);
+      const software = await softwareRun(FULL_HD);
+      // Edges: the bots leave (they would move in the compared frames), the world stands still otherwise.
+      await Promise.all(bots.map((bot) => bot.leave()));
+      bots.length = 0;
+      const edges = (
+        await onIsland(url, harness, {
+          args: HARDWARE_GPU,
+          cpuThrottling: 1,
+          viewport: FULL_HD,
+          reducedMotion: true,
+          measure: (page) =>
+            page.evaluate((ms) => window.__cozyContinuity?.(ms) as Promise<Continuity> | undefined, EDGES_MS),
+        })
+      ).result;
+      if (edges.movingFrames < 60)
+        throw new Error(`edges check: the camera moved in ${edges.movingFrames} frames only`);
       // Last: the production build changes NODE_ENV for the whole process while it runs.
       const download = await initialDownload(clientRoot, `${repoRoot}build/perf/dist`);
       const source = `vrai client, île maximale H-09, 8 joueurs qui marchent, caméra en mouvement, CPU ×${CPU_THROTTLING}`;
@@ -244,10 +301,27 @@ export const clientProbe: Probe = {
           'client.frame.p50': { value: stats.medianMs, source },
           'client.frame.p99': { value: stats.p99Ms, source, note: `${stats.over20Ms} frames > 20 ms` },
           'client.work.p99': { value: stats.workP99Ms, source, note: `médiane ${stats.workMedianMs} ms` },
-          'client.frame.p99.softwareGpu': {
-            value: software.stats.p99Ms,
-            source: 'vrai client, île maximale H-09, 8 joueurs, rendu GPU logiciel SwiftShader, CPU ×1',
-            note: `médiane ${software.stats.medianMs} ms ; ${software.stats.over20Ms} frames > 20 ms`,
+          'client.frame.p50.1440p': { value: qhd.medianMs, source: `${source}, 2560×1440` },
+          'client.frame.p99.1440p': {
+            value: qhd.p99Ms,
+            source: `${source}, 2560×1440`,
+            note: `${qhd.over20Ms} frames > 20 ms ; calcul p99 ${qhd.workP99Ms} ms`,
+          },
+          'client.frame.p99.softwareGpu.720p': {
+            value: software720.result.p99Ms,
+            source: 'vrai client, île maximale H-09, 8 joueurs, rendu GPU logiciel SwiftShader, CPU ×1, 1280×720',
+            note: `médiane ${software720.result.medianMs} ms ; ${software720.result.over20Ms} frames > 20 ms`,
+          },
+          'client.frame.p99.softwareGpu.1080p': {
+            value: software.result.p99Ms,
+            source: 'vrai client, île maximale H-09, 8 joueurs, rendu GPU logiciel SwiftShader, CPU ×1, 1920×1080',
+            note: `médiane ${software.result.medianMs} ms ; ${software.result.fps} images par seconde`,
+          },
+          'client.edges': {
+            value: edges.transparentPixels + edges.mismatchedPixels,
+            source:
+              'vrai client, île maximale H-09, 1920×1080, mouvements réduits, marche et course à travers les modules',
+            note: `${edges.movingFrames} images en mouvement, ${round(edges.comparedPixels / 1e6)} millions de pixels comparés`,
           },
           ...(stats.heapMb === null
             ? {}
@@ -269,7 +343,10 @@ export const clientProbe: Probe = {
           measureMs: MEASURE_MS,
           textureMb: round(textureMb),
           hardwareGpu: { renderer, cpuThrottling: CPU_THROTTLING, ...stats },
-          softwareGpu: { renderer: software.renderer, cpuThrottling: 1, ...software.stats },
+          hardwareGpu1440p: { cpuThrottling: CPU_THROTTLING, ...qhd },
+          softwareGpu720p: { renderer: software720.renderer, cpuThrottling: 1, ...software720.result },
+          softwareGpu1080p: { renderer: software.renderer, cpuThrottling: 1, ...software.result },
+          edges,
           initialDownload: {
             mb: round(download.mb),
             rawMb: round(download.files.reduce((n, f) => n + f.raw, 0) / 1048576),
@@ -290,5 +367,6 @@ export const clientProbe: Probe = {
 declare global {
   interface Window {
     __cozyFrames?: { measure(durationMs: number): Promise<unknown> };
+    __cozyContinuity?: (durationMs: number) => Promise<unknown>;
   }
 }
