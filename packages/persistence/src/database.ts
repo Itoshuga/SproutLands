@@ -8,8 +8,12 @@ import * as m0003 from './migrations/0003-auth.ts';
 type Timestamp = ColumnType<Date, Date | string | undefined, Date | string>;
 type Json<T> = ColumnType<T, string, string>; // written as JSON text, read back parsed by pg
 
+/**
+ * The character document (inventory and recent requests, @cozy/shared inventory.ts), stored as is: its
+ * shape and its migrations belong to the game rules, not to the persistence layer.
+ */
 export interface Inventory {
-  readonly [item: string]: number;
+  readonly [key: string]: unknown;
 }
 
 export interface Database {

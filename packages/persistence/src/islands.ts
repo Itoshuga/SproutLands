@@ -186,6 +186,8 @@ export interface CheckpointInput extends Versions {
   readonly epoch: number;
   readonly document: unknown;
   readonly characters: readonly { readonly id: string; readonly sessionEpoch: number; readonly inventory: Inventory }[];
+  /** Version of the character documents written (their own schema; the island's by default). */
+  readonly characterSchemaVersion?: number;
 }
 
 export interface CheckpointHooks {
@@ -237,7 +239,7 @@ export async function checkpoint(db: Db, input: CheckpointInput, hooks: Checkpoi
       const inventories = input.characters.map((c) => JSON.stringify(c.inventory));
       await sql`
         INSERT INTO character_state (character_id, schema_version, content_version, inventory, updated_at)
-        SELECT id, ${input.schemaVersion}, ${input.contentVersion}, inventory, now()
+        SELECT id, ${input.characterSchemaVersion ?? input.schemaVersion}, ${input.contentVersion}, inventory, now()
         FROM unnest(${ids}::uuid[], ${inventories}::jsonb[]) AS batch(id, inventory)
         ON CONFLICT (character_id) DO UPDATE
           SET inventory = EXCLUDED.inventory, schema_version = EXCLUDED.schema_version,
