@@ -150,6 +150,11 @@ stateDiagram-v2
   - côté client, prédiction et réconciliation par rejeu ; les autres joueurs sont interpolés 100 ms dans le passé ;
   - l'état est diffusé à 20 Hz.
   Le serveur connaît donc toujours la position qui servira à valider la distance des actions.
+- **Actions (lot 3.1)** : une seule action générique, « utiliser » l'emplacement choisi de la barre d'outils sur une case. C'est le serveur qui décide de son effet, d'après ce qui s'y trouve et ce qui est tenu : cueillir à la main, frapper avec l'outil adapté, puis labourer, semer et arroser.
+  - Les règles sont des fonctions pures de `packages/shared` (`rules/use.ts`), appliquées par la salle avec sa propre position du personnage, son horloge et son aléa.
+  - Chaque demande porte un identifiant unique, et son résultat est enregistré dans le document du personnage, sauvegardé avec l'île : une demande réémise n'est jamais appliquée deux fois.
+  - Le client applique les mêmes règles pour **prédire** le résultat : la fleur part vers le joueur avant la réponse du serveur, qui confirme ou annule.
+  - Les ressources sont diffusées dans l'état de la salle ; l'inventaire de chacun lui est envoyé en privé.
 - Chaque action est validée par : authentification de la session, permission du rôle, distance au personnage (position serveur), outil équipé, état de la cible, délai minimal entre actions et quotas.
 
 ### 6.4 Durabilité (détail dans l'ADR 0004)

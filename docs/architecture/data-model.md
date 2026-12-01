@@ -84,6 +84,23 @@ Le jeton fait 256 bits aléatoires. Seul un compte actif en obtient un, et sa co
 
 L'inventaire est stocké en **document**. Il est toujours lu et écrit d'un bloc, dans la même transaction que l'île : c'est ce qui garantit la conservation des objets. Les quantités et la capacité sont validées par `packages/shared`. Les analyses passent par des agrégats, pas par des requêtes sur chaque emplacement.
 
+**Document du personnage, version 2** (lot 3.1, `packages/shared/src/inventory.ts`, colonne `character_state.inventory`) :
+
+```jsonc
+{
+  "v": 2,
+  "slots": [                                   // 32 emplacements : 8 de barre d'outils, puis 24 de sac
+    { "item": "item.hoe", "qty": 1 }, null, …
+  ],
+  "recent": [                                  // les 64 dernières demandes appliquées, avec leur résultat
+    { "id": "6f1c…", "outcome": "gathered" }
+  ]
+}
+```
+
+- `recent` rend chaque demande d'action idempotente. Une demande réémise (reconnexion, nouvel essai) retrouve son résultat au lieu d'être appliquée deux fois, **même après un plantage et un redémarrage**, car il est sauvegardé dans la même transaction que ses effets. Une demande perdue avec les effets d'un plantage est appliquée une fois à sa réémission.
+- La version 1 (un enregistrement objet → quantité, jamais rempli par le jeu) est migrée à son chargement. Ses objets sont conservés ; un document vide reçoit le **kit de départ** du contenu (`data/starter-kit.json`). Ainsi, tout personnage, ancien ou nouveau, a ses outils dès sa première entrée sur une île.
+
 ### 2.2 Île, modules et baux
 
 ```sql
@@ -264,7 +281,7 @@ Ces tables sont **séparées de l'inventaire de jeu**. Aucune table de gameplay 
 
 ## 3. Document d'état d'île
 
-Mis en œuvre au lot 2.2 (`packages/shared/src/island`), **version de schéma 1** :
+Mis en œuvre au lot 2.2 (`packages/shared/src/island`), version de schéma 1, puis **version 2** au lot 3.1. Une ressource y porte désormais son état : les coups reçus (`hits`), et l'heure serveur de sa repousse (`regrowAt`) tant qu'elle a disparu. Son emprise reste réservée pendant ce temps. Le document de la version 1 :
 
 ```jsonc
 {
@@ -290,6 +307,7 @@ Mis en œuvre au lot 2.2 (`packages/shared/src/island`), **version de schéma 1*
 ```
 
 - **Encodage du terrain** : un champ de bits suffit (13 octets par couche et par module). L'encodage RLE envisagé à l'origine n'apporte rien à cette taille. Le décodage n'accepte que la forme canonique.
+- **Ressources, version 2** : `{ "id", "def", "x", "y", "hits"?, "regrowAt"? }`. Une ressource cueillie qui repousse garde sa place avec `regrowAt`. Celle qui ne repousse pas (un caillou) disparaît du document. La salle fait repousser chaque seconde ce dont l'heure est venue, y compris après un long déchargement de l'île. Une ressource bloquante attend qu'aucun personnage ne se tienne à sa place.
 - **Couches** : sable (`ground`), herbe, herbe foncée. Chacune est contenue dans la précédente, **avec une marge d'une tuile** : l'herbe ne touche jamais le rivage, dont la tuile de sable porte le liseré d'écume, et l'herbe foncée ne laisse jamais voir le sable. La terre labourée et les chemins rejoindront le schéma en version 2 (phase 3), avec les cultures et les objets placés, par une migration du document.
 - **Validation** (`validateIslandDocument`, à la création, au chargement et pour chaque gabarit dans `pnpm content:check`) :
   - raccords des couches ;
@@ -382,6 +400,9 @@ Chaque référence (`item.*`, `sprite`) est vérifiée au build : contenu → ma
 
 - **Schéma SQL** : migrations numérotées et appliquées au déploiement, testées sur une copie anonymisée des données avant la production.
 - **Documents** (`island_state`, `character_state`) : un `schema_version` par document et des fonctions de migration pures `vN → vN+1`. Une **bibliothèque de documents de référence** (un par version passée) est rejouée en test à chaque modification.
+  - **Mis en œuvre au lot 3.1** : `migrateIslandDocument` (`packages/shared/src/island/migrations.ts`), appliquée par la salle au réveil de l'île. Un instantané `before_migration` est pris avant la première sauvegarde dans la nouvelle version.
+  - Les références sont dans `packages/shared/test/fixtures` : `island-v1.json` et le résultat attendu de sa migration.
+  - Une version inconnue est refusée, jamais devinée.
 - **Contenu** : une `content_version` est enregistrée dans chaque document. Un contenu retiré (objet supprimé) passe par une table de remplacement explicite, et n'est jamais simplement perdu.
 - Un instantané `before_migration` est pris avant toute migration en masse.
 
