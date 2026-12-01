@@ -18,12 +18,19 @@ export function netConditionsFromUrl(): NetConditions | null {
   return { rttMs: rtt, lossPercent: loss };
 }
 
-/** One direction of a simulated connection: ordered, delayed, with TCP-like retransmission stalls. */
+/**
+ * One direction of a simulated connection: ordered, delayed, with TCP-like retransmission stalls. Values
+ * wait in one queue and leave it in order, from a single timer: one timer per value would let two values
+ * due at the same time (behind a stall) swap, by the rounding of their delays, which TCP never does (the
+ * server would then ignore an input older than the last it applied, and the character lose steps).
+ */
 export class DelayLine<T> {
   readonly #oneWayMs: number;
   readonly #lossPercent: number;
   readonly #retransmitMs: number;
   readonly #deliver: (value: T) => void;
+  readonly #queue: { readonly due: number; readonly value: T }[] = [];
+  #timer: ReturnType<typeof setTimeout> | undefined;
   #lastDue = 0;
 
   constructor(conditions: NetConditions, deliver: (value: T) => void) {
@@ -37,8 +44,26 @@ export class DelayLine<T> {
     const now = performance.now();
     let due = now + this.#oneWayMs * (0.9 + Math.random() * 0.2); // ±10 % jitter
     if (Math.random() * 100 < this.#lossPercent) due += this.#retransmitMs;
-    due = Math.max(due, this.#lastDue); // TCP never reorders: a stalled packet holds back the ones behind
+    due = Math.max(due, this.#lastDue); // a stalled packet holds back the ones behind
     this.#lastDue = due;
-    setTimeout(() => this.#deliver(value), due - now);
+    this.#queue.push({ due, value });
+    this.#schedule();
+  }
+
+  #schedule(): void {
+    const head = this.#queue[0];
+    if (this.#timer !== undefined || !head) return;
+    this.#timer = setTimeout(() => this.#flush(), Math.max(0, head.due - performance.now()));
+  }
+
+  /** Every value whose time has come, in order (a timer may fire a little early). */
+  #flush(): void {
+    this.#timer = undefined;
+    const now = performance.now();
+    for (let head = this.#queue[0]; head && head.due <= now + 1; head = this.#queue[0]) {
+      this.#queue.shift();
+      this.#deliver(head.value);
+    }
+    this.#schedule();
   }
 }
