@@ -139,5 +139,14 @@
   "access.members.remove.confirm": "Retirer",
   "access.codes.revoke.title": "Retirer ce code ?",
   "access.codes.revoke.body": "Le code ne servira plus. Les personnes qui l’ont déjà utilisé gardent leur accès.",
-  "access.codes.revoke.confirm": "Retirer le code"
+  "access.codes.revoke.confirm": "Retirer le code",
+  "game.name": "Thelessia",
+  "title.tagline": "Une île à toi, au milieu de l’océan.",
+  "title.play": "Jouer",
+  "title.credits": "Crédits",
+  "title.build": "Version de développement",
+  "credits.title": "Crédits",
+  "credits.body": "Graphismes, polices et bruitages : Sprout Lands, par Cup Nooble (cupnooble.itch.io).\nMoteur : PixiJS et Colyseus, logiciels libres sous licence MIT.",
+  "credits.back": "Retour",
+  "loading": "Chargement du jeu"
 }

@@ -1,11 +1,25 @@
-// The loading bar shown while the assets arrive.
+// The loading bar shown while the assets arrive, said to assistive technologies as it grows (the bitmap
+// font is among what is loading: the canvas cannot write yet).
 import { Graphics } from 'pixi.js';
+import { t } from '../i18n/index.ts';
 import type { GameStage } from '../stage.ts';
+import { semanticLayer } from '../ui/kit.ts';
 
 export function loadingBar(stage: GameStage): { set(ratio: number): void; destroy(): void } {
   const bar = new Graphics();
   stage.ui.addChild(bar);
   let ratio = 0;
+  const progress = document.createElement('div');
+  progress.setAttribute('role', 'progressbar');
+  progress.setAttribute('aria-valuemin', '0');
+  progress.setAttribute('aria-valuemax', '100');
+  semanticLayer().append(progress);
+  const say = (): void => {
+    const percent = String(Math.round(ratio * 100));
+    progress.setAttribute('aria-valuenow', percent);
+    progress.textContent = t('loading'); // the value is the progress bar's own (aria-valuenow)
+  };
+  say();
   const draw = (): void => {
     const { width, height, uiScale } = stage.metrics;
     const w = 120 * uiScale;
@@ -24,9 +38,11 @@ export function loadingBar(stage: GameStage): { set(ratio: number): void; destro
     set(r) {
       ratio = r;
       draw();
+      say();
     },
     destroy() {
       unsubscribe();
+      progress.remove();
       bar.destroy();
     },
   };

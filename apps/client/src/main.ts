@@ -5,9 +5,11 @@ import { createIslandDocument } from '@cozy/shared';
 import { loadAssets } from './assets.ts';
 import { SILENT, SoundBoard } from './audio/sound-board.ts';
 import { ACTIONS } from './input/keyboard.ts';
+import { t } from './i18n/index.ts';
 import { showHome } from './screens/account.ts';
 import { loadingBar } from './screens/loading.ts';
 import type { Game } from './screens/screen.ts';
+import { showTitle } from './screens/title.ts';
 import { SettingsStore, useSettings, VOLUME_KEYS } from './settings.ts';
 import { GameStage } from './stage.ts';
 import { mountIsland } from './world/island-view.ts';
@@ -32,7 +34,8 @@ async function main(): Promise<void> {
   if (board) settings.subscribe(({ volumes }) => VOLUME_KEYS.forEach((key) => board.setVolume(key, volumes[key])));
   const sounds = board ?? SILENT;
   const game: Game = { assets, stage, content, sounds, settings, world: mountIsland(assets, content, stage, island) };
-  await showHome(game);
+  document.title = t('game.name');
+  showTitle(game, () => void showHome(game));
 }
 
 main().catch((error: unknown) => {

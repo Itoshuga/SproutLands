@@ -13,6 +13,14 @@ const clientRoot = fileURLToPath(new URL('..', import.meta.url));
 const outDir = `${root}build/client`;
 mkdirSync(outDir, { recursive: true });
 
+/** The title screen (lot 3.8) comes first on every load: "Jouer", by keyboard (the semantic buttons are hidden). */
+async function play(on: Page): Promise<void> {
+  const button = '#a11y button:not([hidden]):text-is("Jouer")';
+  await on.waitForSelector(button, { state: 'attached', timeout: 15_000 });
+  await on.focus(button);
+  await on.keyboard.press('Enter');
+}
+
 const freePort = (): Promise<number> =>
   new Promise((resolve) => {
     const probe = createNetServer().listen(0, '127.0.0.1', () => {
@@ -141,6 +149,16 @@ try {
   page.on('console', (m) => (m.type() === 'error' || unreadable(m.text())) && errors.push(m.text()));
 
   await page.goto(origin);
+  // The title screen: the game's name, the credits (Cup Nooble, as the licences ask), then "Jouer".
+  await page.waitForSelector('#a11y h1:text("Thelessia")', { state: 'attached' });
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: `${outDir}/0-title.png` });
+  await page.focus('#a11y button:not([hidden]):text-is("Crédits")');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('#a11y section p:text("Cup Nooble")', { state: 'attached' });
+  await page.focus('#a11y button:not([hidden]):text-is("Retour")');
+  await page.keyboard.press('Enter');
+  await play(page);
   await page.waitForSelector('input.field');
   await page.waitForTimeout(500);
   await page.screenshot({ path: `${outDir}/1-sign-in.png` });
@@ -158,6 +176,7 @@ try {
     () => /https?:\/\/\S+\/api\/auth\/magic-link\/verify\?\S+/.exec(serverOutput)?.[0],
   );
   await page.goto(link);
+  await play(page);
   // First visit: the unique island is created here.
   await page.waitForSelector('#a11y button:not([hidden]):text("Créer mon île")');
   const [character, island] = [page.locator('input.field').nth(0), page.locator('input.field').nth(1)];
@@ -190,6 +209,7 @@ try {
 
   // Coming back skips the creation: the island already exists.
   await page.reload();
+  await play(page);
   await page.waitForSelector('#a11y button:not([hidden]):text("Se déconnecter")');
   if ((await page.locator('input.field').count()) !== 0) throw new Error('creation screen shown again');
 
@@ -199,6 +219,7 @@ try {
   // continuity check below compares consecutive frames).
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto(`${origin}/?net=150,2`);
+  await play(page);
   await page.waitForSelector('#a11y button:not([hidden]):text("Entrer sur l’île")');
   await page.focus('#a11y button:not([hidden]):text("Entrer sur l’île")'); // keyboard: the semantic buttons are hidden
   await page.keyboard.press('Enter');
@@ -570,6 +591,7 @@ try {
   friend.on('console', (m) => unreadable(m.text()) && errors.push(`friend: ${m.text()}`));
   const friendEmail = `e2e-friend-${Date.now()}@example.com`;
   await friend.goto(origin);
+  await play(friend);
   await friend.fill('input.field', friendEmail);
   await friend.press('input.field', 'Enter');
   await friend.waitForSelector('#a11y button:not([hidden]):text("Changer d’adresse")');
@@ -578,6 +600,7 @@ try {
     return /https?:\/\/\S+\/api\/auth\/magic-link\/verify\?\S+/.exec(after)?.[0];
   });
   await friend.goto(friendLink);
+  await play(friend);
   await friend.waitForSelector('#a11y button:not([hidden]):text("Créer mon île")');
   await friend.locator('input.field').nth(0).fill('Lou');
   await friend.locator('input.field').nth(1).fill('Île de Lou');
@@ -644,7 +667,7 @@ try {
 
   if (errors.length > 0) throw new Error(`Browser errors:\n  - ${errors.join('\n  - ')}`);
   console.log(
-    `E2E passed: link followed, island created once (asked twice), home after reload, island entered, walked on at 150 ms and 2 % loss (pebble picked once, a dropped connection resumed, toolbar and bag by keyboard, oak felled with the axe, a plot tilled, sown and watered, planks and a path made at the workbench, the path laid and taken back, prediction confirmed, a volume and the bag key changed in the settings and kept, a friend invited as a visitor who changed nothing and was sent home when removed after a confirmation, crisp pixels, no pop-in at the edges), left, signed out (screenshots in build/client/)`,
+    `E2E passed: title screen and credits, link followed, island created once (asked twice), home after reload, island entered, walked on at 150 ms and 2 % loss (pebble picked once, a dropped connection resumed, toolbar and bag by keyboard, oak felled with the axe, a plot tilled, sown and watered, planks and a path made at the workbench, the path laid and taken back, prediction confirmed, a volume and the bag key changed in the settings and kept, a friend invited as a visitor who changed nothing and was sent home when removed after a confirmation, crisp pixels, no pop-in at the edges), left, signed out (screenshots in build/client/)`,
   );
 } catch (error) {
   // The page as it was, and the server's side of the story (local test accounts only; the mail key is blanked).
