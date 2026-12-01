@@ -25,6 +25,7 @@ const PANEL_WIDTH = GRID_WIDTH + 2 * PADDING;
 const CLOSE_WIDTH = 60;
 /** How far the pointer goes, in screen pixels, before a press on a stack becomes a drag. */
 const DRAG_START = 4;
+const FOOTER_LINES = 2;
 
 const rowsOf = (slots: number): number => Math.ceil(slots / COLUMNS);
 
@@ -72,7 +73,8 @@ export class ChestPanel {
     const bagLabelTop = chestTop + rowsOf(storage) * (SLOT_HEIGHT + GAP) + SECTION_GAP;
     const bagTop = bagLabelTop + LABEL_HEIGHT;
     const footerTop = bagTop + rowsOf(INVENTORY_SLOTS) * (SLOT_HEIGHT + GAP) + SECTION_GAP + 4;
-    const buttonsTop = footerTop + 14;
+    // Room for two lines of help or of an error above the button.
+    const buttonsTop = footerTop + FOOTER_LINES * assets.font(FONTS.body).lineHeight + 2;
     this.#height = buttonsTop + 27 + PADDING;
 
     const frame = panel(assets, PANEL_WIDTH, this.#height);
@@ -80,7 +82,7 @@ export class ChestPanel {
     heading.position.set(Math.round((PANEL_WIDTH - heading.textWidth) / 2), PADDING - 2);
     const bagLabel = new Label(assets, t('bag.title'), FONTS.body, COLOURS.ink);
     bagLabel.position.set(PADDING, bagLabelTop);
-    this.#footer = new Label(assets, '', FONTS.body, COLOURS.ink, GRID_WIDTH);
+    this.#footer = new Label(assets, '', FONTS.body, COLOURS.ink, GRID_WIDTH, FOOTER_LINES);
     this.#footer.position.set(PADDING, footerTop);
     this.container.addChild(frame, heading, bagLabel, this.#footer);
 

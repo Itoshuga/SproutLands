@@ -18,13 +18,23 @@ export class Label extends Container {
   readonly fontId: string;
   #colour: number;
   readonly maxWidth: number;
+  /** The lines its box holds (a footer above a button holds two): more is reported as an overflow. */
+  readonly maxLines: number;
 
-  constructor(assets: GameAssets, text: string, fontId: string, colour: number, maxWidth = Infinity) {
+  constructor(
+    assets: GameAssets,
+    text: string,
+    fontId: string,
+    colour: number,
+    maxWidth = Infinity,
+    maxLines = Infinity,
+  ) {
     super();
     this.#assets = assets;
     this.fontId = fontId;
     this.#colour = colour;
     this.maxWidth = maxWidth;
+    this.maxLines = maxLines;
     this.setText(text);
   }
 
@@ -69,6 +79,10 @@ export class Label extends Container {
     if (widest > this.maxWidth && !reported.has(`overflow:${text}`)) {
       reported.add(`overflow:${text}`);
       console.warn(`${this.fontId}: "${text}" overflows its ${this.maxWidth} px`);
+    }
+    if (lines.length > this.maxLines && !reported.has(`lines:${text}`)) {
+      reported.add(`lines:${text}`);
+      console.warn(`${this.fontId}: "${text}" overflows its ${this.maxLines} lines`);
     }
   }
 }

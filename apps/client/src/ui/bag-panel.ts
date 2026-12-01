@@ -18,7 +18,9 @@ const PADDING = 10;
 const TITLE_HEIGHT = 14;
 /** Space between the toolbar row and the bag rows. */
 const ROW_BREAK = 6;
-const FOOTER_HEIGHT = 12;
+/** Two lines of the body font: what is held or pointed at, or the help. */
+const FOOTER_LINES = 2;
+const FOOTER_HEIGHT = 22;
 const GRID_WIDTH = COLUMNS * SLOT_WIDTH + (COLUMNS - 1) * GAP;
 const ROWS = INVENTORY_SLOTS / COLUMNS;
 const PANEL_WIDTH = GRID_WIDTH + 2 * PADDING;
@@ -63,7 +65,7 @@ export class BagPanel {
     const frame = panel(assets, PANEL_WIDTH, PANEL_HEIGHT);
     const title = new Label(assets, t('bag.title'), FONTS.title, COLOURS.ink);
     title.position.set(Math.round((PANEL_WIDTH - title.textWidth) / 2), PADDING - 2);
-    this.#footer = new Label(assets, '', FONTS.body, COLOURS.ink, GRID_WIDTH);
+    this.#footer = new Label(assets, '', FONTS.body, COLOURS.ink, GRID_WIDTH, FOOTER_LINES);
     this.#footer.position.set(PADDING, PANEL_HEIGHT - PADDING - FOOTER_HEIGHT + 3);
     this.container.addChild(frame, title, this.#footer);
     const layer = semanticLayer();

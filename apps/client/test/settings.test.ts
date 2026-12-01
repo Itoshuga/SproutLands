@@ -109,7 +109,7 @@ describe('interface size', () => {
   it('follows the window when automatic, and never exceeds what the window holds', () => {
     expect(uiScaleFor('auto', 1920, 1080)).toBe(3);
     expect(uiScaleFor(2, 1920, 1080)).toBe(2);
-    expect(uiScaleMax(1920, 1080)).toBe(3); // 350 interface pixels of height: 1080 / 350
+    expect(uiScaleMax(1920, 1080)).toBe(3); // 360 interface pixels of height: 1080 / 360
     expect(uiScaleFor(6, 1920, 1080)).toBe(3);
     expect(uiScaleFor(4, 2560, 1440)).toBe(4);
     expect(uiScaleFor(1, 800, 600)).toBe(1);

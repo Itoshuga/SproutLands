@@ -24,7 +24,8 @@ const NAME_Y = PADDING + TITLE_HEIGHT + SLOT_HEIGHT + 8;
 const INPUTS_Y = NAME_Y + 12;
 const BUTTONS_Y = INPUTS_Y + 22;
 const FOOTER_Y = BUTTONS_Y + 27 + 6;
-const PANEL_HEIGHT = FOOTER_Y + 10 + PADDING;
+// Two lines for the help or a refusal below the buttons.
+const PANEL_HEIGHT = FOOTER_Y + 21 + PADDING;
 const CRAFT_WIDTH = 80;
 const CLOSE_WIDTH = 60;
 /** A made recipe hops in its slot: two pixels up and back, whole pixels only. */
@@ -74,7 +75,7 @@ export class WorkbenchPanel {
     this.#name = new Label(assets, '', FONTS.body, COLOURS.ink, PANEL_WIDTH - 2 * PADDING);
     this.#name.position.set(PADDING, NAME_Y);
     this.#inputs.position.set(PADDING, INPUTS_Y);
-    this.#footer = new Label(assets, '', FONTS.body, COLOURS.ink, PANEL_WIDTH - 2 * PADDING);
+    this.#footer = new Label(assets, '', FONTS.body, COLOURS.ink, PANEL_WIDTH - 2 * PADDING, 2);
     this.#footer.position.set(PADDING, FOOTER_Y);
     this.container.addChild(frame, heading, this.#name, this.#inputs, this.#footer);
 

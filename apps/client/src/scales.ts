@@ -2,7 +2,7 @@
 
 /**
  * The interface scale the player chose (lot 3.8), never larger than what the window can hold: the tallest
- * panel (a chest and the bag, about 340 interface pixels) and 480 pixels of width stay on screen.
+ * panel (a chest and the bag, 352 interface pixels) and 480 pixels of width stay on screen.
  */
 export function uiScaleFor(choice: number | 'auto', width: number, height: number): number {
   const auto = computeScales(width, height).uiScale;
@@ -12,7 +12,7 @@ export function uiScaleFor(choice: number | 'auto', width: number, height: numbe
 
 /** The largest interface scale that fits the window. */
 export const uiScaleMax = (width: number, height: number): number =>
-  Math.max(1, Math.floor(Math.min(width / 480, height / 350)));
+  Math.max(1, Math.floor(Math.min(width / 480, height / 360)));
 
 /** ADR 0005: the largest integer zoom that shows at least 480 × 270 source pixels; ADR 0008 for the UI. */
 export function computeScales(width: number, height: number): { zoom: number; uiScale: number } {
