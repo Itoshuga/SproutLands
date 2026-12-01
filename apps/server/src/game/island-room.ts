@@ -4,6 +4,7 @@
 import { consumeConnectionTicket, type Db, findPlayer } from '@cozy/persistence';
 import {
   CHARACTER_ACTIONS,
+  CRAFT_MESSAGE,
   cropProgress,
   cropStage,
   isRipe,
@@ -16,6 +17,7 @@ import {
   MOTIONS,
   MOVE_ITEMS_MESSAGE,
   MOVE_MESSAGE,
+  parseCraftRequest,
   parseMoveItems,
   parseMoveMessage,
   parseUseRequest,
@@ -283,6 +285,19 @@ export function islandRoomClass(deps: IslandRoomDependencies) {
         const actor = core.players.get(auth.characterId);
         const actorView = (this.state as { players: Players }).players.get(client.sessionId);
         if (actor && actorView) mirror(actorView, actor); // everyone sees the character act
+        const result: ResultMessage = { id: request.id, outcome: report.outcome, replayed: report.replayed };
+        client.send(RESULT_MESSAGE, result);
+        if (report.inventoryChanged) this.#sendInventory(client, core, auth.characterId);
+      });
+      this.onMessage(CRAFT_MESSAGE, (client: Client, raw: unknown) => {
+        const auth = client.auth as SeatAuth | undefined;
+        const request = parseCraftRequest(raw);
+        if (!auth || !request) {
+          deps.metrics.rejectedMessages.inc();
+          return;
+        }
+        const report = core.craft(auth.characterId, request);
+        if (report.outcome === 'too-fast') deps.metrics.rejectedMessages.inc();
         const result: ResultMessage = { id: request.id, outcome: report.outcome, replayed: report.replayed };
         client.send(RESULT_MESSAGE, result);
         if (report.inventoryChanged) this.#sendInventory(client, core, auth.characterId);

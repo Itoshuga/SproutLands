@@ -12,7 +12,7 @@
 //   is recorded in the character document, saved with the island in the same transaction, so a request
 //   sent again (reconnection, retry, even after a crash and a restart) finds it instead of acting twice.
 // - Documents are migrated to the current version when loaded (a snapshot of the island is taken first).
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { type Content, gameCatalog } from '@cozy/content';
 import {
   acquireCharacterSession,
@@ -35,6 +35,8 @@ import {
   collisionsOf,
   collides,
   type CollisionMap,
+  craft,
+  type CraftRequest,
   type Direction,
   footprintTiles,
   type GameCatalog,
@@ -48,6 +50,7 @@ import {
   motionOf,
   MOVEMENT,
   type MoveMessage,
+  provideObjects,
   regrowResources,
   remember,
   type Slot,
@@ -198,17 +201,27 @@ export class IslandCore {
     if (epoch === null) throw new IslandUnavailableError(`island ${islandId} is open in another room`);
     try {
       const state = await loadIslandState(db, islandId);
-      const { document, from } = migrateIslandDocument(state.document);
+      const migrated = migrateIslandDocument(state.document);
+      const placement = gameCatalog(options.content).placement;
       // A saved island that breaks the rules is never served: it would spread the damage (data model §3).
-      const problems = validateIslandDocument(document, gameCatalog(options.content).placement);
-      if (problems.length > 0) throw new Error(`island ${islandId} failed validation: ${problems.join('; ')}`);
+      const check = (doc: IslandDocument): void => {
+        const problems = validateIslandDocument(doc, placement);
+        if (problems.length > 0) throw new Error(`island ${islandId} failed validation: ${problems.join('; ')}`);
+      };
+      check(migrated.document);
+      // Objects its templates place from the start and the island lacks (the workbench, for an island created
+      // before it existed) are given to it now, where they fit, and the result checked again.
+      const provided = provideObjects(migrated.document, options.content.modules, placement, (def) =>
+        stableId(islandId, def),
+      );
+      if (provided.placed.length > 0) check(provided.document);
+      const document = provided.document;
       const core = new IslandCore(db, islandId, options, epoch, document, state.stateVersion);
-      if (from < ISLAND_SCHEMA_VERSION) {
+      if (migrated.from < ISLAND_SCHEMA_VERSION) {
         await createSnapshot(db, islandId, 'before_migration'); // the stored version stays restorable
-        core.#islandDirty = true; // saved in the current version at the next checkpoint
-      } else {
-        core.#islandDirty = false;
       }
+      // Saved in the current version, with what it was given, at the next checkpoint.
+      core.#islandDirty = migrated.from < ISLAND_SCHEMA_VERSION || provided.placed.length > 0;
       return core;
     } catch (error) {
       await releaseIslandLease(db, islandId, options.holderId, epoch);
@@ -377,6 +390,47 @@ export class IslandCore {
   }
 
   /**
+   * Makes a recipe at a station of the island for a present character, at once and whole, once: a request
+   * sent again returns its recorded outcome, and the request is recorded with the inventory it changed, in
+   * the same save (a crash loses both, and the request sent again is then applied once).
+   */
+  craft(characterId: string, request: CraftRequest, now = this.#clock()): ActionReport {
+    const session = this.#sessions.get(characterId);
+    const player = this.players.get(characterId);
+    if (this.#closed || !session || !player) return { outcome: 'invalid', replayed: false, inventoryChanged: false };
+    const known = session.character.recent.find((r) => r.id === request.id);
+    if (known) return { outcome: known.outcome as ActionOutcome, replayed: true, inventoryChanged: false };
+    // The pace of the bare hand: crafting is a click, like picking.
+    if (session.lastActionAt !== undefined) {
+      session.actionTokens = Math.min(
+        ACTION_BURST,
+        session.actionTokens + (now - session.lastActionAt) / HAND_COOLDOWN_MS,
+      );
+    }
+    if (session.actionTokens < 1) return { outcome: 'too-fast', replayed: false, inventoryChanged: false }; // not recorded: may be sent again
+    session.actionTokens -= 1;
+    session.lastActionAt = now;
+
+    const result = craft(
+      { island: this.#document, character: session.character, body: player, catalog: this.catalog },
+      request,
+    );
+    session.character = {
+      ...session.character,
+      slots: result.slots ?? session.character.slots,
+      recent: remember(session.character.recent, request.id, result.outcome),
+    };
+    session.dirty = true;
+    return {
+      outcome: result.outcome,
+      replayed: false,
+      inventoryChanged: result.slots !== undefined,
+      ...(result.gained ? { gained: result.gained } : {}),
+      ...(result.spent ? { spent: result.spent } : {}),
+    };
+  }
+
+  /**
    * Moves items between two slots of a present character's inventory, once (a request sent again returns
    * its recorded outcome). Nothing is created or lost: the shared inventory rules guarantee it.
    */
@@ -498,4 +552,13 @@ export class IslandCore {
     this.#budgets.clear();
     this.#closed = true;
   }
+}
+
+/**
+ * An identifier in the shape of a UUID, always the same for an island and a definition: an object given to
+ * an island when it wakes is the same object if it is given again after a crash, before any save.
+ */
+function stableId(islandId: string, def: string): string {
+  const hex = createHash('sha256').update(`${islandId}\u0000${def}`).digest('hex');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
 }

@@ -15,11 +15,14 @@ import {
 import {
   collides,
   countItem,
+  CHARACTER_DOCUMENT_VERSION,
   createIslandDocument,
+  INVENTORY_SLOTS,
   ISLAND_SCHEMA_VERSION,
   migrateCharacterDocument,
   MOVEMENT,
   type MoveMessage,
+  type Slot,
   SUBPIXELS,
   totals,
 } from '@cozy/shared';
@@ -293,6 +296,74 @@ describe.skipIf(!DATABASE_URL)('island room core on PostgreSQL', () => {
       await core.close();
     });
 
+    /** Gives a character these first slots, as if saved so (tests only: players otherwise gather). */
+    const giveSlots = async (characterId: string, ...stacks: Slot[]): Promise<void> => {
+      const slots: Slot[] = Array.from({ length: INVENTORY_SLOTS }, (_, i) => stacks[i] ?? null);
+      await db
+        .updateTable('character_state')
+        .set({ inventory: JSON.stringify({ v: CHARACTER_DOCUMENT_VERSION, slots, recent: [] }) })
+        .where('character_id', '=', characterId)
+        .execute();
+    };
+
+    it('gives an island made before the workbench its workbench when it wakes, once', async () => {
+      const zoe = await newPlayer('Zoé');
+      const before: Record<string, unknown> = {
+        ...createIslandDocument(start!, content.contentVersion, () => randomUUID()),
+        schemaVersion: 3,
+      };
+      delete before['objects'];
+      await db
+        .updateTable('island_state')
+        .set({ document: JSON.stringify(before) })
+        .where('island_id', '=', zoe.islandId)
+        .execute();
+      let core = await IslandCore.open(db, zoe.islandId, options('room'));
+      const bench = core.document.objects.find((o) => o.def === 'station.workbench');
+      expect(bench).toMatchObject({ x: 3, y: 8 }); // its place in the starting module, free
+      await core.close(); // saved with it
+      core = await IslandCore.open(db, zoe.islandId, options('room-2'));
+      expect(core.document.objects).toEqual([bench]);
+      await core.close();
+    });
+
+    it('crafts at the workbench once and whole, across a crash and a request sent again', async () => {
+      const zoe = await newPlayer('Zoé');
+      await giveSlots(zoe.characterId, { item: 'item.log', qty: 3 });
+      const crashed = await IslandCore.open(db, zoe.islandId, { ...options('crashed', 300), clock: () => T0 });
+      await crashed.join(zoe.characterId, 'Zoé');
+      standOn(crashed, zoe.characterId, 5, 8); // beside the workbench's right tile (4, 8)
+      const bench = crashed.document.objects[0];
+      if (!bench) throw new Error('no workbench');
+      const planks = { id: `request-${randomUUID()}`, station: bench.id, recipe: 'recipe.planks' };
+      expect(crashed.craft(zoe.characterId, planks)).toMatchObject({ outcome: 'crafted', inventoryChanged: true });
+      // The process freezes before its checkpoint: nothing of it was saved, the request is sent again.
+      await wait(450);
+      let core = await IslandCore.open(db, zoe.islandId, { ...options('recovery'), clock: () => T0 + 1_000 });
+      await core.join(zoe.characterId, 'Zoé');
+      standOn(core, zoe.characterId, 5, 8);
+      expect(core.craft(zoe.characterId, planks)).toMatchObject({ outcome: 'crafted', replayed: false });
+      expect(core.craft(zoe.characterId, planks)).toMatchObject({ outcome: 'crafted', replayed: true });
+      const counts = () =>
+        ['item.log', 'item.plank'].map((item) => countItem(core.slotsOf(zoe.characterId) ?? [], item));
+      expect(counts()).toEqual([2, 2]);
+      await core.close(); // saved, with the request recorded
+      core = await IslandCore.open(db, zoe.islandId, { ...options('room-3'), clock: () => T0 + 2_000 });
+      await core.join(zoe.characterId, 'Zoé');
+      standOn(core, zoe.characterId, 5, 8);
+      expect(core.craft(zoe.characterId, planks)).toMatchObject({ outcome: 'crafted', replayed: true });
+      expect(counts()).toEqual([2, 2]);
+      // Too far, or without what it takes: refused, and nothing changes.
+      standOn(core, zoe.characterId, 8, 4);
+      const far = { id: `request-${randomUUID()}`, station: bench.id, recipe: 'recipe.planks' };
+      expect(core.craft(zoe.characterId, far, T0 + 3_000).outcome).toBe('out-of-reach');
+      standOn(core, zoe.characterId, 5, 8);
+      const chest = { id: `request-${randomUUID()}`, station: bench.id, recipe: 'recipe.chest' };
+      expect(core.craft(zoe.characterId, chest, T0 + 4_000).outcome).toBe('missing-inputs');
+      expect(counts()).toEqual([2, 2]);
+      await core.close();
+    });
+
     it('gives a resource to one player only when two use it at the same moment', async () => {
       const zoe = await newPlayer('Zoé');
       const max = await newPlayer('Max');
@@ -434,7 +505,7 @@ describe.skipIf(!DATABASE_URL)('island room core on PostgreSQL', () => {
       ]);
     });
 
-    it('conserves every item over 800 random actions of two players', async () => {
+    it('conserves every item over 800 random actions and crafts of two players', async () => {
       const zoe = await newPlayer('Zoé');
       const max = await newPlayer('Max');
       let now = T0;
@@ -455,8 +526,19 @@ describe.skipIf(!DATABASE_URL)('island room core on PostgreSQL', () => {
         const actor = players[i % 2];
         if (!actor) continue;
         const [tx, ty] = [1 + Math.floor(random() * 8), 1 + Math.floor(random() * 8)];
-        standOn(core, actor.characterId, tx, Math.min(8, ty + 1));
-        const report = core.act(actor.characterId, request(tx, ty, Math.floor(random() * 8)));
+        const bench = core.document.objects[0];
+        // One action in five is a recipe at the workbench, chosen at random (made or refused, never in part).
+        const crafting = i % 5 === 4 && bench !== undefined;
+        if (crafting) standOn(core, actor.characterId, 5, 8);
+        else standOn(core, actor.characterId, tx, Math.min(8, ty + 1));
+        const recipes = [...content.recipes.keys()];
+        const report = crafting
+          ? core.craft(actor.characterId, {
+              id: `request-${++seq}-${randomUUID().slice(0, 8)}`,
+              station: bench.id,
+              recipe: recipes[Math.floor(random() * recipes.length)] ?? '',
+            })
+          : core.act(actor.characterId, request(tx, ty, Math.floor(random() * 8)));
         count(report.gained, 1);
         count(report.spent, -1);
         if (report.outcome !== 'nothing' && report.outcome !== 'too-fast') outcomes.add(report.outcome);
@@ -472,8 +554,10 @@ describe.skipIf(!DATABASE_URL)('island room core on PostgreSQL', () => {
         const had = before.reduce((n, m) => n + (m.get(item) ?? 0), 0);
         expect(held - had).toBe(balance.get(item) ?? 0);
       }
-      // Picking, felling, tilling, sowing and watering all happened.
-      expect([...outcomes].sort()).toEqual(expect.arrayContaining(['gathered', 'hit', 'planted', 'tilled', 'watered']));
+      // Picking, felling, tilling, sowing, watering and crafting all happened, and crafts were refused too.
+      expect([...outcomes].sort()).toEqual(
+        expect.arrayContaining(['crafted', 'gathered', 'hit', 'missing-inputs', 'planted', 'tilled', 'watered']),
+      );
       await core.close();
     });
   });
