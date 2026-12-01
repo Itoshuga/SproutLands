@@ -20,6 +20,7 @@ export {
   findPlayer,
   IslandUnavailableError,
   listChestTransfers,
+  purgeChestTransfers,
   listSnapshots,
   loadInventory,
   loadIslandState,

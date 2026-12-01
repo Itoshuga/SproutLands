@@ -14,6 +14,8 @@ export interface ServerConfig {
   readonly publicOrigin: string;
   readonly databaseUrl: string;
   readonly authSecret: string;
+  /** Days the chest journal is kept before the housekeeping deletes it (decision D-18). */
+  readonly chestJournalRetentionDays: number;
   /** Transactional e-mail (Brevo, decision D-14); null in development prints sign-in links instead. */
   readonly mail: { readonly apiKey: string; readonly senderEmail: string; readonly senderName: string } | null;
 }
@@ -64,6 +66,12 @@ export function readConfig(env: NodeJS.ProcessEnv): ServerConfig {
   if (environment === 'production' && !apiKey)
     problems.push('production needs a real e-mail service: set BREVO_API_KEY and MAIL_FROM (decision D-14)');
 
+  // How long the chest journal is kept (decision D-18): 180 days unless set, between a day and ten years.
+  const retentionRaw = env['CHEST_JOURNAL_RETENTION_DAYS'] ?? '180';
+  const chestJournalRetentionDays = Number(retentionRaw);
+  if (!Number.isInteger(chestJournalRetentionDays) || chestJournalRetentionDays < 1 || chestJournalRetentionDays > 3650)
+    problems.push(`CHEST_JOURNAL_RETENTION_DAYS must be a whole number of days from 1 to 3650, got "${retentionRaw}"`);
+
   if (problems.length > 0) throw new ConfigError(`Invalid configuration:\n  - ${problems.join('\n  - ')}`);
   return {
     environment,
@@ -75,6 +83,7 @@ export function readConfig(env: NodeJS.ProcessEnv): ServerConfig {
     publicOrigin,
     databaseUrl,
     authSecret,
+    chestJournalRetentionDays,
     mail: apiKey ? { apiKey, senderEmail, senderName: env['MAIL_FROM_NAME'] || 'Cozy Island' } : null,
   };
 }

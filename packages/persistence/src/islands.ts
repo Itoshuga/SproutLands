@@ -282,6 +282,24 @@ export async function checkpoint(db: Db, input: CheckpointInput, hooks: Checkpoi
   });
 }
 
+/**
+ * Housekeeping (decision D-18): deletes the chest journal's rows older than `days`, in batches so that no
+ * long lock holds the table while islands save. Returns how many rows went.
+ */
+export async function purgeChestTransfers(db: Db, days: number, batch = 5_000): Promise<number> {
+  let purged = 0;
+  for (;;) {
+    const result = await sql`
+      DELETE FROM chest_transfers WHERE id IN (
+        SELECT id FROM chest_transfers
+        WHERE occurred_at < now() - make_interval(days => ${days})
+        LIMIT ${batch})`.execute(db);
+    const deleted = Number(result.numAffectedRows ?? 0n);
+    purged += deleted;
+    if (deleted < batch) return purged;
+  }
+}
+
 /** The latest transfers of an island's chests, newest first (support, and the future journal screen). */
 export async function listChestTransfers(db: Db, islandId: string, limit = 100): Promise<ChestTransfer[]> {
   const rows = await db

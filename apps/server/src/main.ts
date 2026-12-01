@@ -9,6 +9,7 @@ import { ConfigError, readConfig } from './config.ts';
 import { DEFAULT_TIMINGS } from './game/island-room.ts';
 import { startGameServer } from './game/game-server.ts';
 import { brevoMailer, consoleMailer } from './mailer.ts';
+import { startHousekeeping } from './housekeeping.ts';
 import { startMetricsServer } from './metrics-server.ts';
 
 function fail(message: string): never {
@@ -82,6 +83,11 @@ const game = await startGameServer(config.host, config.gamePort, {
 });
 console.log(`Game server on ws://${config.host}:${game.port} (players reach it through ${config.publicOrigin}/game)`);
 const metricsServer = config.metricsPort === null ? null : await startMetricsServer(config.metricsPort, registry);
+// Data kept only for a while is deleted on time (lot 3.9, decision D-18).
+const housekeeping = startHousekeeping(db, {
+  chestJournalRetentionDays: config.chestJournalRetentionDays,
+  log: (message) => console.log(message),
+});
 if (metricsServer) console.log(`Metrics on http://127.0.0.1:${config.metricsPort}/metrics (loopback only)`);
 
 server.listen(config.port, config.host, () => {
@@ -102,6 +108,7 @@ async function shutdown(signal: string): Promise<void> {
   clearTimeout(forced);
   // Every island room saves, releases its sessions and its lease: another process can take over at once.
   await game.close();
+  housekeeping.stop();
   metricsServer?.close();
   await db.destroy();
   process.exit(0);

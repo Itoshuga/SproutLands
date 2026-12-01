@@ -6,6 +6,7 @@ import * as m0002 from './migrations/0002-connection-tickets.ts';
 import * as m0003 from './migrations/0003-auth.ts';
 import * as m0004 from './migrations/0004-chest-transfers.ts';
 import * as m0005 from './migrations/0005-island-access.ts';
+import * as m0006 from './migrations/0006-chest-transfers-retention.ts';
 
 type Timestamp = ColumnType<Date, Date | string | undefined, Date | string>;
 type Json<T> = ColumnType<T, string, string>; // written as JSON text, read back parsed by pg
@@ -141,6 +142,7 @@ export const MIGRATIONS: Readonly<Record<string, Migration>> = {
   '0003-auth': m0003,
   '0004-chest-transfers': m0004,
   '0005-island-access': m0005,
+  '0006-chest-transfers-retention': m0006,
 };
 
 /**
