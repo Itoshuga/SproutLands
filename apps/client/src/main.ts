@@ -3,6 +3,7 @@
 import { loadContent } from '@cozy/content';
 import { createIslandDocument } from '@cozy/shared';
 import { loadAssets } from './assets.ts';
+import { addProceduralSounds } from './audio/procedural.ts';
 import { SILENT, SoundBoard } from './audio/sound-board.ts';
 import { ACTIONS } from './input/keyboard.ts';
 import { t } from './i18n/index.ts';
@@ -12,6 +13,7 @@ import type { Game } from './screens/screen.ts';
 import { showTitle } from './screens/title.ts';
 import { SettingsStore, useSettings, VOLUME_KEYS } from './settings.ts';
 import { GameStage } from './stage.ts';
+import { setButtonSound } from './ui/kit.ts';
 import { mountIsland } from './world/island-view.ts';
 
 async function main(): Promise<void> {
@@ -33,6 +35,13 @@ async function main(): Promise<void> {
   // Volumes as the settings say, now and whenever they change.
   if (board) settings.subscribe(({ volumes }) => VOLUME_KEYS.forEach((key) => board.setVolume(key, volumes[key])));
   const sounds = board ?? SILENT;
+  setButtonSound(() => sounds.play('ui.press', { bus: 'ui', volume: 0.5, vary: 40 }));
+  // The game's own sounds, made after the first frame; the surf starts with the player's first gesture.
+  if (board)
+    setTimeout(
+      () => void addProceduralSounds(board).then(() => board.loop('ambience.surf', { bus: 'ambience', volume: 0.55 })),
+      0,
+    );
   const game: Game = { assets, stage, content, sounds, settings, world: mountIsland(assets, content, stage, island) };
   document.title = t('game.name');
   showTitle(game, () => void showHome(game));

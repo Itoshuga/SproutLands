@@ -90,6 +90,52 @@ export class SoundBoard {
     if (id) this.play(id, options);
   }
 
+  /** Registers a sound made by the game itself (synth.ts): mono samples at their own rate. */
+  addSamples(id: string, samples: Float32Array<ArrayBuffer>, rate: number): void {
+    const buffer = this.#context.createBuffer(1, samples.length, rate);
+    buffer.copyToChannel(samples, 0);
+    this.#buffers.set(id, buffer);
+    this.#gains.set(id, 1);
+  }
+
+  /**
+   * A sound played in a loop (the ambience) until the returned function stops it. It starts, fading in,
+   * as soon as audio is allowed (the player's first gesture), and fades out when stopped.
+   */
+  loop(id: string, options: PlayOptions & { readonly fadeMs?: number } = {}): () => void {
+    const context = this.#context;
+    let playing: { source: AudioBufferSourceNode; gain: GainNode } | undefined;
+    let stopped = false;
+    const start = (): void => {
+      const buffer = this.#buffers.get(id);
+      if (stopped || playing || !buffer || context.state !== 'running') return;
+      const source = context.createBufferSource();
+      source.buffer = buffer;
+      source.loop = true;
+      const gain = context.createGain();
+      gain.gain.setValueAtTime(0, context.currentTime);
+      gain.gain.linearRampToValueAtTime(
+        (options.volume ?? 1) * (this.#gains.get(id) ?? 1),
+        context.currentTime + (options.fadeMs ?? 2500) / 1000,
+      );
+      source.connect(gain).connect(this.#buses[options.bus ?? 'ambience']);
+      source.start();
+      playing = { source, gain };
+    };
+    context.addEventListener('statechange', start);
+    start();
+    return () => {
+      stopped = true;
+      context.removeEventListener('statechange', start);
+      if (!playing) return;
+      const now = context.currentTime;
+      playing.gain.gain.cancelScheduledValues(now);
+      playing.gain.gain.setValueAtTime(playing.gain.gain.value, now);
+      playing.gain.gain.linearRampToValueAtTime(0, now + 0.8);
+      playing.source.stop(now + 0.9);
+    };
+  }
+
   setVolume(bus: Bus | 'master', volume: number): void {
     const gain = bus === 'master' ? this.#master : this.#buses[bus];
     gain.gain.value = Math.max(0, Math.min(1, volume));
@@ -97,6 +143,10 @@ export class SoundBoard {
 }
 
 /** A board that plays nothing (no Web Audio, tests). */
-export const SILENT: Pick<SoundBoard, 'play' | 'playOneOf'> = { play: () => undefined, playOneOf: () => undefined };
+export const SILENT: Pick<SoundBoard, 'play' | 'playOneOf' | 'loop'> = {
+  play: () => undefined,
+  playOneOf: () => undefined,
+  loop: () => () => undefined,
+};
 
-export type Sounds = Pick<SoundBoard, 'play' | 'playOneOf'>;
+export type Sounds = Pick<SoundBoard, 'play' | 'playOneOf' | 'loop'>;

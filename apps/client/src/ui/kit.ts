@@ -25,6 +25,12 @@ export const semanticLayer = (): HTMLElement => {
   return layer;
 };
 
+/** The sound of a button pressed (lot 3.8), set once by the game: the interface makes no sound before. */
+let pressSound: (() => void) | undefined;
+export function setButtonSound(sound: () => void): void {
+  pressSound = sound;
+}
+
 export class Button extends Container {
   readonly element: HTMLButtonElement;
   readonly #face: NineSliceSprite;
@@ -106,7 +112,9 @@ export class Button extends Container {
   }
 
   #activate(): void {
-    if (!this.#disabled) this.#action();
+    if (this.#disabled) return;
+    pressSound?.();
+    this.#action();
   }
 
   #set(state: Partial<{ hover: boolean; down: boolean; focused: boolean; disabled: boolean }>): void {

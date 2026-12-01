@@ -8,7 +8,9 @@ import {
   type Slot,
   type UseRequest,
 } from '@cozy/shared';
+import type { Ticker } from 'pixi.js';
 import type { Player } from '../api.ts';
+import type { Surface } from '../audio/synth.ts';
 import { type MessageKey, t } from '../i18n/index.ts';
 import { SLOT_ACTIONS } from '../input/keyboard.ts';
 import { joinIsland, type PresentCharacter, type SessionFailure } from '../net/island-session.ts';
@@ -24,6 +26,7 @@ import { WorkbenchPanel } from '../ui/workbench-panel.ts';
 import { ActionController } from '../world/actions.ts';
 import type { ShownCrop, ShownSoil } from '../world/farm.ts';
 import type { ShownObject } from '../world/objects.ts';
+import { Footsteps, type GroundState } from '../world/footsteps.ts';
 import { Presence } from '../world/presence.ts';
 import type { ShownResource } from '../world/resources.ts';
 import { accessMenu } from './access.ts';
@@ -190,6 +193,25 @@ export async function enterIsland(
   );
   visit.presence.sync(visit.latest.characters, visit.latest.mine);
   const presence = visit.presence;
+  // Footsteps (lot 3.8), on the ground the server shows: tilled soil, objects walked on, the terrain.
+  let ground: GroundState = { island: session.island, soil: new Set(), underfoot: new Map() };
+  let groundOf: readonly unknown[] = [];
+  const groundNow = (): GroundState => {
+    const { farm, objects } = visit.latest;
+    if (groundOf[0] !== farm || groundOf[1] !== objects) {
+      groundOf = [farm, objects];
+      const underfoot = new Map<string, Surface>();
+      for (const object of objects ?? []) {
+        const surface = game.content.objects.get(object.def)?.surface;
+        if (surface) underfoot.set(`${object.x},${object.y}`, surface);
+      }
+      ground = { island: session.island, soil: new Set(farm?.soil.map((s) => `${s.x},${s.y}`)), underfoot };
+    }
+    return ground;
+  };
+  const footsteps = new Footsteps(game.sounds, groundNow);
+  const stepTick = (ticker: Ticker): void => footsteps.update(presence.localBody, ticker.deltaMS);
+  game.stage.app.ticker.add(stepTick);
   const actions = new ActionController(
     game.assets,
     game.stage,
@@ -389,5 +411,6 @@ export async function enterIsland(
   visit.unsubscribe = () => {
     stopLayout();
     stopWheel();
+    game.stage.app.ticker.remove(stepTick);
   };
 }

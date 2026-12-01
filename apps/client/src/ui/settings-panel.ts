@@ -246,8 +246,16 @@ export class SettingsPanel {
     const volumes = this.#store.current.volumes;
     const next = Math.round(Math.min(1, Math.max(0, volumes[key] + step)) * 10) / 10;
     this.#store.update({ volumes: { ...volumes, [key]: next } });
-    // Heard at once at its new level: on its own bus for effects and interface.
-    this.#sounds.play('sfx.blup.1', { bus: key === 'ui' ? 'ui' : 'sfx' });
+    // Heard at its new level, after the button's sound: a sample on its own bus (the general volume on the
+    // effects); the ambience is heard as it is, the surf playing all along.
+    const sample = {
+      master: 'sfx.blup.1',
+      sfx: 'sfx.blup.1',
+      ui: 'sfx.blup.1',
+      music: 'sfx.flute.1',
+      ambience: undefined,
+    }[key];
+    if (sample) setTimeout(() => this.#sounds.play(sample, { bus: key === 'master' ? 'sfx' : key }), 140);
     const name = t(`settings.volume.${key}`);
     this.#say(`${name} : ${Math.round(next * 100)} %`);
     this.#show('main', t(step < 0 ? 'settings.less' : 'settings.more', { name }));
