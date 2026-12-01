@@ -112,6 +112,10 @@ Le pivot est la croix rouge, le cadre doré est le rectangle de l'image ; `+`/`�
 
 `pnpm --filter @cozy/devtools smoke` ouvre chaque entrée dans Chromium et vérifie qu'elle s'affiche avec son pivot et sa provenance (captures dans `build/devtools/`). Il compare aussi les aperçus de modules à des captures de référence locales (`build/devtools/reference/`, jamais commitées) ; `--update-reference` accepte un nouveau rendu volontaire. Ce test a besoin des packs sous licence : il ne tourne pas en CI.
 
+**Banc d'écoute** (lot 3.8) : `http://127.0.0.1:5190/sounds.html` fait entendre les bruitages du pack et les sons faits par le jeu (ressac en boucle, chaque variante de pas, clic des boutons), les pas à l'allure de la marche et de la course sur la surface choisie, et propose les fichiers WAV des sons faits. Le test de fumée l'ouvre aussi.
+
+**Écrans et bacs à sable du client** : `pnpm --filter @cozy/client screens` photographie, sans serveur, l'écran titre, les réglages, les crédits, le sac, l'établi et le coffre en 1024×600, 1280×720, 1080p et 1440p (`build/client/screens/`). Il pilote le coffre à la souris (glisser, clic, demi-pile, dépôt hors du panneau) et échoue sur un texte que la police ne sait pas dessiner ou qui déborde de sa boîte (en largeur ou en lignes). En développement, `?sandbox=chest` (ou `bag`, `workbench`) ouvre un panneau seul, avec un contenu inventé ; ces bacs à sable ne sont jamais dans le *bundle* de production.
+
 **Règles** : les outils écoutent sur `127.0.0.1` uniquement, ne sont jamais construits ni déployés pour les joueurs, et aucune application de `apps/` ne peut en dépendre (vérifié par `pnpm guard`).
 
 ### Mesurer les budgets de performance
@@ -141,13 +145,16 @@ Il écrit `build/perf/report.md` (tableau et détails), `report.json` et `metric
 
 ### Commandes du jeu et conditions réseau
 
+- **Écran titre** : « Jouer » (le premier appui autorise aussi le son), « Réglages », « Crédits ».
+- **Menu de jeu** : bouton « Menu » ou **Échap** quand rien n'est ouvert : reprendre, réglages, accès (pour qui peut inviter ou gérer), quitter l'île.
+- **Réglages** (accueil, écran titre, menu de jeu) : volumes, taille d'interface, effets visuels, et touches (« Changer », puis appuyer sur la touche voulue ; une touche déjà prise est échangée). Ils sont gardés dans ce navigateur (`localStorage`, clé `thelessia.settings`) ; « Touches par défaut » rétablit les touches.
 - Se déplacer : touches **ZQSD** en AZERTY, **WASD** en QWERTY (mêmes touches physiques), ou les flèches. **Maj** pour courir.
 - La case sélectionnée suit le pointeur quand il est à portée (une case autour du personnage) ; sinon, c'est la case devant le personnage.
 - **Utiliser** l'emplacement choisi sur la case sélectionnée : **E**, **Espace** ou un clic. Cueillir se fait à main nue, quel que soit l'objet tenu.
 - **Champ** : la houe laboure l'herbe libre ; des graines tenues sèment sur la terre labourée ; l'arrosoir l'humidifie pour 12 h. Une culture mûre se récolte à main nue, quel que soit l'objet tenu.
-- **Inviter** : en jeu, « Accès » (pour qui peut inviter ou gérer) crée un code pour un membre ou un visiteur, liste les codes en cours (à retirer) et les membres (rôle à changer, à retirer). À l'accueil, « Rejoindre avec un code » ajoute l'île à la liste des îles à visiter. Un visiteur regarde sans rien changer.
+- **Inviter** : en jeu, « Accès » dans le menu (pour qui peut inviter ou gérer) crée un code pour un membre ou un visiteur, liste les codes en cours (à retirer) et les membres (rôle à changer, à retirer). À l'accueil, « Rejoindre avec un code » ajoute l'île à la liste des îles à visiter. Un visiteur regarde sans rien changer.
 - **Poser un objet** : tenir une clôture, un chemin, un panneau ou un coffre montre son aperçu sur la case choisie, net s'il y a la place, pâle et rougi sinon. « Utiliser » le pose. La hache reprend la clôture, le panneau et le coffre (vide), la pioche le chemin.
-- **Coffre** : l'utiliser à portée l'ouvre, quel que soit l'objet tenu. Un clic passe une pile de l'autre côté (sur une pile du même objet, sinon dans la première case vide), le clic droit ou Maj la moitié ; au clavier, **Tab** puis **Entrée**. **Échap** ou « Fermer » le ferme.
+- **Coffre** : l'utiliser à portée l'ouvre, quel que soit l'objet tenu. Un clic passe une pile de l'autre côté (sur une pile du même objet, sinon dans la première case vide), le clic droit ou Maj la moitié ; glisser une pile la pose sur la case choisie, dans le coffre ou le sac ; au clavier, **Tab** puis **Entrée**. **Échap** ou « Fermer » le ferme. Retirer un membre ou un code demande une confirmation.
 - **Établi** : l'utiliser à portée l'ouvre. Clic sur une recette pour la choisir, puis « Fabriquer » ; au clavier, **Tab** passe d'une recette à l'autre et **Entrée** fabrique celle qui a le focus. **Échap** ou « Fermer » le ferme.
 - **Barre d'outils** : touches **1** à **8** (rangée des chiffres ou pavé numérique), molette, ou clic sur une case.
 - **Sac** : **I** ou **B** pour l'ouvrir ou le fermer, **Échap** pour lâcher ce qui est tenu, puis pour fermer.

@@ -86,16 +86,17 @@ Règles de dépendance : `shared` ne dépend de rien. `content` ne dépend que d
 
 | Module | Responsabilité | Notes |
 |---|---|---|
-| `boot` | Chargement progressif, écran de chargement, déverrouillage audio au premier geste | Respect des règles d'autoplay |
+| `boot` | Chargement progressif, écran de chargement, déverrouillage audio au premier geste | Respect des règles d'autoplay. **En place** (lot 3.8) : barre de chargement annoncée aux technologies d'assistance, puis écran titre, dont le premier appui débloque le son |
+| `screens` | Écrans du jeu (lot 3.8) : titre, compte et accueil, accès à une île, visite d'une île ; ce que les écrans partagent (menu affiché, réglages, confirmations) | `main.ts` ne fait que démarrer ; la visite reçoit ses sorties (accueil, connexion) au lieu d'importer l'accueil : pas de dépendance circulaire |
 | `render` | Scènes, caméra, couches (terrain, objets triés en Y, effets, HUD de monde) | Conventions de l'ADR 0005 ; mesures en pixels physiques ; monde rendu à la résolution des pixels sources ([ADR 0011](adr/0011-render-the-world-at-source-pixel-resolution.md)) |
 | `world-view` | Projection visuelle de l'état reçu : entités, tuiles, animations | Ne modifie jamais l'état de jeu |
 | `sim` (de `shared`) | Prédiction du déplacement local, validation préalable pour un retour immédiat | Mêmes fonctions que le serveur |
 | `input` | Actions abstraites (`move`, `use_tool`, `interact`…) liées à des touches remappables | `KeyboardEvent.code` pour AZERTY/QWERTY ; libellés selon la disposition via `navigator.keyboard.getLayoutMap()` lorsque disponible ; manette prévue par la même abstraction |
 | `ui` | Fenêtres, menus et HUD dessinés dans le canvas, doublés d'une couche sémantique DOM (focus, clavier, lecteurs d'écran) ; champs de saisie natifs | [ADR 0008](adr/0008-game-ui-rendered-in-canvas.md) ; tailles d'interface entières, réduction des effets |
-| `audio` | Bus maître, musique, effets, ambiance ; variations aléatoires | Volumes séparés persistés |
+| `audio` | Bus maître, musique, effets, ambiance ; variations aléatoires | Volumes séparés persistés. **En place** (lot 3.8) : sons faits par le jeu (synthèse déterministe, le ressac dans un *worker*), boucles avec fondu, pas selon la surface (`world/footsteps.ts`) |
 | `net` | Connexion, ticket, file des requêtes (identifiant unique par requête), resynchronisation | Gère la perte de focus et la suspension d'onglet (§8) |
 | `i18n` | Catalogues de chaînes, pluriels, formats | Contrôle de couverture des glyphes par langue au build |
-| `settings` | Paramètres locaux (graphismes, audio, accessibilité, touches) | Stockage local ; paramètres de compte côté serveur |
+| `settings` | Paramètres locaux (graphismes, audio, accessibilité, touches) | Stockage local ; paramètres de compte côté serveur. **En place** (lot 3.8) : `settings.ts`, validé à la lecture, appliqué à chaud par abonnement (bus audio, échelle de l'interface, clavier, effets lus au moment de jouer) ; rien côté compte pour l'instant |
 
 ## 6. Serveur
 

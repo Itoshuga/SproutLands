@@ -213,6 +213,8 @@ Murs et sols de grotte orange, rails et wagonnets, interrupteur, accessoires, ob
 
 Après découpe, conversion en mono, normalisation et compression (Ogg/Opus), l'ensemble tiendrait en quelques dizaines de kilo-octets. Ces fichiers ne fournissent **aucun** des sons centraux du jeu : outils, pas selon la surface, récolte, eau, animaux, ambiance, musique.
 
+**Sons faits par le jeu (lot 3.8)** : en attendant une identité sonore (D-17), le client synthétise ses propres sons (`apps/client/src/audio/synth.ts`, création originale, aucune ressource tierce) : `ambience.surf` (ressac, boucle de 16 s, 24 kHz), `step.{grass,sand,soil,stone,wood}.{1,2,3}` (pas) et `ui.press` (clic des boutons). Ils sont déterministes, testés, et s'écoutent sur le banc d'écoute des outils internes (`/sounds.html`). La surface d'un objet sur lequel on marche vient du contenu (`surface` des objets posés, contenu 0.7.1).
+
 ## 6. Anomalies et dette d'assets
 
 | # | Anomalie | Traitement proposé |
@@ -239,7 +241,7 @@ Après découpe, conversion en mono, normalisation et compression (Ogg/Opus), l'
 | Particules de *game feel* (poussière, feuilles, éclats, éclaboussures) | Partiel (gouttes d'arrosoir, feuilles de chute d'arbre, éclaboussures de pêche) | Petit jeu de particules original |
 | Minerais, gemmes, machines de transformation | Pierre seulement ; ruche et bocaux | Créations originales selon les besoins de la phase 7 |
 | Icône de pioche | **Absente** du pack (les icônes d'outils se limitent à l'arrosoir, la hache et la houe ; seule l'animation de minage du personnage en tient une) | **Composée au lot 3.3** : le manche de la houe du pack, et une tête de pioche dessinée par le projet dans les couleurs de la houe (`icons.tools/pickaxe`, calque de pixels originaux, ADR 0006) |
-| Sons (outils, pas, ambiance, musique, météo, animaux) | Quasi aucun | Production originale ou banques sous licence vérifiée (lacune majeure) |
+| Sons (outils, pas, ambiance, musique, météo, animaux) | Quasi aucun | **En partie traité** (lot 3.8) : pas selon la surface, ressac et clic des boutons synthétisés par le jeu, provisoires. Restent la musique, la météo, les animaux et des bruitages enregistrés : production originale ou banque sous licence vérifiée (D-17) |
 | Glyphes clavier/manette, carte, quêtes, compétences | Non | Icônes originales sur les 9-slices existants |
 | Visuels d'extension d'île (chantier, marqueurs de module) | Non | Créations originales (phase 4) |
 
