@@ -4,6 +4,11 @@
 import { consumeConnectionTicket, type Db, findPlayer } from '@cozy/persistence';
 import {
   CHARACTER_ACTIONS,
+  CHEST_CLOSE_MESSAGE,
+  CHEST_CONTENTS_MESSAGE,
+  CHEST_MOVE_MESSAGE,
+  CHEST_OPEN_MESSAGE,
+  type ChestContentsMessage,
   CRAFT_MESSAGE,
   cropProgress,
   cropStage,
@@ -17,12 +22,15 @@ import {
   MOTIONS,
   MOVE_ITEMS_MESSAGE,
   MOVE_MESSAGE,
+  parseChestId,
+  parseChestMove,
   parseCraftRequest,
   parseMoveItems,
   parseMoveMessage,
   parseUseRequest,
   type ResourceThing,
   type SoilTile,
+  withinReachOf,
   USE_MESSAGE,
   RESULT_MESSAGE,
   type ResultMessage,
@@ -132,8 +140,11 @@ function mirrorResource(view: ResourceView, thing: ResourceThing): void {
  * counted on the server.
  */
 const CropState = schema({ def: t.string(), stage: t.uint8(), ripe: t.boolean() }, 'CropState');
-/** A placed object (keyed by its id): what it is and where (lot 3.6). What a chest holds is not here. */
-const ObjectState = schema({ def: t.string(), x: t.int16(), y: t.int16() }, 'ObjectState');
+/**
+ * A placed object (keyed by its id): what it is and where (lot 3.6), and whether someone has it open (a
+ * chest, its lid up for everyone). What a chest holds is sent only to those who open it.
+ */
+const ObjectState = schema({ def: t.string(), x: t.int16(), y: t.int16(), open: t.boolean() }, 'ObjectState');
 
 const IslandState = schema(
   {
@@ -168,6 +179,8 @@ export function islandRoomClass(deps: IslandRoomDependencies) {
     #core: IslandCore | undefined;
     #timers: NodeJS.Timeout[] = [];
     #drain: NodeJS.Timeout | undefined;
+    /** Closes every chest a departing client had open (set once the island is loaded). */
+    #closeChests: (client: Client) => void = () => undefined;
 
     /**
      * Runs during matchmaking, BEFORE any room is found or created: without a valid ticket for this island,
@@ -281,10 +294,35 @@ export function islandRoomClass(deps: IslandRoomDependencies) {
           const view = objectViews.get(thing.id);
           if (view && view.def === thing.def && view.x === thing.x && view.y === thing.y) continue;
           const next = view ?? new ObjectState();
-          Object.assign(next, { def: thing.def, x: thing.x, y: thing.y });
+          Object.assign(next, { def: thing.def, x: thing.x, y: thing.y, open: viewers.has(thing.id) });
           if (!view) objectViews.set(thing.id, next);
         }
         for (const id of [...objectViews.keys()]) if (!ids.has(id)) objectViews.delete(id);
+        // A chest taken back: whoever had it open sees it close.
+        for (const [chest, clients] of viewers) {
+          if (ids.has(chest)) continue;
+          const gone: ChestContentsMessage = { chest, slots: null };
+          for (const client of clients) client.send(CHEST_CONTENTS_MESSAGE, gone);
+          viewers.delete(chest);
+        }
+      };
+      /** Who has each chest open: they are sent its contents on every change. */
+      const viewers = new Map<string, Set<Client>>();
+      const sendContents = (chest: string): void => {
+        const message: ChestContentsMessage = { chest, slots: core.chestSlots(chest) };
+        for (const client of viewers.get(chest) ?? []) client.send(CHEST_CONTENTS_MESSAGE, message);
+      };
+      const setOpen = (chest: string): void => {
+        const view = objectViews.get(chest);
+        const open = (viewers.get(chest)?.size ?? 0) > 0;
+        if (view && view.open !== open) view.open = open;
+      };
+      this.#closeChests = (client: Client): void => {
+        for (const [chest, clients] of viewers) {
+          if (!clients.delete(client)) continue;
+          if (clients.size === 0) viewers.delete(chest);
+          setOpen(chest);
+        }
       };
       core.regrow(); // what grew back while the island was unloaded
       for (const thing of core.document.resources) syncResource(thing.id);
@@ -321,6 +359,48 @@ export function islandRoomClass(deps: IslandRoomDependencies) {
         const result: ResultMessage = { id: request.id, outcome: report.outcome, replayed: report.replayed };
         client.send(RESULT_MESSAGE, result);
         if (report.inventoryChanged) this.#sendInventory(client, core, auth.characterId);
+      });
+      this.onMessage(CHEST_OPEN_MESSAGE, (client: Client, raw: unknown) => {
+        const auth = client.auth as SeatAuth | undefined;
+        const chest = parseChestId(raw);
+        const player = auth && core.players.get(auth.characterId);
+        const thing = chest ? core.document.objects.find((o) => o.id === chest) : undefined;
+        if (!chest || !player || !thing || core.chestSlots(chest) === null) {
+          deps.metrics.rejectedMessages.inc();
+          return;
+        }
+        if (!withinReachOf(player, thing, core.catalog)) {
+          client.send(CHEST_CONTENTS_MESSAGE, { chest, slots: null } satisfies ChestContentsMessage);
+          return;
+        }
+        const clients = viewers.get(chest) ?? new Set<Client>();
+        clients.add(client);
+        viewers.set(chest, clients);
+        setOpen(chest);
+        client.send(CHEST_CONTENTS_MESSAGE, { chest, slots: core.chestSlots(chest) } satisfies ChestContentsMessage);
+      });
+      this.onMessage(CHEST_CLOSE_MESSAGE, (client: Client, raw: unknown) => {
+        const chest = parseChestId(raw);
+        const clients = chest ? viewers.get(chest) : undefined;
+        if (!chest || !clients) return;
+        clients.delete(client);
+        if (clients.size === 0) viewers.delete(chest);
+        setOpen(chest);
+      });
+      this.onMessage(CHEST_MOVE_MESSAGE, (client: Client, raw: unknown) => {
+        const auth = client.auth as SeatAuth | undefined;
+        const request = parseChestMove(raw);
+        if (!auth || !request) {
+          deps.metrics.rejectedMessages.inc();
+          return;
+        }
+        const report = core.chestMove(auth.characterId, request);
+        if (report.outcome === 'too-fast') deps.metrics.rejectedMessages.inc();
+        const result: ResultMessage = { id: request.id, outcome: report.outcome, replayed: report.replayed };
+        client.send(RESULT_MESSAGE, result);
+        if (report.inventoryChanged) this.#sendInventory(client, core, auth.characterId);
+        // Everyone who has it open sees what it holds now (the mover too, even when refused: the truth).
+        if (report.changed || report.outcome !== 'moved') sendContents(request.chest);
       });
       this.onMessage(MOVE_ITEMS_MESSAGE, (client: Client, raw: unknown) => {
         const auth = client.auth as SeatAuth | undefined;
@@ -399,6 +479,7 @@ export function islandRoomClass(deps: IslandRoomDependencies) {
 
     /** The player left for good (by choice, or the reconnection window closed). */
     override async onLeave(client: Client): Promise<void> {
+      this.#closeChests(client);
       const auth = client.auth as SeatAuth | undefined;
       const players = (this.state as { players: Players } | undefined)?.players;
       if (players?.has(client.sessionId)) {

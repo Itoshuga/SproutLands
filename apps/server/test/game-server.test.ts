@@ -6,6 +6,11 @@ import { loadContent } from '@cozy/content';
 import { createDatabase, createIsland, type Db, issueConnectionTicket, migrateToLatest } from '@cozy/persistence';
 import {
   CHARACTER_DOCUMENT_VERSION,
+  CHEST_CLOSE_MESSAGE,
+  CHEST_CONTENTS_MESSAGE,
+  CHEST_MOVE_MESSAGE,
+  CHEST_OPEN_MESSAGE,
+  type ChestContentsMessage,
   createIslandDocument,
   countItem,
   DIRECTIONS,
@@ -248,6 +253,46 @@ describe.skipIf(!DATABASE_URL)('game server on PostgreSQL', () => {
     room.send(USE_MESSAGE, { id: `request-${randomUUID()}`, x: 8, y: 6, slot: 1 }); // the axe takes it back
     await until('the fence gone', () => (objects()?.size ?? 0) === before);
     expect(results.map((r) => r.outcome)).toEqual(['placed', 'removed']);
+    await room.leave();
+  });
+
+  it('opens a chest within reach, sends what it holds on every change, and shows it open', async () => {
+    const lou = await newPlayer('Lou');
+    const characterId = (
+      await db.selectFrom('characters').select('id').where('account_id', '=', lou.accountId).executeTakeFirstOrThrow()
+    ).id;
+    const slots = Array.from({ length: INVENTORY_SLOTS }, (_, i) =>
+      i === 0 ? { item: 'item.chest', qty: 1 } : i === 1 ? { item: 'item.fence', qty: 4 } : null,
+    );
+    await db
+      .updateTable('character_state')
+      .set({ inventory: JSON.stringify({ v: CHARACTER_DOCUMENT_VERSION, slots, recent: [] }) })
+      .where('character_id', '=', characterId)
+      .execute();
+    const client = new Client(endpoint);
+    const room = await client.joinOrCreate(ISLAND_ROOM, { islandId: lou.islandId, ticket: await ticketFor(lou) });
+    const results: ResultMessage[] = [];
+    const contents: ChestContentsMessage[] = [];
+    room.onMessage(ISLAND_MESSAGE, () => undefined);
+    room.onMessage(INVENTORY_MESSAGE, () => undefined);
+    room.onMessage(RESULT_MESSAGE, (m: ResultMessage) => results.push(m));
+    room.onMessage(CHEST_CONTENTS_MESSAGE, (m: ChestContentsMessage) => contents.push(m));
+    type Objects = Map<string, { def: string; open: boolean }>;
+    const objects = () => (room.state as { objects?: Objects }).objects;
+    await until('the objects', () => objects() !== undefined);
+    room.send(USE_MESSAGE, { id: `request-${randomUUID()}`, x: 8, y: 6, slot: 0 }); // the chest, from the spawn
+    await until('the chest', () => [...(objects()?.values() ?? [])].some((o) => o.def === 'object.chest'));
+    const chest = [...(objects()?.entries() ?? [])].find(([, o]) => o.def === 'object.chest')?.[0] ?? '';
+    room.send(CHEST_OPEN_MESSAGE, { chest });
+    await until('its contents', () => contents.length === 1);
+    expect(contents[0]?.slots).toEqual(Array.from({ length: 24 }, () => null));
+    await until('the lid up for everyone', () => objects()?.get(chest)?.open === true);
+    room.send(CHEST_MOVE_MESSAGE, { id: `request-${randomUUID()}`, chest, from: 1, to: INVENTORY_SLOTS, qty: 4 });
+    await until('the new contents', () => contents.length === 2);
+    expect(contents[1]?.slots?.[0]).toEqual({ item: 'item.fence', qty: 4 });
+    room.send(CHEST_CLOSE_MESSAGE, { chest });
+    await until('the lid down', () => objects()?.get(chest)?.open === false);
+    expect(results.map((r) => r.outcome)).toEqual(['placed', 'moved']);
     await room.leave();
   });
 

@@ -7,6 +7,7 @@ import {
   createIsland,
   type Db,
   FencedError,
+  listChestTransfers,
   listSnapshots,
   loadInventory,
   loadIslandState,
@@ -409,6 +410,52 @@ describe.skipIf(!DATABASE_URL)('island room core on PostgreSQL', () => {
       );
       expect(core.document.objects.find((o) => o.def === 'object.chest')?.slots).toHaveLength(24);
       await core.close();
+    });
+
+    it('shares a chest: a stack taken once by two at the same moment, every transfer journaled with the save', async () => {
+      const zoe = await newPlayer('Zoé');
+      const max = await newPlayer('Max');
+      await giveSlots(zoe.characterId, { item: 'item.fence', qty: 5 }, { item: 'item.chest', qty: 1 });
+      let now = T0;
+      let core = await IslandCore.open(db, zoe.islandId, { ...options('room'), clock: () => now });
+      await core.join(zoe.characterId, 'Zoé');
+      await core.join(max.characterId, 'Max');
+      standOn(core, zoe.characterId, 8, 6);
+      standOn(core, max.characterId, 8, 5);
+      expect(core.act(zoe.characterId, request(7, 6, 1)).outcome).toBe('placed');
+      const chest = core.document.objects.find((o) => o.def === 'object.chest');
+      if (!chest) throw new Error('no chest');
+      const move = (who: string, from: number, to: number, qty: number, id = `request-${randomUUID()}`) => {
+        now += 100;
+        return { id, report: core.chestMove(who, { id, chest: chest.id, from, to, qty }) };
+      };
+      const put = move(zoe.characterId, 0, INVENTORY_SLOTS, 5); // bag slot 0 → chest slot 0
+      expect(put.report).toMatchObject({ outcome: 'moved', inventoryChanged: true });
+      // Both take the 5 fences at once: the first gets them, the second finds nothing there.
+      const outcomes = [move(zoe.characterId, INVENTORY_SLOTS, 0, 5), move(max.characterId, INVENTORY_SLOTS, 0, 5)];
+      expect(outcomes.map((o) => o.report.outcome)).toEqual(['moved', 'invalid']);
+      const fences = (who: string) => countItem(core.slotsOf(who) ?? [], 'item.fence');
+      expect([
+        fences(zoe.characterId),
+        fences(max.characterId),
+        countItem(core.chestSlots(chest.id) ?? [], 'item.fence'),
+      ]).toEqual([5, 0, 0]);
+      await core.close(); // saved: the island, both inventories and the journal together
+      expect((await listChestTransfers(db, zoe.islandId)).map((t) => [t.item, t.qty, t.characterId])).toEqual([
+        ['item.fence', -5, zoe.characterId],
+        ['item.fence', 5, zoe.characterId],
+      ]);
+      // The deposit sent again after the reload: recognised, not applied twice, nothing journaled again.
+      core = await IslandCore.open(db, zoe.islandId, { ...options('room-2'), clock: () => now });
+      await core.join(zoe.characterId, 'Zoé');
+      standOn(core, zoe.characterId, 8, 6);
+      expect(move(zoe.characterId, 0, INVENTORY_SLOTS, 5, put.id).report).toMatchObject({
+        outcome: 'moved',
+        replayed: true,
+      });
+      expect(fences(zoe.characterId)).toBe(5);
+      await core.close();
+      expect(await listChestTransfers(db, zoe.islandId)).toHaveLength(2);
     });
 
     it('gives a resource to one player only when two use it at the same moment', async () => {

@@ -18,6 +18,7 @@ import {
   acquireCharacterSession,
   acquireIslandLease,
   checkpoint,
+  type ChestTransfer,
   createSnapshot,
   type Db,
   FencedError,
@@ -33,6 +34,8 @@ import {
   CHARACTER_DOCUMENT_VERSION,
   type CharacterDocument,
   collisionsOf,
+  chestOf,
+  type ChestMoveRequest,
   collides,
   type CollisionMap,
   craft,
@@ -49,6 +52,7 @@ import {
   type Motion,
   motionOf,
   MOVEMENT,
+  moveWithChest,
   type MoveMessage,
   provideObjects,
   regrowResources,
@@ -154,6 +158,8 @@ export class IslandCore {
   readonly #options: CoreOptions;
   readonly #sessions = new Map<string, Session>();
   /** Characters that left since the last checkpoint: their final state must still be written. */
+  /** Chest transfers not saved yet (journal, written with the island). */
+  readonly #transfers: ChestTransfer[] = [];
   readonly #departed = new Map<string, Session>();
   #stateVersion: number;
   #islandDirty = false;
@@ -465,6 +471,60 @@ export class IslandCore {
   }
 
   /**
+   * Moves items between a present character's slots and a chest within reach, once (a request sent again
+   * returns its recorded outcome), at the pace of moves in the bag. What went in and out of the chest is
+   * journaled, and written with the island and the inventory in the same save.
+   */
+  chestMove(characterId: string, request: ChestMoveRequest, now = this.#clock()): ActionReport {
+    const session = this.#sessions.get(characterId);
+    const player = this.players.get(characterId);
+    if (this.#closed || !session || !player) return { outcome: 'invalid', replayed: false, inventoryChanged: false };
+    const known = session.character.recent.find((r) => r.id === request.id);
+    if (known) return { outcome: known.outcome as ActionOutcome, replayed: true, inventoryChanged: false };
+    if (session.lastMoveAt !== undefined) {
+      session.moveTokens = Math.min(
+        MOVE_BURST,
+        session.moveTokens + ((now - session.lastMoveAt) * MOVES_PER_SECOND) / 1000,
+      );
+    }
+    session.lastMoveAt = now;
+    if (session.moveTokens < 1) return { outcome: 'too-fast', replayed: false, inventoryChanged: false };
+    session.moveTokens -= 1;
+    const result = moveWithChest(
+      { island: this.#document, character: session.character, body: player, catalog: this.catalog },
+      request,
+    );
+    if (result.island) this.#setDocument(result.island);
+    for (const transfer of result.transfers ?? []) {
+      this.#transfers.push({
+        chestId: request.chest,
+        characterId,
+        item: transfer.item,
+        qty: transfer.qty,
+        requestId: request.id,
+        occurredAt: new Date(now),
+      });
+    }
+    session.character = {
+      ...session.character,
+      slots: result.slots ?? session.character.slots,
+      recent: remember(session.character.recent, request.id, result.outcome),
+    };
+    session.dirty = true;
+    return {
+      outcome: result.outcome,
+      replayed: false,
+      inventoryChanged: result.slots !== undefined,
+      ...(result.island ? { changed: request.chest } : {}),
+    };
+  }
+
+  /** What a chest holds now (null: no such chest). */
+  chestSlots(chest: string): readonly Slot[] | null {
+    return chestOf(this.#document, chest)?.slots ?? null;
+  }
+
+  /**
    * Resources whose time has come grow back (server time, whatever happened while the island was
    * unloaded). A blocking one waits while a character stands where it would reappear.
    */
@@ -504,6 +564,7 @@ export class IslandCore {
       inventory: structuredClone(s.character) as unknown as Record<string, unknown>,
     }));
     const departed = [...this.#departed.keys()];
+    const transfers = this.#transfers.splice(0); // written with this save, or kept for the next one
     this.#islandDirty = false;
     for (const [, s] of changed) s.dirty = false;
     try {
@@ -516,6 +577,7 @@ export class IslandCore {
         document,
         characters,
         characterSchemaVersion: CHARACTER_DOCUMENT_VERSION,
+        transfers,
       });
       for (const id of departed) this.#departed.delete(id);
     } catch (error) {
@@ -524,6 +586,7 @@ export class IslandCore {
       } else {
         this.#islandDirty = true;
         for (const [, s] of changed) s.dirty = true;
+        this.#transfers.unshift(...transfers);
       }
       throw error;
     }
