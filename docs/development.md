@@ -41,7 +41,7 @@ pnpm dev                      # serveur et client : http://127.0.0.1:5173
 
 Le serveur refuse de démarrer si des migrations sont en attente, ou en production tant qu'aucun service d'envoi d'e-mails n'est choisi (décision D-14).
 
-`pnpm --filter @cozy/client e2e` rejoue dans Chromium la connexion, l'entrée sur l'île et une marche à 150 ms de latence et 2 % de perte, avec vérification de la netteté des pixels (captures dans `build/client/`). Ce test a besoin des packs et de PostgreSQL : il ne tourne pas en CI.
+`pnpm --filter @cozy/client e2e` rejoue dans Chromium la connexion, l'entrée sur l'île, la cueillette, le sac, l'abattage d'un chêne, une parcelle labourée, semée et arrosée, puis une marche à 150 ms de latence et 2 % de perte, avec vérification de la netteté des pixels et de la continuité des bords (captures dans `build/client/`). En cas d'échec, il garde une capture de la page (`failure.png`) et affiche la fin du journal du serveur. Ce test a besoin des packs et de PostgreSQL : il ne tourne pas en CI.
 
 | Commande | Effet |
 |---|---|
@@ -134,7 +134,7 @@ pnpm perf --only server        # une seule sonde
   - îles vides déchargées ;
   - CPU et mémoire par île active.
 
-Il écrit `build/perf/report.md` (tableau et détails), `report.json` et `metrics.prom` (format Prometheus), puis échoue si un budget est dépassé. Comparer avec la [mesure de référence](performance/2026-12-01-real-client-and-server.md). En développement, la console du navigateur expose aussi :
+Il écrit `build/perf/report.md` (tableau et détails), `report.json` et `metrics.prom` (format Prometheus), puis échoue si un budget est dépassé. Comparer avec la [mesure de référence](performance/2026-12-01-real-client-and-server.md) et celle de l'[île maximale cultivée](performance/2026-12-01-farmed-island.md). La sonde `client` sert le code tel qu'il était au lancement : une modification pendant la mesure ne recharge pas la page. En développement, la console du navigateur expose aussi :
 - `__cozyFrames.measure(ms)` : statistiques d'images ;
 - `__cozyContinuity(ms)` : contrôle qu'aucun pixel n'apparaît sur les bords pendant un déplacement. Il est à lancer avec les mouvements réduits, en marchant ;
 - `__cozyApp` : l'application PixiJS, pour les expériences.
@@ -144,6 +144,7 @@ Il écrit `build/perf/report.md` (tableau et détails), `report.json` et `metric
 - Se déplacer : touches **ZQSD** en AZERTY, **WASD** en QWERTY (mêmes touches physiques), ou les flèches. **Maj** pour courir.
 - La case sélectionnée suit le pointeur quand il est à portée (une case autour du personnage) ; sinon, c'est la case devant le personnage.
 - **Utiliser** l'emplacement choisi sur la case sélectionnée : **E**, **Espace** ou un clic. Cueillir se fait à main nue, quel que soit l'objet tenu.
+- **Champ** : la houe laboure l'herbe libre ; des graines tenues sèment sur la terre labourée ; l'arrosoir l'humidifie pour 12 h. Une culture mûre se récolte à main nue, quel que soit l'objet tenu.
 - **Barre d'outils** : touches **1** à **8** (rangée des chiffres ou pavé numérique), molette, ou clic sur une case.
 - **Sac** : **I** ou **B** pour l'ouvrir ou le fermer, **Échap** pour lâcher ce qui est tenu, puis pour fermer.
   - À la souris, glisser une pile pour la déplacer ; clic droit ou Maj pour n'en prendre que la moitié.
@@ -153,6 +154,8 @@ Il écrit `build/perf/report.md` (tableau et détails), `report.json` et `metric
   - la position prédite et celle confirmée par le serveur ;
   - les entrées en attente d'acquittement ;
   - le zoom et l'origine du monde à l'écran.
+
+  `__cozyActions()` donne les emplacements, l'emplacement choisi, les actions sans réponse et le champ tel que le serveur le montre (terre, cultures, stades).
 
 ### Ports et serveur de jeu
 

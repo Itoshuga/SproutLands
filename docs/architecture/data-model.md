@@ -281,7 +281,7 @@ Ces tables sont **séparées de l'inventaire de jeu**. Aucune table de gameplay 
 
 ## 3. Document d'état d'île
 
-Mis en œuvre au lot 2.2 (`packages/shared/src/island`), version de schéma 1, puis **version 2** au lot 3.1. Une ressource y porte désormais son état : les coups reçus (`hits`), et l'heure serveur de sa repousse (`regrowAt`) tant qu'elle a disparu. Son emprise reste réservée pendant ce temps. Le document de la version 1 :
+Mis en œuvre au lot 2.2 (`packages/shared/src/island`), version de schéma 1, puis **version 2** au lot 3.1 et **version 3** au lot 3.4. En version 2, une ressource porte son état : les coups reçus (`hits`), et l'heure serveur de sa repousse (`regrowAt`) tant qu'elle a disparu. Son emprise reste réservée pendant ce temps. La version 3 ajoute la terre labourée (`soil`) et les cultures (`crops`). Le document de la version 1 :
 
 ```jsonc
 {
@@ -308,7 +308,10 @@ Mis en œuvre au lot 2.2 (`packages/shared/src/island`), version de schéma 1, p
 
 - **Encodage du terrain** : un champ de bits suffit (13 octets par couche et par module). L'encodage RLE envisagé à l'origine n'apporte rien à cette taille. Le décodage n'accepte que la forme canonique.
 - **Ressources, version 2** : `{ "id", "def", "x", "y", "hits"?, "regrowAt"? }`. Une ressource cueillie qui repousse garde sa place avec `regrowAt`. Celle qui ne repousse pas (un caillou) disparaît du document. La salle fait repousser chaque seconde ce dont l'heure est venue, y compris après un long déchargement de l'île. Une ressource bloquante attend qu'aucun personnage ne se tienne à sa place.
-- **Couches** : sable (`ground`), herbe, herbe foncée. Chacune est contenue dans la précédente, **avec une marge d'une tuile** : l'herbe ne touche jamais le rivage, dont la tuile de sable porte le liseré d'écume, et l'herbe foncée ne laisse jamais voir le sable. La terre labourée et les chemins rejoindront le schéma en version 2 (phase 3), avec les cultures et les objets placés, par une migration du document.
+- **Terre labourée, version 3** : `soil: [{ "x", "y", "wateredUntil"? }]`. Une case labourée est de l'herbe libre : aucune ressource ne s'y trouve, debout ou en attente de repousse. `wateredUntil` est l'heure serveur jusqu'à laquelle la terre reste humide (durée d'un arrosage dans `packages/content/data/farming.json`, 12 h, hypothèse H-08).
+- **Cultures, version 3** : `crops: [{ "id", "def", "x", "y", "progressMs", "progressAt" }]`, une au plus par case labourée. La croissance est **comptée, jamais simulée** (`packages/shared/src/rules/farming.ts`) : la culture avait poussé de `progressMs` à l'heure serveur `progressAt`. Elle a poussé depuis de tout le temps où sa terre était humide, sans dépasser sa durée de croissance. Une terre sèche met la culture en pause. Elle ne meurt jamais, quelle que soit l'absence. Arroser **arrête d'abord le compte** à l'heure de l'arrosage, puis repousse `wateredUntil` : un nouvel arrosage prolonge l'avenir sans réécrire ce qui a poussé. Une île déchargée plusieurs jours retrouve donc ses cultures exactement où elles en sont. La salle n'envoie aux clients que le stade et la maturité, recalculés chaque seconde, dans son état indexé par case. Le message d'arrivée envoie le document sans `soil` ni `crops`, que l'état porte déjà.
+- **Migration 2 → 3** : ajoute `soil: []` et `crops: []`. Les documents de référence `island-v2.json` et `island-v2.migrated.json` rejoignent ceux de la version 1 (`packages/shared/test/fixtures`).
+- **Couches** : sable (`ground`), herbe, herbe foncée. Chacune est contenue dans la précédente, **avec une marge d'une tuile** : l'herbe ne touche jamais le rivage, dont la tuile de sable porte le liseré d'écume, et l'herbe foncée ne laisse jamais voir le sable. La terre labourée est un état de l'île (`soil`, ci-dessus), et non une couche du gabarit. Les chemins et les objets placés rejoindront le schéma par une migration du document.
 - **Validation** (`validateIslandDocument`, à la création, au chargement et pour chaque gabarit dans `pnpm content:check`) :
   - raccords des couches ;
   - terre d'un seul tenant ;

@@ -83,7 +83,7 @@ Aucun numéro de version n'est indiqué dans les fichiers. L'empreinte SHA-256 d
 | `New tiles/*Hill*`, `*Slopes*` | 176 × 112, 96 × 48 | Falaises (bord brun) et escaliers taillés | Relief (à arbitrer : hors périmètre du *slice*) |
 | `New tiles/Bush_Tiles` | 176 × 176 | Haies en autotile et remplissage dense | Bordures végétales |
 | `New tiles/simpel versions/` | 16 × 16 unitaires | Découpe simplifiée de l'herbe v2 | Référence |
-| `Old tiles/` | divers | Ancienne génération (herbe, collines, terre labourée) | **Terre labourée uniquement** (`Tilled_Dirt*` n'a pas d'équivalent dans `New tiles`) |
+| `Old tiles/` | divers | Ancienne génération (herbe, collines, terre labourée) | **Terre labourée uniquement** (`Tilled_Dirt*` n'a pas d'équivalent dans `New tiles`). **Utilisée au lot 3.4** : `Tilled_Dirt_Wide.png` (`terrain.tilled`, 11 × 7 tuiles de 16 px). Son bloc 3 × 3 aligné sur la grille, ses bandes, sa parcelle isolée et ses coins intérieurs sont assemblés selon les quatre voisins de chaque case (`apps/client/src/world/soil-tiles.ts`). Le *blob* de `Tilled_Dirt.png` est décalé d'une demi-tuile : 26 des 47 configurations seulement s'y alignent, il n'est donc pas utilisé. La terre humide est la même tuile, assombrie par une teinte |
 | `Water.png`, `water frames/` | 4 × 16 × 16 | Eau unie à 2 couleurs, 4 images × 500 ms | Océan (insuffisant seul, voir §7) |
 | `Bitmask references *`, `TILES PREVIEW*`, `TILE LAYER EXAMPLE` | aperçus | Documentation de l'autrice | Référence, ne pas embarquer |
 

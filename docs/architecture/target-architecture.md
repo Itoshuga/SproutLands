@@ -155,6 +155,7 @@ stateDiagram-v2
   - Chaque demande porte un identifiant unique, et son résultat est enregistré dans le document du personnage, sauvegardé avec l'île : une demande réémise n'est jamais appliquée deux fois.
   - Le client applique les mêmes règles pour **prédire** le résultat : la fleur part vers le joueur avant la réponse du serveur, qui confirme ou annule.
   - Les ressources sont diffusées dans l'état de la salle ; l'inventaire de chacun lui est envoyé en privé.
+  - **Champ (lot 3.4)** : la terre labourée et les cultures sont dans l'état de la salle, indexées par case (`"x,y"`). Une case labourée n'y est qu'un booléen (humide ou non), une culture son stade et sa maturité, recomptés chaque seconde à l'heure du serveur. Un numéro de version du champ n'avance que quand il change, et le client ne le relit qu'alors. Le message d'arrivée envoie le document sans le champ, que l'état porte déjà. Le client montre ses propres actions sur le champ avant la réponse, par-dessus le champ du serveur, jusqu'à ce que celui-ci les montre ou que le serveur les refuse.
 - Chaque action est validée par : authentification de la session, permission du rôle, distance au personnage (position serveur), outil équipé, état de la cible, délai minimal entre actions et quotas.
 
 ### 6.4 Durabilité (détail dans l'ADR 0004)
@@ -254,12 +255,12 @@ Le poste de développement est très puissant ; ses mesures ne valent pas valida
 - `server` : sauvegarde sur le code de persistance ;
 - `game` : réseau, réveil et île vide.
 
-Elle écrit `build/perf/report.md` et échoue si un budget est dépassé. Un budget qu'aucune sonde ne mesure est déclaré « non mesuré », jamais « respecté ». Les budgets sont définis comme données dans `packages/telemetry`. Mesures de référence : [2026-11-30](../performance/2026-11-30-budget-baseline.md) sur les essais, [2026-12-01](../performance/2026-12-01-real-client-and-server.md) sur le vrai jeu. Le terrain est dessiné une fois par module, puis seule la vue est dessinée : le coût d'une image suit la taille de l'écran, pas celle de l'île.
+Elle écrit `build/perf/report.md` et échoue si un budget est dépassé. Un budget qu'aucune sonde ne mesure est déclaré « non mesuré », jamais « respecté ». Les budgets sont définis comme données dans `packages/telemetry`. Mesures de référence : [2026-11-30](../performance/2026-11-30-budget-baseline.md) sur les essais, [2026-12-01](../performance/2026-12-01-real-client-and-server.md) sur le vrai jeu, et [île maximale cultivée](../performance/2026-12-01-farmed-island.md) (lot 3.4). Le terrain, puis la terre labourée (lot 3.4), sont dessinés une fois par module dans une texture en cache, puis seule la vue est dessinée : le coût d'une image suit la taille de l'écran, pas celle de l'île. La terre d'un module n'est redessinée que quand elle change.
 
 **Zones de vue du monde** (`world/camera.ts`) :
 - **visible** : exactement l'image du monde de l'image en cours ;
 - **dessinée** : la zone visible plus une case, couverte quel que soit le décalage de la caméra dans une case (océan, écume) ;
-- **préparée** : la zone visible plus un écran de chaque côté. Les modules de terrain, avec leur texture en cache, et les objets y sont prêts un écran avant d'entrer dans le champ.
+- **préparée** : la zone visible plus un écran de chaque côté. Les modules de terrain et de terre labourée, avec leur texture en cache, et les objets y sont prêts un écran avant d'entrer dans le champ. Un module de terre redessiné est montré pendant une image où qu'il soit, pour que sa texture soit prête avant d'entrer dans le champ.
 
 Seuls les pixels visibles sont rendus : les marges coûtent de la préparation, pas du remplissage. La sonde `client` le vérifie image par image sur une île maximale ; le test de bout en bout, sur l'île de départ.
 
