@@ -51,13 +51,22 @@ export interface CollisionMap {
   isBlocked(tx: number, ty: number): boolean;
 }
 
-export function createCollisionMap(island: IslandDocument, catalog: PlacementCatalog): CollisionMap {
+/**
+ * `blocksWhileGone` says which resources still block while they grow back (a felled tree's stump):
+ * use `collisionsOf` (rules/use.ts) to take it from the content.
+ */
+export function createCollisionMap(
+  island: IslandDocument,
+  catalog: PlacementCatalog,
+  blocksWhileGone: (def: string) => boolean = () => false,
+): CollisionMap {
   const terrain = new IslandTerrain(island.modules);
   const blocked = new Set<string>();
   for (const thing of island.resources) {
     const rule = catalog(thing.def);
     // A resource waiting to grow back is not there: it blocks nothing until it reappears.
-    if (rule?.blocking && isPresent(thing)) for (const t of footprintTiles(thing, rule)) blocked.add(`${t.x},${t.y}`);
+    const blocks = rule?.blocking === true && (isPresent(thing) || blocksWhileGone(thing.def));
+    if (rule && blocks) for (const t of footprintTiles(thing, rule)) blocked.add(`${t.x},${t.y}`);
   }
   // The pier is walkable: two tiles over the water beyond the dock tile (the boat beyond it is not).
   const pier = new Set<string>();

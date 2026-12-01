@@ -101,6 +101,9 @@ export {
   validateCharacterDocument,
 } from './inventory.ts';
 export {
+  type CharacterAction,
+  CHARACTER_ACTIONS,
+  collisionsOf,
   type GameCatalog,
   type HarvestRule,
   regrowResources,

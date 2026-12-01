@@ -3,7 +3,7 @@
 // own position of the character, its clock and its random source (authority); the client can ask the same
 // questions to show what an action would do. Picking by hand and hitting with the right tool come first;
 // tilling, sowing and watering join the same entry point with their lots.
-import { type Body, withinReach } from '../movement.ts';
+import { type Body, type CollisionMap, createCollisionMap, withinReach } from '../movement.ts';
 import {
   footprintTiles,
   type IslandDocument,
@@ -29,7 +29,13 @@ export interface HarvestRule {
   readonly drops: readonly { readonly item: string; readonly min: number; readonly max: number }[];
   /** Server time before it grows back; none: gone for good once taken. */
   readonly regrowMs?: number | undefined;
+  /** What stays while it grows back (a stump), and whether it blocks the way. */
+  readonly remains?: { readonly sprite: string; readonly blocking: boolean } | undefined;
 }
+
+/** What the character did, for everyone to see (animation); the state carries its index + 1 (0: nothing). */
+export const CHARACTER_ACTIONS = ['pick', 'chop', 'mine', 'till', 'water'] as const;
+export type CharacterAction = (typeof CHARACTER_ACTIONS)[number];
 
 export interface ToolRule {
   readonly action: 'till' | 'water' | 'chop' | 'mine';
@@ -86,6 +92,13 @@ export interface UseResult {
   readonly target?: string;
   /** What the character received. */
   readonly gained?: readonly Stack[];
+  /** What the character did, when it did something. */
+  readonly action?: CharacterAction;
+}
+
+/** What stops a character on an island: water, standing blocking resources, and blocking remains. */
+export function collisionsOf(island: IslandDocument, catalog: GameCatalog): CollisionMap {
+  return createCollisionMap(island, catalog.placement, (def) => catalog.harvest(def)?.remains?.blocking ?? false);
 }
 
 /** The present resource whose footprint covers a tile, if any. */
@@ -116,9 +129,10 @@ export function useOnTile(context: UseContext, request: UseRequest): UseResult {
     const tool = held ? catalog.tool(held.item) : undefined;
     if (tool?.action !== TOOL_ACTION[rule.tool]) return { outcome: 'wrong-tool', target: target.id };
   }
+  const action: CharacterAction = rule.tool === 'hand' ? 'pick' : rule.tool === 'axe' ? 'chop' : 'mine';
   const hits = (target.hits ?? 0) + 1;
   if (hits < rule.hits) {
-    return { outcome: 'hit', target: target.id, island: replaceResource(island, target, { ...target, hits }) };
+    return { outcome: 'hit', action, target: target.id, island: replaceResource(island, target, { ...target, hits }) };
   }
 
   // The last hit: every drop fits, or nothing happens (no item is ever lost to a full inventory).
@@ -134,7 +148,14 @@ export function useOnTile(context: UseContext, request: UseRequest): UseResult {
   const regrown: ResourceThing | null = rule.regrowMs
     ? { id: target.id, def: target.def, x: target.x, y: target.y, regrowAt: context.now + rule.regrowMs }
     : null;
-  return { outcome: 'gathered', target: target.id, gained, slots, island: replaceResource(island, target, regrown) };
+  return {
+    outcome: 'gathered',
+    action,
+    target: target.id,
+    gained,
+    slots,
+    island: replaceResource(island, target, regrown),
+  };
 }
 
 /**

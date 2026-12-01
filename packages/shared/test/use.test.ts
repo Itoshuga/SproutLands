@@ -4,7 +4,9 @@ import { describe, expect, it } from 'vitest';
 import {
   addItem,
   type CharacterDocument,
+  collisionsOf,
   countItem,
+  createCollisionMap,
   createIslandDocument,
   emptySlots,
   type GameCatalog,
@@ -22,7 +24,13 @@ import {
 const HARVEST: Record<string, HarvestRule> = {
   flower: { tool: 'hand', hits: 1, drops: [{ item: 'item.flower', min: 1, max: 1 }], regrowMs: 600_000 },
   pebble: { tool: 'hand', hits: 1, drops: [{ item: 'item.stone', min: 1, max: 1 }] },
-  tree: { tool: 'axe', hits: 3, drops: [{ item: 'item.log', min: 2, max: 4 }], regrowMs: 1_800_000 },
+  tree: {
+    tool: 'axe',
+    hits: 3,
+    drops: [{ item: 'item.log', min: 2, max: 4 }],
+    regrowMs: 1_800_000,
+    remains: { sprite: 'stump', blocking: true },
+  },
 };
 const catalog: GameCatalog = {
   placement: (def) => ({ footprint: { width: 1, height: 1 }, blocking: def === 'tree', on: 'grass' }),
@@ -112,6 +120,10 @@ describe('use: hits with a tool', () => {
     expect(last.gained).toEqual([{ item: 'item.log', qty: 4 }]);
     const felled = last.island?.resources.find((r) => r.id === tree?.id);
     expect(felled).toEqual({ id: tree?.id, def: 'tree', x: 5, y: 4, regrowAt: NOW + 1_800_000 }); // hits reset
+    expect(last.action).toBe('chop');
+    // Its stump still blocks the way while it grows back; a picked flower does not.
+    expect(collisionsOf(last.island ?? island, catalog).isBlocked(5, 4)).toBe(true);
+    expect(createCollisionMap(last.island ?? island, catalog.placement).isBlocked(5, 4)).toBe(false);
   });
 });
 
