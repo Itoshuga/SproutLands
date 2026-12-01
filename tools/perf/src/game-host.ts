@@ -5,6 +5,7 @@ import { performance } from 'node:perf_hooks';
 import { loadContent } from '@cozy/content';
 import { createDatabase, type Db, findPlayer } from '@cozy/persistence';
 import { type Admission, DEFAULT_TIMINGS, type GameServer, startGameServer } from '@cozy/server/game';
+import { ROLE_PERMISSIONS } from '@cozy/shared';
 import { createIslandRoomMetrics, MetricsRegistry } from '@cozy/telemetry';
 import type { HostReply, HostRequest } from './game-host-protocol.ts';
 
@@ -14,7 +15,17 @@ import type { HostReply, HostRequest } from './game-host-protocol.ts';
  */
 const anyCharacter: Admission = async (db, accountId, islandId) => {
   const player = await findPlayer(db, accountId);
-  return player ? { islandId, characterId: player.characterId, characterName: player.characterName } : null;
+  // The load visits islands as members would (they build, harvest and use the chests): every permission.
+  return player
+    ? {
+        islandId,
+        accountId,
+        characterId: player.characterId,
+        characterName: player.characterName,
+        role: 'member',
+        permissions: ROLE_PERMISSIONS.owner,
+      }
+    : null;
 };
 
 let db: Db | undefined;
