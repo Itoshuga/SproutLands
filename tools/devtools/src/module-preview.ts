@@ -2,7 +2,7 @@
 // as the game, alone or surrounded by neighbouring modules to check that shores join, and reports the
 // joining rules live.
 import type { AtlasDescription, AtlasFrame } from '@cozy/asset-pipeline/atlas-format';
-import { loadContent } from '@cozy/content';
+import { loadContent, placementCatalog } from '@cozy/content';
 import {
   type BlobTable,
   createIslandDocument,
@@ -11,7 +11,6 @@ import {
   IslandTerrain,
   moduleKey,
   planTerrain,
-  type PlacementRule,
   TERRAIN_LAYERS,
   type TerrainLayer,
   TILE,
@@ -66,12 +65,8 @@ export function previewModule(
     decor: base.decor.filter((d) => !covered.isLand(d.x, d.y)),
   };
 
-  const catalog = (def: string): PlacementRule | undefined => {
-    const resource = content.resources.get(def);
-    if (resource) return { footprint: resource.footprint, blocking: resource.blocking, on: resource.on };
-    return content.decor.has(def) ? { footprint: { width: 1, height: 1 }, blocking: false, on: 'water' } : undefined;
-  };
-  const problems = validateIslandDocument(island, catalog);
+  // The game's own placement rules (resources, decor, stations, objects): the same check as the server's.
+  const problems = validateIslandDocument(island, placementCatalog(content));
 
   const terrain = new IslandTerrain(island.modules);
   const land = [...terrain.landTiles()];
@@ -120,6 +115,11 @@ export function previewModule(
       return { sprite: def?.sprite ?? '', x: r.x, y: r.y, width: def?.footprint.width ?? 1 };
     }),
     ...island.decor.map((d) => ({ sprite: content.decor.get(d.def)?.sprite ?? '', x: d.x, y: d.y, width: 1 })),
+    // Stations placed from the start (the workbench, lot 3.5).
+    ...island.objects.flatMap((o) => {
+      const station = content.stations.get(o.def);
+      return station ? [{ sprite: station.sprite, x: o.x, y: o.y, width: station.footprint.width }] : [];
+    }),
   ].sort((a, b) => a.y - b.y || a.x - b.x);
   for (const thing of things) {
     const f = frame(thing.sprite);
