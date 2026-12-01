@@ -166,10 +166,21 @@ try {
   await page.waitForTimeout(300);
   await page.screenshot({ path: `${outDir}/3-create-island.png` });
   await island.press('Enter');
-  await island.press('Enter').catch(() => undefined); // double submit: still one island
   await page.waitForSelector('#a11y button:text("Se déconnecter")');
   await page.waitForTimeout(500);
   await page.screenshot({ path: `${outDir}/4-home.png` });
+  // The same request again (a double submit, a retry): the same island, not a second one. Sent through the
+  // API, not a second key press: that press would land on the home screen if the first answer came first.
+  const again = await page.evaluate(() =>
+    fetch('/api/island', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ characterName: 'Zoé', islandName: 'L’Île aux Pins' }),
+      credentials: 'same-origin',
+    }).then(async (r) => ({ status: r.status, body: (await r.json()) as { created?: boolean } })),
+  );
+  if (again.status !== 200 || again.body.created !== false)
+    throw new Error(`a second creation should return the island: ${JSON.stringify(again)}`);
   const me = (await page.evaluate(() => fetch('/api/me').then((r) => r.json() as Promise<unknown>))) as {
     player: { islandName: string } | null;
   };
@@ -487,7 +498,7 @@ try {
 
   if (errors.length > 0) throw new Error(`Browser errors:\n  - ${errors.join('\n  - ')}`);
   console.log(
-    `E2E passed: link followed, island created once (double submit), home after reload, island entered, walked on at 150 ms and 2 % loss (pebble picked once, toolbar and bag by keyboard, oak felled with the axe, a plot tilled, sown and watered, planks and a path made at the workbench, the path laid and taken back, prediction confirmed, crisp pixels, no pop-in at the edges), left, signed out (screenshots in build/client/)`,
+    `E2E passed: link followed, island created once (asked twice), home after reload, island entered, walked on at 150 ms and 2 % loss (pebble picked once, toolbar and bag by keyboard, oak felled with the axe, a plot tilled, sown and watered, planks and a path made at the workbench, the path laid and taken back, prediction confirmed, crisp pixels, no pop-in at the edges), left, signed out (screenshots in build/client/)`,
   );
 } catch (error) {
   // The page as it was, and the server's side of the story (local test accounts only; the mail key is blanked).
