@@ -374,6 +374,9 @@ importers:
       '@cozy/asset-pipeline':
         specifier: workspace:*
         version: link:../asset-pipeline
+      '@cozy/client':
+        specifier: workspace:*
+        version: link:../../apps/client
       '@cozy/content':
         specifier: workspace:*
         version: link:../../packages/content

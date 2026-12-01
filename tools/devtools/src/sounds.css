@@ -1,0 +1,40 @@
+body.bench {
+  display: block;
+  overflow: auto;
+}
+.bench main {
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 16px;
+}
+.bench section {
+  margin: 16px 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+.bench h2 {
+  margin: 0 0 8px;
+  font-size: 15px;
+}
+.bench .row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin: 4px 0;
+}
+.bench button,
+.bench select,
+.bench a {
+  font: inherit;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  padding: 3px 8px;
+  text-decoration: none;
+}
+.bench button[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}

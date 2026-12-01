@@ -107,6 +107,14 @@ try {
     if (details.includes('provenance inconnue')) errors.push(`${id}: unknown provenance`);
     if (id.startsWith('module.') && !details.includes('aucun problème')) errors.push(`${id}: ${details}`);
   }
+  // The listening bench (lot 3.8): the game's own sounds are made, and every pack sound is listed.
+  await page.goto(`${base}sounds.html`);
+  await page.waitForSelector('#made button:text("Ressac en boucle")');
+  await page.click('#made button:text("Ressac en boucle")');
+  await page.waitForSelector('#pack button:text("sfx.bip.1")');
+  await page.screenshot({ path: `${outDir}/sounds.png` });
+  await page.goto(base);
+  await page.waitForSelector('#entries button');
   const listed = await page.locator('#entries button').count();
   const expected = allIds.length;
   console.log(

@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <title>Outils internes — banc d'écoute</title>
+    <link rel="stylesheet" href="/src/viewer.css" />
+    <link rel="stylesheet" href="/src/sounds.css" />
+  </head>
+  <body class="bench">
+    <main>
+      <h1>Banc d'écoute</h1>
+      <p class="muted">
+        Les bruitages du pack (audio.json) et les sons faits par le jeu (synth.ts : ressac, pas, bouton). Le premier
+        clic autorise le son. Les fichiers WAV des sons faits peuvent être téléchargés pour une écoute ailleurs.
+      </p>
+      <section id="walk" aria-label="Marche"></section>
+      <section id="made" aria-label="Sons faits par le jeu"></section>
+      <section id="pack" aria-label="Bruitages du pack"></section>
+    </main>
+    <script type="module" src="/src/sounds.ts"></script>
+  </body>
+</html>
