@@ -1,6 +1,12 @@
 [
   {
     "id": "station.workbench",
-    "sprite": "stations/workbench"
+    "sprite": "stations/workbench",
+    "footprint": {
+      "width": 2,
+      "height": 1
+    },
+    "blocking": true,
+    "on": "ground"
   }
 ]

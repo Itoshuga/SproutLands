@@ -21,7 +21,7 @@
     "station": "station.workbench",
     "inputs": [
       {
-        "item": "item.branch",
+        "item": "item.plank",
         "qty": 1
       }
     ],
@@ -29,6 +29,86 @@
       {
         "item": "item.stick",
         "qty": 2
+      }
+    ],
+    "durationMs": 0
+  },
+  {
+    "id": "recipe.fence",
+    "station": "station.workbench",
+    "inputs": [
+      {
+        "item": "item.plank",
+        "qty": 1
+      },
+      {
+        "item": "item.stick",
+        "qty": 2
+      }
+    ],
+    "outputs": [
+      {
+        "item": "item.fence",
+        "qty": 2
+      }
+    ],
+    "durationMs": 0
+  },
+  {
+    "id": "recipe.path.stone",
+    "station": "station.workbench",
+    "inputs": [
+      {
+        "item": "item.stone",
+        "qty": 1
+      }
+    ],
+    "outputs": [
+      {
+        "item": "item.path.stone",
+        "qty": 2
+      }
+    ],
+    "durationMs": 0
+  },
+  {
+    "id": "recipe.chest",
+    "station": "station.workbench",
+    "inputs": [
+      {
+        "item": "item.plank",
+        "qty": 8
+      },
+      {
+        "item": "item.stone",
+        "qty": 1
+      }
+    ],
+    "outputs": [
+      {
+        "item": "item.chest",
+        "qty": 1
+      }
+    ],
+    "durationMs": 0
+  },
+  {
+    "id": "recipe.sign",
+    "station": "station.workbench",
+    "inputs": [
+      {
+        "item": "item.plank",
+        "qty": 2
+      },
+      {
+        "item": "item.stick",
+        "qty": 1
+      }
+    ],
+    "outputs": [
+      {
+        "item": "item.sign",
+        "qty": 1
       }
     ],
     "durationMs": 0

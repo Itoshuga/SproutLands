@@ -8,6 +8,8 @@ export function placementCatalog(content: Content): PlacementCatalog {
     const resource = content.resources.get(def);
     if (resource) return { footprint: resource.footprint, blocking: resource.blocking, on: resource.on };
     if (content.decor.has(def)) return { footprint: { width: 1, height: 1 }, blocking: false, on: 'water' };
+    const station = content.stations.get(def);
+    if (station) return { footprint: station.footprint, blocking: station.blocking, on: station.on };
     // Crops stand on tilled grass and block nothing.
     return content.crops.has(def) ? { footprint: { width: 1, height: 1 }, blocking: false, on: 'grass' } : undefined;
   };
@@ -38,5 +40,6 @@ export function gameCatalog(content: Content): GameCatalog {
     },
     cropOfSeed: (item) => cropsBySeed.get(item),
     waterLastsMs: content.farming.waterLastsMs,
+    recipe: (id) => content.recipes.get(id),
   };
 }

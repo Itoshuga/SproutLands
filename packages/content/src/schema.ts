@@ -22,7 +22,7 @@ const positiveInt = z.number().int().positive();
 
 export const Item = z.strictObject({
   id: ItemId,
-  category: z.enum(['seed', 'crop', 'material', 'tool', 'forage']),
+  category: z.enum(['seed', 'crop', 'material', 'tool', 'forage', 'placeable']),
   icon: SpriteRef,
   stackSize: positiveInt.max(999),
 });
@@ -58,7 +58,17 @@ export const Recipe = z.strictObject({
   durationMs: z.number().int().min(0),
 });
 
-export const Station = z.strictObject({ id: StationId, sprite: SpriteRef });
+/**
+ * A crafting station, placed on an island like a resource (lot 3.5): its footprint from the anchor tile
+ * (bottom-left) rightwards and upwards, whether it blocks the way, and the land it stands on.
+ */
+export const Station = z.strictObject({
+  id: StationId,
+  sprite: SpriteRef,
+  footprint: z.strictObject({ width: positiveInt.max(3), height: positiveInt.max(3) }),
+  blocking: z.boolean(),
+  on: z.enum(['ground', 'grass']),
+});
 
 /** Natural resource placed on an island (trees, rocks, flowers...). Harvest data arrives in phase 3. */
 /**
@@ -105,6 +115,8 @@ export const ModuleTemplate = z.strictObject({
   }),
   resources: z.array(Placement(ResourceId)),
   decor: z.array(Placement(DecorId)),
+  /** Objects placed from the start (the workbench, lot 3.5). */
+  objects: z.array(Placement(StationId)),
 });
 
 /** Semantic version of the content: saves record it, and migrations key on it. */

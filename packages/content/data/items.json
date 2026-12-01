@@ -142,5 +142,29 @@
     "category": "forage",
     "icon": "nature.mushrooms/purple",
     "stackSize": 99
+  },
+  {
+    "id": "item.fence",
+    "category": "placeable",
+    "icon": "icons.fences/fence",
+    "stackSize": 99
+  },
+  {
+    "id": "item.path.stone",
+    "category": "placeable",
+    "icon": "icons.paths/stone",
+    "stackSize": 99
+  },
+  {
+    "id": "item.chest",
+    "category": "placeable",
+    "icon": "icons.objects/chest",
+    "stackSize": 10
+  },
+  {
+    "id": "item.sign",
+    "category": "placeable",
+    "icon": "icons.signs/blank",
+    "stackSize": 20
   }
 ]

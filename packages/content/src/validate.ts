@@ -70,6 +70,8 @@ export function validateContent(raw: unknown, locale: Readonly<Record<string, st
   const catalog = (def: string): PlacementRule | undefined => {
     const resource = resources.get(def);
     if (resource) return { footprint: resource.footprint, blocking: resource.blocking, on: resource.on };
+    const station = stations.get(def);
+    if (station) return { footprint: station.footprint, blocking: station.blocking, on: station.on };
     return decor.has(def) ? { footprint: { width: 1, height: 1 }, blocking: false, on: 'water' } : undefined;
   };
   for (const template of data.modules) {

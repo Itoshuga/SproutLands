@@ -84,7 +84,7 @@ describe('validateContent', () => {
       expect.arrayContaining([
         'module.start: tile 0,1: grass must have ground on all 8 sides (incoherent edge)',
         expect.stringMatching(/^module\.start: resource .* \(resource\.tree\.oak\): tile 0,0 is not grass$/),
-        'module.start: spawn: occupied by a blocking resource',
+        'module.start: spawn: occupied by a blocking resource or object',
       ]),
     );
     expect(issues.some((i) => /resource\.mystery\): unknown definition$/.test(i))).toBe(true);

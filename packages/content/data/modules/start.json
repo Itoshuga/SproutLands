@@ -139,5 +139,12 @@
       "x": -3,
       "y": 1
     }
+  ],
+  "objects": [
+    {
+      "def": "station.workbench",
+      "x": 3,
+      "y": 8
+    }
   ]
 }
