@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   canPlace,
+  chestOf,
+  moveWithChest,
+  parseChestMove,
   type CharacterDocument,
   collisionsOf,
   countItem,
@@ -108,8 +111,9 @@ describe('placing objects', () => {
     expect(use(builder, 4, 6, 1, { occupied: someone }).outcome).toBe('placed'); // a path does not block
   });
 
-  it('gives a chest its empty slots', () => {
+  it('gives a chest its empty slots, and lets it be opened whatever is held', () => {
     const chest = use(builder, 4, 7, 2);
+    expect(use(builder, 4, 7, 0, { island: after(chest) }).outcome).toBe('nothing'); // fences held: it opens
     expect(after(chest).objects[0]).toMatchObject({ def: 'object.chest', slots: [null, null, null, null] });
     expect(validateIslandDocument(after(chest), catalog.placement)).toEqual([]);
     const broken = { ...after(chest), objects: [{ id: 'c', def: 'object.chest', x: 4, y: 7, slots: [null] }] };
@@ -138,5 +142,70 @@ describe('taking objects back', () => {
     const full: Slot[] = Array.from({ length: INVENTORY_SLOTS }, () => ({ item: 'item.stone', qty: 99 }));
     full[3] = { item: 'item.axe', qty: 1 };
     expect(use({ v: 2, slots: full, recent: [] }, 4, 7, 3, { island: withChest }).outcome).toBe('inventory-full');
+  });
+});
+
+describe('chests', () => {
+  // A chest placed at (4, 7), then given a stack; the builder stands within reach.
+  const withChest = after(use(builder, 4, 7, 2));
+  const chestId = withChest.objects[0]?.id ?? '';
+  const stocked: IslandDocument = {
+    ...withChest,
+    objects: withChest.objects.map((o) => ({ ...o, slots: [{ item: 'item.fence', qty: 5 }, null, null, null] })),
+  };
+  const move = (
+    who: CharacterDocument,
+    from: number,
+    to: number,
+    qty: number,
+    island: IslandDocument = stocked,
+    at = body,
+  ) =>
+    moveWithChest({ island, character: who, body: at, catalog }, { id: 'request-0003', chest: chestId, from, to, qty });
+  const empty = character();
+
+  it('takes from the chest into the bag, puts back, and reports what went in and out', () => {
+    const taken = move(empty, INVENTORY_SLOTS, 0, 3); // chest slot 0 → bag slot 0
+    expect(taken).toMatchObject({ outcome: 'moved', transfers: [{ item: 'item.fence', qty: -3 }] });
+    expect(taken.slots?.[0]).toEqual({ item: 'item.fence', qty: 3 });
+    expect(chestOf(after(taken), chestId)?.slots[0]).toEqual({ item: 'item.fence', qty: 2 });
+    const back = move({ v: 2, slots: taken.slots ?? [], recent: [] }, 0, INVENTORY_SLOTS + 1, 3, after(taken));
+    expect(back).toMatchObject({ outcome: 'moved', transfers: [{ item: 'item.fence', qty: 3 }] });
+    expect(chestOf(after(back), chestId)?.slots.slice(0, 2)).toEqual([
+      { item: 'item.fence', qty: 2 },
+      { item: 'item.fence', qty: 3 },
+    ]);
+  });
+
+  it('gives a stack once when two take it at the same moment', () => {
+    const first = move(empty, INVENTORY_SLOTS, 0, 5);
+    expect(first.outcome).toBe('moved');
+    // The second request is applied to the chest as the first left it: nothing there to take.
+    expect(move(empty, INVENTORY_SLOTS, 0, 5, after(first)).outcome).toBe('invalid');
+  });
+
+  it('refuses a chest out of reach, a chest that is not one, and an impossible move', () => {
+    const far = { x: (1 * 16 + 8) * 16, y: (1 * 16 + 14) * 16, facing: 'down' } as const;
+    expect(move(empty, INVENTORY_SLOTS, 0, 1, stocked, far).outcome).toBe('out-of-reach');
+    expect(
+      moveWithChest(
+        { island: stocked, character: empty, body, catalog },
+        { id: 'r', chest: 'nope', from: 32, to: 0, qty: 1 },
+      ).outcome,
+    ).toBe('invalid');
+    expect(move(empty, INVENTORY_SLOTS, 0, 6).outcome).toBe('invalid'); // more than the stack holds
+  });
+
+  it('reads moves from the network only when well-formed', () => {
+    const good = { id: 'request-0004', chest: chestId, from: 32, to: 0, qty: 2 };
+    expect(parseChestMove(good)).toEqual(good);
+    for (const bad of [
+      { ...good, from: 32, to: 32 },
+      { ...good, qty: 0 },
+      { ...good, to: 96 },
+      { ...good, chest: '' },
+    ]) {
+      expect(parseChestMove(bad)).toBeNull();
+    }
   });
 });

@@ -3,6 +3,7 @@
 
 import { INVENTORY_SLOTS, type Slot } from './inventory.ts';
 import type { MoveInput } from './movement.ts';
+import type { ChestMoveRequest, ChestOutcome } from './rules/chest.ts';
 import type { CraftOutcome, CraftRequest } from './rules/craft.ts';
 import type { UseOutcome, UseRequest } from './rules/use.ts';
 
@@ -65,7 +66,7 @@ export function parseMoveMessage(value: unknown): MoveMessage | null {
 export const USE_MESSAGE = 'use';
 /** Server → the requesting client: what became of a request (use, craft, move items). */
 export const RESULT_MESSAGE = 'result';
-export type RequestOutcome = UseOutcome | CraftOutcome | 'moved' | 'too-fast' | 'not-allowed';
+export type RequestOutcome = UseOutcome | CraftOutcome | ChestOutcome | 'moved' | 'too-fast' | 'not-allowed';
 export interface ResultMessage {
   readonly id: string;
   readonly outcome: RequestOutcome;
@@ -117,6 +118,43 @@ export function parseCraftRequest(value: unknown): CraftRequest | null {
   if (typeof station !== 'string' || !IDENTIFIER.test(station)) return null;
   if (typeof recipe !== 'string' || !IDENTIFIER.test(recipe)) return null;
   return { id, station, recipe };
+}
+
+/**
+ * Chests (lot 3.6). Client → server: open one within reach (its contents are then sent, and sent again on
+ * every change while it stays open), close it, and move items between the bag and it.
+ */
+export const CHEST_OPEN_MESSAGE = 'chest-open';
+export const CHEST_CLOSE_MESSAGE = 'chest-close';
+export const CHEST_MOVE_MESSAGE = 'chest-move';
+/** Server → the clients that opened it: what a chest holds; `slots` null when it is gone or out of reach. */
+export const CHEST_CONTENTS_MESSAGE = 'chest-contents';
+export interface ChestContentsMessage {
+  readonly chest: string;
+  readonly slots: readonly Slot[] | null;
+}
+/** The largest chest: indices of a move run over the character's slots then the chest's. */
+const MAX_STORAGE = 64;
+
+/** The chest an open or close message names, or null. */
+export function parseChestId(value: unknown): string | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const { chest } = value as Record<string, unknown>;
+  return typeof chest === 'string' && IDENTIFIER.test(chest) ? chest : null;
+}
+
+/** A move between the bag and a chest from the network, or null when anything about it is wrong. */
+export function parseChestMove(value: unknown): ChestMoveRequest | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const { id, chest, from, to, qty } = value as Record<string, unknown>;
+  if (typeof id !== 'string' || !REQUEST_ID.test(id)) return null;
+  if (typeof chest !== 'string' || !IDENTIFIER.test(chest)) return null;
+  for (const n of [from, to, qty]) if (typeof n !== 'number' || !Number.isInteger(n)) return null;
+  const limit = INVENTORY_SLOTS + MAX_STORAGE;
+  const [f, t, q] = [from, to, qty] as number[];
+  if (f === undefined || t === undefined || q === undefined) return null;
+  if (f < 0 || f >= limit || t < 0 || t >= limit || f === t || q < 1 || q > 999) return null;
+  return { id, chest, from: f, to: t, qty: q };
 }
 
 /** A use request from the network, or null when anything about it is wrong. */

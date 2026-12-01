@@ -154,8 +154,11 @@ export function useOnTile(context: UseContext, request: UseRequest): UseResult {
     const def = held ? catalog.placeable(held.item) : undefined;
     if (object) {
       const result = useOnObject(context, object, held);
-      // Holding something to place over an object: say there is no room, rather than nothing.
-      return result.outcome === 'nothing' && def ? { outcome: 'occupied' } : result;
+      // Holding something to place over an object that does not open (a fence, a path, a sign): say there is
+      // no room, rather than nothing. One that opens (a station, a chest) is opened by the client instead.
+      const rule = catalog.object(object.def);
+      const opens = rule === undefined || rule.storage !== undefined;
+      return result.outcome === 'nothing' && def && !opens ? { outcome: 'occupied' } : result;
     }
     // The held item places an object there, when the tile is free for it.
     if (held && def) return place(context, request, def, held);

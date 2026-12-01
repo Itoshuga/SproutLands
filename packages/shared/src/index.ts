@@ -42,6 +42,11 @@ export {
 export { type BlobTable, planTerrain, type TerrainTile, VARIANT_SHARE } from './island/terrain-plan.ts';
 export { NAME_ALPHABET, NAME_LIMITS, type NameKind, type NameProblem, nameProblem, normalizeName } from './names.ts';
 export {
+  CHEST_CLOSE_MESSAGE,
+  CHEST_CONTENTS_MESSAGE,
+  CHEST_MOVE_MESSAGE,
+  CHEST_OPEN_MESSAGE,
+  type ChestContentsMessage,
   CRAFT_MESSAGE,
   GAME_CODES,
   GAME_PATH,
@@ -52,6 +57,8 @@ export {
   type InventoryMessage,
   MOVE_MESSAGE,
   type MoveMessage,
+  parseChestId,
+  parseChestMove,
   parseCraftRequest,
   parseMoveMessage,
   parseUseRequest,
@@ -136,3 +143,11 @@ export {
   withinReachOf,
 } from './rules/craft.ts';
 export { provideObjects } from './island/objects.ts';
+export {
+  type ChestContext,
+  type ChestMoveRequest,
+  type ChestMoveResult,
+  chestOf,
+  type ChestOutcome,
+  moveWithChest,
+} from './rules/chest.ts';
