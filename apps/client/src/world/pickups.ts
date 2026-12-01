@@ -12,6 +12,7 @@ interface Flight {
   readonly sprite: Sprite;
   readonly from: { x: number; y: number };
   readonly to: () => { x: number; y: number };
+  readonly arrived: () => void;
   age: number;
 }
 
@@ -30,13 +31,16 @@ export class Pickups {
   }
 
   /** An item (its icon frame) flies from a world point to wherever `to` says the player is. */
-  fly(icon: string, from: { x: number; y: number }, to: () => { x: number; y: number }): void {
-    if (this.#reducedMotion) return;
+  fly(icon: string, from: { x: number; y: number }, to: () => { x: number; y: number }, arrived: () => void): void {
+    if (this.#reducedMotion) {
+      arrived();
+      return;
+    }
     const sprite = new Sprite(this.#assets.texture(icon));
     sprite.anchor.set(0.5, 1);
     sprite.position.set(Math.round(from.x), Math.round(from.y));
     this.#layer.addChild(sprite);
-    this.#flights.push({ sprite, from, to, age: 0 });
+    this.#flights.push({ sprite, from, to, arrived, age: 0 });
   }
 
   update(frameMs: number): void {
@@ -58,6 +62,7 @@ export class Pickups {
       // Fades rather than shrinks: a scaled pixel-art sprite would lose pixels.
       sprite.alpha = t < 0.6 ? 1 : 1 - (t - 0.6) / 0.4;
       if (t >= 1) {
+        flight.arrived();
         sprite.destroy();
         this.#flights.splice(i, 1);
       }

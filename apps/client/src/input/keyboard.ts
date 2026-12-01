@@ -3,7 +3,26 @@
 // QWERTY, and the arrows everywhere. Bindings are data, ready for remapping and for a gamepad source.
 import type { MoveInput } from '@cozy/shared';
 
-export type Action = 'up' | 'down' | 'left' | 'right' | 'run' | 'use';
+export type Action =
+  | 'up'
+  | 'down'
+  | 'left'
+  | 'right'
+  | 'run'
+  | 'use'
+  | 'bag'
+  | 'cancel'
+  | 'slot1'
+  | 'slot2'
+  | 'slot3'
+  | 'slot4'
+  | 'slot5'
+  | 'slot6'
+  | 'slot7'
+  | 'slot8';
+
+/** The toolbar slot actions, in order. */
+export const SLOT_ACTIONS = ['slot1', 'slot2', 'slot3', 'slot4', 'slot5', 'slot6', 'slot7', 'slot8'] as const;
 
 export type Bindings = Readonly<Record<Action, readonly string[]>>;
 
@@ -14,6 +33,17 @@ export const DEFAULT_BINDINGS: Bindings = {
   right: ['KeyD', 'ArrowRight'],
   run: ['ShiftLeft', 'ShiftRight'],
   use: ['KeyE', 'Space'],
+  // I and B: the same keys on AZERTY and QWERTY; Tab stays with keyboard navigation.
+  bag: ['KeyI', 'KeyB'],
+  cancel: ['Escape'],
+  slot1: ['Digit1', 'Numpad1'],
+  slot2: ['Digit2', 'Numpad2'],
+  slot3: ['Digit3', 'Numpad3'],
+  slot4: ['Digit4', 'Numpad4'],
+  slot5: ['Digit5', 'Numpad5'],
+  slot6: ['Digit6', 'Numpad6'],
+  slot7: ['Digit7', 'Numpad7'],
+  slot8: ['Digit8', 'Numpad8'],
 };
 
 /** Whether keys typed in this element belong to it (a name field) rather than to the game. */

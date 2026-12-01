@@ -199,6 +199,7 @@ try {
   interface Actions {
     readonly slots: readonly ({ item: string; qty: number } | null)[];
     readonly pending: number;
+    readonly selected: number;
   }
   const actions = (): Promise<Actions> =>
     page.evaluate(() => (window as unknown as { __cozyActions: () => Actions }).__cozyActions());
@@ -221,6 +222,25 @@ try {
   if (picked.slots.filter((s) => s?.item === 'item.stone').length !== 1)
     throw new Error('the pebble gave more than one stone');
   await page.mouse.move(4, 4);
+
+  // The toolbar and the bag, by keyboard: key 3 selects the axe; I opens the bag; Enter takes the carrot
+  // seeds (slot 4), Enter puts them in the bag's fifth slot; Escape closes. The server's inventory agrees.
+  await page.keyboard.press('Digit3');
+  if ((await actions()).selected !== 2) throw new Error('key 3 did not select the third slot');
+  await page.keyboard.press('KeyI');
+  await page.waitForTimeout(150);
+  for (let i = 0; i < 3; i++) await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  for (let i = 0; i < 9; i++) await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${outDir}/5c-bag.png` });
+  await page.keyboard.press('Escape');
+  const moved = await poll('the seeds moved to the bag', async () => {
+    const a = await actions();
+    return a.slots[3] === null && a.slots[12]?.item === 'item.carrot.seeds' ? a : undefined;
+  });
+  if (moved.slots[12]?.qty !== 5) throw new Error(`seeds lost or duplicated: ${JSON.stringify(moved.slots[12])}`);
 
   // Walk right (physical key D: D on AZERTY and QWERTY alike), check the picture mid-walk, then run up
   // (physical key W: Z on AZERTY).
@@ -297,7 +317,7 @@ try {
 
   if (errors.length > 0) throw new Error(`Browser errors:\n  - ${errors.join('\n  - ')}`);
   console.log(
-    `E2E passed: link followed, island created once (double submit), home after reload, island entered, walked on at 150 ms and 2 % loss (pebble picked once, prediction confirmed, crisp pixels, no pop-in at the edges), left, signed out (screenshots in build/client/)`,
+    `E2E passed: link followed, island created once (double submit), home after reload, island entered, walked on at 150 ms and 2 % loss (pebble picked once, toolbar and bag by keyboard, prediction confirmed, crisp pixels, no pop-in at the edges), left, signed out (screenshots in build/client/)`,
   );
 } finally {
   await browser.close();

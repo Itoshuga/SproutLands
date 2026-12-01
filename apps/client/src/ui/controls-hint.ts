@@ -6,6 +6,7 @@ import { t } from '../i18n/index.ts';
 import type { GameStage } from '../stage.ts';
 import { COLOURS, FONTS, Label } from './text.ts';
 import { DEFAULT_BINDINGS } from '../input/keyboard.ts';
+import { TOOLBAR_HEIGHT } from './toolbar.ts';
 
 /** Walking time after which the player obviously knows the keys (ms), then the fade duration. */
 const LEARNT_MS = 1500;
@@ -59,7 +60,7 @@ export class ControlsHint {
   #layout(): void {
     const { width, height, uiScale } = this.#stage.metrics;
     const x = Math.round((width - this.#label.textWidth * uiScale) / 2);
-    const y = Math.round(height - (this.#label.textHeight + 14) * uiScale);
+    const y = Math.round(height - (this.#label.textHeight + 6 + TOOLBAR_HEIGHT) * uiScale); // above the toolbar
     for (const label of [this.#label, this.#shadow]) label.scale.set(uiScale);
     this.#label.position.set(x, y);
     this.#shadow.position.set(x, y + uiScale);

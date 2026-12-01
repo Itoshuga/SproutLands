@@ -15,13 +15,15 @@ import {
   MOTIONS,
   INVENTORY_MESSAGE,
   type InventoryMessage,
+  MOVE_ITEMS_MESSAGE,
   MOVE_MESSAGE,
+  type MoveItemsRequest,
   type MoveMessage,
   type Slot,
   USE_MESSAGE,
-  USE_RESULT_MESSAGE,
+  RESULT_MESSAGE,
   type UseRequest,
-  type UseResultMessage,
+  type ResultMessage,
 } from '@cozy/shared';
 import type { ShownResource } from '../world/resources.ts';
 import { DelayLine, netConditionsFromUrl } from './net-conditions.ts';
@@ -47,7 +49,7 @@ export interface IslandSessionEvents {
   /** The player's own slots, after joining and after each change. */
   onInventory(slots: readonly Slot[]): void;
   /** The answer to a use request. */
-  onUseResult(result: UseResultMessage): void;
+  onUseResult(result: ResultMessage): void;
   /** The connection dropped: a reconnection is under way. */
   onReconnecting(): void;
   /** The connection is back. */
@@ -62,6 +64,8 @@ export interface IslandSession {
   move(message: MoveMessage): void;
   /** Sends a use request (sent again by the caller after a reconnection, with the same id). */
   use(request: UseRequest): void;
+  /** Moves items between two slots of the player's inventory. */
+  moveItems(request: MoveItemsRequest): void;
   leave(): Promise<void>;
 }
 
@@ -167,7 +171,7 @@ export async function joinIsland(
     current.onMessage(INVENTORY_MESSAGE, (message: InventoryMessage) =>
       receive(() => events.onInventory(message.slots)),
     );
-    current.onMessage(USE_RESULT_MESSAGE, (message: UseResultMessage) => receive(() => events.onUseResult(message)));
+    current.onMessage(RESULT_MESSAGE, (message: ResultMessage) => receive(() => events.onUseResult(message)));
     current.onLeave((code: number) => {
       connected = false;
       if (!leaving && code !== CONSENTED) void resume(current.reconnectionToken);
@@ -203,6 +207,9 @@ export async function joinIsland(
     },
     use(request) {
       transmit(() => room.send(USE_MESSAGE, request));
+    },
+    moveItems(request) {
+      transmit(() => room.send(MOVE_ITEMS_MESSAGE, request));
     },
     async leave() {
       leaving = true;

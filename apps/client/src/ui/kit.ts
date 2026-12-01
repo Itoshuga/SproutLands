@@ -18,7 +18,8 @@ export function panel(assets: GameAssets, width: number, height: number): NineSl
   return new NineSliceSprite({ texture: assets.texture('ui.panel/blank'), ...PANEL_INSETS, width, height });
 }
 
-const semanticLayer = (): HTMLElement => {
+/** The DOM layer of real controls mirrored by the canvas (ADR 0008). */
+export const semanticLayer = (): HTMLElement => {
   const layer = document.getElementById('a11y');
   if (!layer) throw new Error('index.html lacks the #a11y semantic layer');
   return layer;

@@ -7,13 +7,15 @@ import { gameCatalog, type Content } from '@cozy/content';
 import {
   createCollisionMap,
   emptySlots,
+  type MoveItemsRequest,
+  moveStack,
   type GameCatalog,
   HOTBAR_SLOTS,
   type IslandDocument,
   type Slot,
   type UseOutcome,
   type UseRequest,
-  type UseResultMessage,
+  type ResultMessage,
   useOnTile,
 } from '@cozy/shared';
 import type { Container } from 'pixi.js';
@@ -52,8 +54,10 @@ export class ActionController {
   #lastActionAt = -Infinity;
   /** Called when the server refuses something the player should notice. */
   onRefusal: (refusal: Refusal) => void = () => undefined;
-  /** Called when the slots change (the toolbar, lot 3.2). */
-  onSlots: (slots: readonly Slot[]) => void = () => undefined;
+  /** Called when the slots or the selected slot change (the toolbar and the bag). */
+  onSlots: (slots: readonly Slot[], selected: number) => void = () => undefined;
+  /** Called when a picked item reaches the player (a sound). */
+  onGathered: () => void = () => undefined;
 
   constructor(
     assets: GameAssets,
@@ -79,8 +83,8 @@ export class ActionController {
     stage.app.canvas.addEventListener('pointerdown', click);
     this.#listeners.push(() => stage.app.canvas.removeEventListener('pointerdown', click));
     if (import.meta.env.DEV) {
-      const dev = window as { __cozyActions?: () => { slots: readonly Slot[]; pending: number } };
-      dev.__cozyActions = () => ({ slots: this.#slots, pending: this.#pending.size });
+      const dev = window as { __cozyActions?: () => { slots: readonly Slot[]; pending: number; selected: number } };
+      dev.__cozyActions = () => ({ slots: this.#slots, pending: this.#pending.size, selected: this.#selected });
       this.#listeners.push(() => delete dev.__cozyActions);
     }
     const tick = (ticker: { deltaMS: number }): void => this.#pickups.update(ticker.deltaMS);
@@ -97,7 +101,22 @@ export class ActionController {
   }
 
   select(slot: number): void {
-    if (Number.isInteger(slot) && slot >= 0 && slot < HOTBAR_SLOTS) this.#selected = slot;
+    if (!Number.isInteger(slot) || slot < 0 || slot >= HOTBAR_SLOTS) return;
+    this.#selected = slot;
+    this.onSlots(this.#slots, slot);
+  }
+
+  /** The next or previous toolbar slot (mouse wheel), wrapping around. */
+  cycle(step: 1 | -1): void {
+    this.select((this.#selected + step + HOTBAR_SLOTS) % HOTBAR_SLOTS);
+  }
+
+  /** Moves items in the bag: shown at once, confirmed or corrected by the server's inventory. */
+  moveItems(from: number, to: number, qty: number, sendMove: (request: MoveItemsRequest) => void): void {
+    const predicted = moveStack(this.#slots, from, to, qty, this.#catalog.stackSize);
+    if (!predicted) return;
+    this.setSlots(predicted);
+    sendMove({ id: crypto.randomUUID(), from, to, qty });
   }
 
   /** Uses the selected slot on the selected tile. */
@@ -132,14 +151,21 @@ export class ActionController {
       hidden = predicted.target;
       const drop = predicted.gained?.[0];
       const icon = drop && this.#content.items.get(drop.item)?.icon;
-      if (from && icon) this.#pickups.fly(icon, from, () => this.#presence.playerChest());
+      if (from && icon)
+        this.#pickups.fly(
+          icon,
+          from,
+          () => this.#presence.playerChest(),
+          () => this.onGathered(),
+        );
+      else this.onGathered();
     }
     this.#pending.set(request.id, { request, predicted: predicted.outcome, ...(hidden ? { hidden } : {}) });
     this.#send(request);
   }
 
   /** The server's answer to a request. */
-  result(message: UseResultMessage): void {
+  result(message: ResultMessage): void {
     const pending = this.#pending.get(message.id);
     this.#pending.delete(message.id);
     if (pending?.hidden && message.outcome !== 'gathered') this.#world.resources.unhide(pending.hidden);
@@ -177,7 +203,7 @@ export class ActionController {
   /** The player's slots as the server holds them. */
   setSlots(slots: readonly Slot[]): void {
     this.#slots = slots;
-    this.onSlots(slots);
+    this.onSlots(slots, this.#selected);
   }
 
   destroy(): void {

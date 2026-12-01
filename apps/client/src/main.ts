@@ -19,6 +19,10 @@ import { GameStage } from './stage.ts';
 import { Button } from './ui/kit.ts';
 import { MenuPanel } from './ui/menu-panel.ts';
 import { type IslandView, mountIsland } from './world/island-view.ts';
+import { SILENT, SoundBoard, type Sounds } from './audio/sound-board.ts';
+import { SLOT_ACTIONS } from './input/keyboard.ts';
+import { BagPanel } from './ui/bag-panel.ts';
+import { Toolbar } from './ui/toolbar.ts';
 import { ActionController } from './world/actions.ts';
 import { Presence } from './world/presence.ts';
 import type { ShownResource } from './world/resources.ts';
@@ -27,6 +31,7 @@ interface Game {
   readonly assets: GameAssets;
   readonly stage: GameStage;
   readonly content: Content;
+  readonly sounds: Sounds;
   world: IslandView;
 }
 
@@ -173,6 +178,8 @@ async function enterIsland(game: Game, player: Player): Promise<void> {
   const visit: {
     presence?: Presence;
     actions?: ActionController;
+    toolbar?: Toolbar;
+    bag?: BagPanel;
     leaveButton?: Button;
     unsubscribe?: () => void;
     // What arrives before the island is shown (the document comes first, then the rest).
@@ -194,6 +201,8 @@ async function enterIsland(game: Game, player: Player): Promise<void> {
   const cleanUp = (): void => {
     visit.ended = true;
     visit.actions?.destroy();
+    visit.toolbar?.destroy();
+    visit.bag?.destroy();
     visit.presence?.destroy();
     visit.leaveButton?.destroy();
     visit.unsubscribe?.();
@@ -232,7 +241,7 @@ async function enterIsland(game: Game, player: Player): Promise<void> {
     },
     onReconnected() {
       hideMenu();
-      if (visit.presence) visit.presence.paused = false;
+      if (visit.presence) visit.presence.paused = visit.bag?.isOpen ?? false;
       visit.presence?.resynchronize();
       // Requests left unanswered by the drop are sent again: the server recognises them by their id.
       for (const request of visit.actions?.unanswered() ?? []) visit.use(request);
@@ -270,17 +279,62 @@ async function enterIsland(game: Game, player: Player): Promise<void> {
   );
   visit.actions = actions;
   actions.onRefusal = (refusal) => {
-    if (refusal !== 'too-fast') presence.say(t(`action.refused.${refusal}`));
+    if (refusal === 'too-fast') return;
+    presence.say(t(`action.refused.${refusal}`));
+    game.sounds.play('sfx.boo.1', { volume: 0.35, vary: 50 });
   };
+  actions.onGathered = () => game.sounds.playOneOf(['sfx.blup.1', 'sfx.blup.2'], { vary: 80 });
+
+  // The toolbar and the bag show the slots as the client knows them (predicted, then the server's).
+  const iconOf = (item: string): string | undefined => game.content.items.get(item)?.icon;
+  const toolbar = new Toolbar(game.assets, game.stage, game.sounds, iconOf, (slot) => actions.select(slot));
+  const bag = new BagPanel(
+    game.assets,
+    game.stage,
+    game.sounds,
+    iconOf,
+    (from, to, qty) => actions.moveItems(from, to, qty, (request) => session.moveItems(request)),
+    () => {
+      presence.paused = false;
+    },
+  );
+  visit.toolbar = toolbar;
+  visit.bag = bag;
+  actions.onSlots = (slots, selected) => {
+    toolbar.show(slots, selected);
+    bag.show(slots);
+  };
+  SLOT_ACTIONS.forEach((action, slot) => presence.keyboard.onPress(action, () => actions.select(slot)));
+  presence.keyboard.onPress('bag', () => {
+    if (bag.isOpen) {
+      bag.close();
+      bag.close(); // the bag key closes even while holding a stack
+    } else {
+      bag.open();
+      presence.paused = true;
+    }
+  });
+  presence.keyboard.onPress('cancel', () => bag.close());
+  const wheel = (event: WheelEvent): void => {
+    if (bag.isOpen || event.deltaY === 0) return;
+    actions.cycle(event.deltaY > 0 ? 1 : -1);
+  };
+  game.stage.app.canvas.addEventListener('wheel', wheel, { passive: true });
+  const stopWheel = (): void => game.stage.app.canvas.removeEventListener('wheel', wheel);
+  actions.onSlots(actions.slots, actions.selected);
   if (visit.latest.resources) actions.setResources(visit.latest.resources);
   if (visit.latest.slots) actions.setSlots(visit.latest.slots);
   const leaveButton = new Button(game.assets, t('island.leave'), 70, () => void session.leave().then(() => end()));
   visit.leaveButton = leaveButton;
   game.stage.ui.addChild(leaveButton);
-  visit.unsubscribe = game.stage.onResize(({ width, uiScale }) => {
+  const stopLayout = game.stage.onResize(({ width, uiScale }) => {
     leaveButton.scale.set(uiScale);
     leaveButton.position.set(width - (70 + 8) * uiScale, 8 * uiScale);
   });
+  visit.unsubscribe = () => {
+    stopLayout();
+    stopWheel();
+  };
 }
 
 function loadingBar(stage: GameStage): { set(ratio: number): void; destroy(): void } {
@@ -325,7 +379,8 @@ async function main(): Promise<void> {
   if (!start) throw new Error('content lacks module.start');
   let preview = 0;
   const island = createIslandDocument(start, content.contentVersion, () => `preview-${++preview}`);
-  const game: Game = { assets, stage, content, world: mountIsland(assets, content, stage, island) };
+  const sounds = SoundBoard.create() ?? SILENT;
+  const game: Game = { assets, stage, content, sounds, world: mountIsland(assets, content, stage, island) };
   const me = await fetchMe().catch(() => null);
   if (!me) show(signInMenu(game));
   else show(me.player ? homeMenu(game, me.player) : createMenu(game));
