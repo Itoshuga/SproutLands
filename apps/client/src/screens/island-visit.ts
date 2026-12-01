@@ -347,6 +347,7 @@ export async function enterIsland(
     if (gameMenu && currentMenu() === gameMenu) hideMenu();
     gameMenu = undefined;
     resume();
+    game.sounds.play('sfx.bip.1', { bus: 'ui', volume: 0.5, vary: -200 });
   };
   const openGameMenu = (): void => {
     if (bag.isOpen || workbench.isOpen || chest.isOpen || visit.ended) return;
@@ -383,6 +384,7 @@ export async function enterIsland(
       ],
     });
     show(gameMenu);
+    game.sounds.play('sfx.bip.1', { bus: 'ui', volume: 0.7 });
   };
   visit.resetOverlay = () => {
     overlay = undefined;
