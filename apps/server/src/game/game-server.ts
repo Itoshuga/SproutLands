@@ -8,6 +8,15 @@ import { WebSocketTransport } from '@colyseus/ws-transport';
 import { ISLAND_ROOM } from '@cozy/shared';
 import { type IslandRoomDependencies, islandRoomClass } from './island-room.ts';
 
+export {
+  type Admission,
+  DEFAULT_TIMINGS,
+  type IslandRoomDependencies,
+  ownerOnly,
+  type RoomTimings,
+  type SeatAuth,
+} from './island-room.ts';
+
 export interface GameServer {
   readonly port: number;
   /** Number of island rooms currently loaded in this process. */

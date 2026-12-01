@@ -26,6 +26,16 @@ export const DEFAULT_TIMINGS: RoomTimings = {
   reconnectSeconds: 30,
 };
 
+/** Who may take a seat on an island: the account a valid ticket was issued to, or null to refuse. */
+export type Admission = (db: Db, accountId: string, islandId: string) => Promise<SeatAuth | null>;
+
+/** Until roles and invitations exist (phase 4), only the owner enters their island. */
+export const ownerOnly: Admission = async (db, accountId, islandId) => {
+  const player = await findPlayer(db, accountId);
+  if (!player || player.islandId !== islandId) return null;
+  return { islandId, characterId: player.characterId, characterName: player.characterName };
+};
+
 export interface IslandRoomDependencies {
   readonly db: Db;
   readonly content: Content;
@@ -33,10 +43,12 @@ export interface IslandRoomDependencies {
   readonly metrics: IslandRoomMetrics;
   readonly timings: RoomTimings;
   readonly log: (message: string) => void;
+  /** Admission rule; the owner only by default (phase 4 brings members and visitors). */
+  readonly admit?: Admission;
 }
 
 /** What the static onAuth returns: bound to the seat reservation, so nobody can take another's seat. */
-interface SeatAuth {
+export interface SeatAuth {
   readonly islandId: string;
   readonly characterId: string;
   readonly characterName: string;
@@ -81,7 +93,7 @@ export function islandRoomClass(deps: IslandRoomDependencies) {
 
     /**
      * Runs during matchmaking, BEFORE any room is found or created: without a valid ticket for this island,
-     * nothing is loaded. Until roles exist (phase 4), only the owner enters their island.
+     * nothing is loaded. Who may enter is the admission rule's decision (the owner only, by default).
      */
     static override async onAuth(_token: string, options: unknown): Promise<SeatAuth> {
       const islandId = field(options, 'islandId');
@@ -90,9 +102,9 @@ export function islandRoomClass(deps: IslandRoomDependencies) {
         throw new ServerError(GAME_CODES.ticketRefused, 'ticket refused');
       }
       const consumed = await consumeConnectionTicket(deps.db, ticket, islandId);
-      const player = consumed ? await findPlayer(deps.db, consumed.accountId) : null;
-      if (!player || player.islandId !== islandId) throw new ServerError(GAME_CODES.ticketRefused, 'ticket refused');
-      return { islandId, characterId: player.characterId, characterName: player.characterName };
+      const seat = consumed ? await (deps.admit ?? ownerOnly)(deps.db, consumed.accountId, islandId) : null;
+      if (!seat) throw new ServerError(GAME_CODES.ticketRefused, 'ticket refused');
+      return seat;
     }
 
     override async onCreate(options: unknown): Promise<void> {

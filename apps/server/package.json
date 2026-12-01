@@ -3,6 +3,9 @@
   "private": true,
   "description": "HTTP API (authentication, the player's island, game tickets) and, from lot 2.4, the island game server.",
   "type": "module",
+  "exports": {
+    "./game": "./src/game/game-server.ts"
+  },
   "scripts": {
     "dev": "node --env-file-if-exists=../../.env --watch src/main.ts",
     "start": "node src/main.ts",
