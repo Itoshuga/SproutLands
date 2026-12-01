@@ -364,6 +364,53 @@ describe.skipIf(!DATABASE_URL)('island room core on PostgreSQL', () => {
       await core.close();
     });
 
+    it('places objects once, never on a character, takes them back with their tool, and keeps them', async () => {
+      const zoe = await newPlayer('Zoé');
+      const max = await newPlayer('Max');
+      const kit = (): Slot[] => [
+        { item: 'item.fence', qty: 3 },
+        { item: 'item.path.stone', qty: 2 },
+        { item: 'item.chest', qty: 1 },
+        { item: 'item.axe', qty: 1 },
+        { item: 'item.pickaxe', qty: 1 },
+      ];
+      await giveSlots(zoe.characterId, ...kit());
+      await giveSlots(max.characterId, ...kit());
+      let now = T0;
+      let core = await IslandCore.open(db, zoe.islandId, { ...options('room'), clock: () => now });
+      await core.join(zoe.characterId, 'Zoé');
+      await core.join(max.characterId, 'Max');
+      standOn(core, zoe.characterId, 8, 6);
+      standOn(core, max.characterId, 8, 5);
+      const act = (who: string, x: number, y: number, slot: number) => {
+        now += 500;
+        return core.act(who, request(x, y, slot)).outcome;
+      };
+      // Both place a fence on (7, 6) at the same moment: one fence, one refusal, one fence spent.
+      expect([act(zoe.characterId, 7, 6, 0), act(max.characterId, 7, 6, 0)]).toEqual(['placed', 'occupied']);
+      expect(core.document.objects.filter((o) => o.def === 'object.fence')).toHaveLength(1);
+      const fences = (who: string) => countItem(core.slotsOf(who) ?? [], 'item.fence');
+      expect([fences(zoe.characterId), fences(max.characterId)]).toEqual([2, 3]);
+      // Max stands on (8, 5): no fence there, a path is fine (it blocks nothing).
+      expect(act(zoe.characterId, 8, 5, 0)).toBe('occupied');
+      expect(act(zoe.characterId, 8, 5, 1)).toBe('placed');
+      // Taken back with the right tool only.
+      expect(act(max.characterId, 7, 6, 4)).toBe('nothing'); // the pickaxe does not take wood
+      expect(act(max.characterId, 7, 6, 3)).toBe('removed'); // the axe does: Max gets the fence
+      expect(fences(max.characterId)).toBe(4);
+      expect(act(zoe.characterId, 7, 6, 2)).toBe('placed'); // a chest
+      await core.close(); // saved
+      core = await IslandCore.open(db, zoe.islandId, { ...options('room-2'), clock: () => now });
+      expect(core.document.objects.map((o) => [o.def, o.x, o.y])).toEqual(
+        expect.arrayContaining([
+          ['object.path.stone', 8, 5],
+          ['object.chest', 7, 6],
+        ]),
+      );
+      expect(core.document.objects.find((o) => o.def === 'object.chest')?.slots).toHaveLength(24);
+      await core.close();
+    });
+
     it('gives a resource to one player only when two use it at the same moment', async () => {
       const zoe = await newPlayer('Zoé');
       const max = await newPlayer('Max');

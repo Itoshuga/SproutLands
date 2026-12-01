@@ -5,11 +5,13 @@ import { Client, type Room } from '@colyseus/sdk';
 import { loadContent } from '@cozy/content';
 import { createDatabase, createIsland, type Db, issueConnectionTicket, migrateToLatest } from '@cozy/persistence';
 import {
+  CHARACTER_DOCUMENT_VERSION,
   createIslandDocument,
   countItem,
   DIRECTIONS,
   GAME_CODES,
   INVENTORY_MESSAGE,
+  INVENTORY_SLOTS,
   ISLAND_SCHEMA_VERSION,
   type InventoryMessage,
   ISLAND_MESSAGE,
@@ -212,6 +214,40 @@ describe.skipIf(!DATABASE_URL)('game server on PostgreSQL', () => {
     expect([...(field().crops?.entries() ?? [])]).toMatchObject([
       ['8,6', { def: 'crop.carrot', stage: 0, ripe: false }],
     ]);
+    await room.leave();
+  });
+
+  it('shows a placed object to everyone, and its removal', async () => {
+    const eli = await newPlayer('Éli');
+    const characterId = (
+      await db.selectFrom('characters').select('id').where('account_id', '=', eli.accountId).executeTakeFirstOrThrow()
+    ).id;
+    const slots = Array.from({ length: INVENTORY_SLOTS }, (_, i) =>
+      i === 0 ? { item: 'item.fence', qty: 2 } : i === 1 ? { item: 'item.axe', qty: 1 } : null,
+    );
+    await db
+      .updateTable('character_state')
+      .set({ inventory: JSON.stringify({ v: CHARACTER_DOCUMENT_VERSION, slots, recent: [] }) })
+      .where('character_id', '=', characterId)
+      .execute();
+    const client = new Client(endpoint);
+    const room = await client.joinOrCreate(ISLAND_ROOM, { islandId: eli.islandId, ticket: await ticketFor(eli) });
+    const results: ResultMessage[] = [];
+    room.onMessage(ISLAND_MESSAGE, () => undefined);
+    room.onMessage(INVENTORY_MESSAGE, () => undefined);
+    room.onMessage(RESULT_MESSAGE, (m: ResultMessage) => results.push(m));
+    const objects = () => (room.state as { objects?: Map<string, { def: string; x: number; y: number }> }).objects;
+    await until('the objects', () => objects() !== undefined);
+    const before = objects()?.size ?? 0; // the workbench
+    room.send(USE_MESSAGE, { id: `request-${randomUUID()}`, x: 8, y: 6, slot: 0 }); // from the spawn (8, 7)
+    await until('the fence for everyone', () => (objects()?.size ?? 0) === before + 1);
+    expect([...(objects()?.values() ?? [])]).toEqual(
+      expect.arrayContaining([expect.objectContaining({ def: 'object.fence', x: 8, y: 6 })]),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 450));
+    room.send(USE_MESSAGE, { id: `request-${randomUUID()}`, x: 8, y: 6, slot: 1 }); // the axe takes it back
+    await until('the fence gone', () => (objects()?.size ?? 0) === before);
+    expect(results.map((r) => r.outcome)).toEqual(['placed', 'removed']);
     await room.leave();
   });
 

@@ -132,6 +132,8 @@ function mirrorResource(view: ResourceView, thing: ResourceThing): void {
  * counted on the server.
  */
 const CropState = schema({ def: t.string(), stage: t.uint8(), ripe: t.boolean() }, 'CropState');
+/** A placed object (keyed by its id): what it is and where (lot 3.6). What a chest holds is not here. */
+const ObjectState = schema({ def: t.string(), x: t.int16(), y: t.int16() }, 'ObjectState');
 
 const IslandState = schema(
   {
@@ -140,6 +142,7 @@ const IslandState = schema(
     soil: t.map('boolean'),
     crops: t.map(CropState),
     farmVersion: t.uint32(),
+    objects: t.map(ObjectState),
   },
   'IslandState',
 );
@@ -147,6 +150,7 @@ type Players = MapSchema<InstanceType<typeof PlayerState>>;
 type Resources = MapSchema<ResourceView>;
 type SoilViews = MapSchema<boolean>;
 type CropViews = MapSchema<InstanceType<typeof CropState>>;
+type ObjectViews = MapSchema<InstanceType<typeof ObjectState>>;
 
 /** How often resources are checked for regrowth (server time). */
 const REGROW_CHECK_MS = 1_000;
@@ -268,9 +272,24 @@ export function islandRoomClass(deps: IslandRoomDependencies) {
         }
         if (changed) farmState.farmVersion = (farmState.farmVersion + 1) % 0x1_0000_0000;
       };
+      const objectViews = (this.state as { objects: ObjectViews }).objects;
+      /** The placed objects as they are: added, moved or gone. */
+      const syncObjects = (): void => {
+        const ids = new Set<string>();
+        for (const thing of core.document.objects) {
+          ids.add(thing.id);
+          const view = objectViews.get(thing.id);
+          if (view && view.def === thing.def && view.x === thing.x && view.y === thing.y) continue;
+          const next = view ?? new ObjectState();
+          Object.assign(next, { def: thing.def, x: thing.x, y: thing.y });
+          if (!view) objectViews.set(thing.id, next);
+        }
+        for (const id of [...objectViews.keys()]) if (!ids.has(id)) objectViews.delete(id);
+      };
       core.regrow(); // what grew back while the island was unloaded
       for (const thing of core.document.resources) syncResource(thing.id);
       syncFarm();
+      syncObjects();
       this.onMessage(USE_MESSAGE, (client: Client, raw: unknown) => {
         const auth = client.auth as SeatAuth | undefined;
         const request = parseUseRequest(raw);
@@ -282,6 +301,7 @@ export function islandRoomClass(deps: IslandRoomDependencies) {
         if (report.outcome === 'too-fast') deps.metrics.rejectedMessages.inc();
         if (report.changed) syncResource(report.changed);
         if (report.outcome !== 'nothing' && report.outcome !== 'too-fast') syncFarm();
+        if (report.outcome === 'placed' || report.outcome === 'removed') syncObjects();
         const actor = core.players.get(auth.characterId);
         const actorView = (this.state as { players: Players }).players.get(client.sessionId);
         if (actor && actorView) mirror(actorView, actor); // everyone sees the character act

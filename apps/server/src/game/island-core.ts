@@ -364,6 +364,11 @@ export class IslandCore {
         now,
         random: this.#random,
         newId: () => randomUUID(),
+        // A character's feet on a tile: a blocking object is never placed there (it would trap them).
+        occupied: (tx, ty) => {
+          const tile: CollisionMap = { isBlocked: (x, y) => x === tx && y === ty };
+          return [...this.players.values()].some((p) => collides(tile, p.x, p.y));
+        },
       },
       request,
     );
@@ -385,7 +390,7 @@ export class IslandCore {
       inventoryChanged: result.slots !== undefined,
       ...(result.island && result.target ? { changed: result.target } : {}),
       ...(result.gained ? { gained: result.gained } : {}),
-      ...(outcome === 'planted' && held ? { spent: [{ item: held.item, qty: 1 }] } : {}),
+      ...((outcome === 'planted' || outcome === 'placed') && held ? { spent: [{ item: held.item, qty: 1 }] } : {}),
     };
   }
 
