@@ -76,7 +76,13 @@ export async function startHarness(options: {
     const islands: PerfIsland[] = [];
     for (let i = 0; i < options.islands; i++) {
       const document = {
-        ...maxIslandV1(catalog, defs, i + 1, [...content.crops.keys()]),
+        ...maxIslandV1(catalog, defs, i + 1, [...content.crops.keys()], {
+          fence: 'object.fence',
+          path: 'object.path.stone',
+          sign: 'object.sign',
+          chest: 'object.chest',
+          item: 'item.log',
+        }),
         contentVersion: content.contentVersion,
       };
       const owner = await account(`Hôte ${i + 1}`, document);

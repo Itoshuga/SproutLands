@@ -5,6 +5,7 @@
 import {
   type CropThing,
   decodeLayer,
+  type ObjectThing,
   encodeLayer,
   footprintTiles,
   INVENTORY_SLOTS,
@@ -141,6 +142,8 @@ export function maxIslandV1(
   defs: readonly string[],
   seed = 1,
   cropDefs: readonly string[] = [],
+  /** The placeable objects of the content, by kind: runs of fences, paths, signs and chests. */
+  placeables: { fence?: string; path?: string; sign?: string; chest?: string; item?: string } = {},
 ): IslandDocument {
   const next = random(seed);
   const span = (2 * MAX_ISLAND.radius + 1) * MODULE_SIZE;
@@ -229,6 +232,33 @@ export function maxIslandV1(
       }
     }
   }
+  // Placed objects (H-09: 600): fences in runs of 5, paths in strips, signs, and chests a third full.
+  const objects: ObjectThing[] = [];
+  const place = (def: string | undefined, length: number, horizontal: boolean, wanted: number): void => {
+    const rule = def ? catalog(def) : undefined;
+    if (!def || !rule) return;
+    for (let attempt = 0, placed = 0; placed < wanted && attempt < 20_000; attempt++) {
+      const [x0, y0] = [min + Math.floor(next() * span), min + Math.floor(next() * span)];
+      const tiles = Array.from({ length }, (_, i) => (horizontal ? { x: x0 + i, y: y0 } : { x: x0, y: y0 + i }));
+      if (tiles.some((t) => occupied.has(`${t.x},${t.y}`) || !final.has('ground', t.x, t.y))) continue;
+      for (const t of tiles) {
+        occupied.add(`${t.x},${t.y}`);
+        const storage = rule.storage;
+        const slots =
+          storage === undefined
+            ? undefined
+            : Array.from({ length: storage }, (_, i) =>
+                i % 3 === 0 && placeables.item ? { item: placeables.item, qty: 1 + Math.floor(next() * 99) } : null,
+              );
+        objects.push({ id: `perf-o${objects.length + 1}`, def, ...t, ...(slots ? { slots } : {}) });
+        placed += 1;
+      }
+    }
+  };
+  place(placeables.fence, 5, true, 150);
+  place(placeables.path, 6, false, 300);
+  place(placeables.sign, 1, true, 100);
+  place(placeables.chest, 1, true, 50);
   // Lilies on the water along the shore, within reach of the land.
   const decor: PlacedThing[] = [];
   for (let i = 0; i < 60; i++) {
@@ -257,6 +287,6 @@ export function maxIslandV1(
     soil,
     crops,
     // The workbench of its starting module is given by the server when the island wakes, as for any island.
-    objects: [],
+    objects,
   };
 }
