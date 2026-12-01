@@ -1,0 +1,344 @@
+// A visit to an island (lots 2.4 to 3.7): joins its room, shows the island and the others, and wires the
+// player's actions, panels and connection. It ends by one of its exits (home or signing in again).
+import {
+  can,
+  type ChestMoveRequest,
+  type CraftRequest,
+  type RoleMessage,
+  type Slot,
+  type UseRequest,
+} from '@cozy/shared';
+import type { Player } from '../api.ts';
+import { type MessageKey, t } from '../i18n/index.ts';
+import { SLOT_ACTIONS } from '../input/keyboard.ts';
+import { joinIsland, type PresentCharacter, type SessionFailure } from '../net/island-session.ts';
+import { BagPanel } from '../ui/bag-panel.ts';
+import { ChestPanel } from '../ui/chest-panel.ts';
+import { Button } from '../ui/kit.ts';
+import { MenuPanel } from '../ui/menu-panel.ts';
+import { itemName } from '../ui/slot-view.ts';
+import { COLOURS, FONTS, Label } from '../ui/text.ts';
+import { Toolbar } from '../ui/toolbar.ts';
+import { WorkbenchPanel } from '../ui/workbench-panel.ts';
+import { ActionController } from '../world/actions.ts';
+import type { ShownCrop, ShownSoil } from '../world/farm.ts';
+import type { ShownObject } from '../world/objects.ts';
+import { Presence } from '../world/presence.ts';
+import type { ShownResource } from '../world/resources.ts';
+import { accessMenu } from './access.ts';
+import { type Game, hideMenu, show, showIsland } from './screen.ts';
+
+export interface VisitExits {
+  home(message?: string): void;
+  signIn(): void;
+}
+
+const FAILURES: Readonly<Record<Exclude<SessionFailure, 'signed-out'>, MessageKey>> = {
+  full: 'game.error.full',
+  unavailable: 'game.error.unavailable',
+  ticket: 'game.error.ticket',
+  'already-here': 'game.error.already-here',
+  revoked: 'game.error.revoked',
+};
+
+/** Joins an island's room (the player's own, or one they were invited to): the island, the others, a way out. */
+export async function enterIsland(
+  game: Game,
+  player: Player,
+  island: { readonly islandId: string; readonly islandName: string },
+  exits: VisitExits,
+): Promise<void> {
+  show(
+    new MenuPanel(game.assets, game.stage, {
+      title: t('game.connecting.title'),
+      body: t('game.connecting.body'),
+      buttons: [],
+    }),
+  );
+  const visit: {
+    presence?: Presence;
+    actions?: ActionController;
+    toolbar?: Toolbar;
+    bag?: BagPanel;
+    workbench?: WorkbenchPanel;
+    chest?: ChestPanel;
+    leaveButton?: Button;
+    accessButton?: Button;
+    visitorHint?: Label;
+    role?: RoleMessage;
+    onRole?: (message: RoleMessage) => void;
+    unsubscribe?: () => void;
+    // What arrives before the island is shown (the document comes first, then the rest).
+    latest: {
+      characters: ReadonlyMap<string, PresentCharacter>;
+      mine: string;
+      resources?: readonly ShownResource[];
+      farm?: { soil: readonly ShownSoil[]; crops: readonly ShownCrop[] };
+      objects?: readonly ShownObject[];
+      slots?: readonly Slot[];
+    };
+    leave: () => Promise<void>;
+    use: (request: UseRequest) => void;
+    craft: (request: CraftRequest) => void;
+    chestMove: (request: ChestMoveRequest) => void;
+    ended: boolean;
+  } = {
+    latest: { characters: new Map(), mine: '' },
+    leave: () => Promise.resolve(),
+    use: () => undefined,
+    craft: () => undefined,
+    chestMove: () => undefined,
+    ended: false,
+  };
+  const cleanUp = (): void => {
+    visit.ended = true;
+    visit.actions?.destroy();
+    visit.toolbar?.destroy();
+    visit.bag?.destroy();
+    visit.workbench?.destroy();
+    visit.chest?.destroy();
+    visit.presence?.destroy();
+    visit.leaveButton?.destroy();
+    visit.accessButton?.destroy();
+    visit.visitorHint?.destroy();
+    visit.unsubscribe?.();
+  };
+  const end = (message?: string): void => {
+    if (visit.ended) return;
+    cleanUp();
+    exits.home(message);
+  };
+
+  const session = await joinIsland(island.islandId, {
+    onCharacters(characters, mine) {
+      visit.latest = { ...visit.latest, characters, mine };
+      visit.presence?.sync(characters, mine);
+    },
+    onResources(resources) {
+      visit.latest = { ...visit.latest, resources };
+      visit.actions?.setResources(resources);
+    },
+    onFarm(soil, crops) {
+      visit.latest = { ...visit.latest, farm: { soil, crops } };
+      visit.actions?.setFarm(soil, crops);
+    },
+    onObjects(objects) {
+      visit.latest = { ...visit.latest, objects };
+      visit.actions?.setObjects(objects);
+    },
+    onInventory(slots) {
+      visit.latest = { ...visit.latest, slots };
+      visit.actions?.setSlots(slots);
+    },
+    onRole(message) {
+      visit.role = message;
+      visit.actions?.setPermissions(message.permissions);
+      visit.onRole?.(message);
+    },
+    onChestContents(message) {
+      visit.actions?.chestContents(message);
+    },
+    onUseResult(result) {
+      visit.actions?.result(result);
+    },
+    onReconnecting() {
+      if (visit.presence) visit.presence.paused = true;
+      show(
+        new MenuPanel(game.assets, game.stage, {
+          title: t('game.lost.title'),
+          body: t('game.lost.body'),
+          buttons: [{ label: t('game.lost.back'), action: () => void visit.leave().then(() => end()) }],
+        }),
+      );
+    },
+    onReconnected() {
+      hideMenu();
+      visit.chest?.close(); // the chest is opened again by using it: the room may be another one now
+      if (visit.presence) visit.presence.paused = (visit.bag?.isOpen ?? false) || (visit.workbench?.isOpen ?? false);
+      visit.presence?.resynchronize();
+      // Requests left unanswered by the drop are sent again: the server recognises them by their id.
+      for (const request of visit.actions?.unanswered() ?? []) visit.use(request);
+      for (const request of visit.actions?.unansweredCrafts() ?? []) visit.craft(request);
+      for (const request of visit.actions?.unansweredChestMoves() ?? []) visit.chestMove(request);
+    },
+    onLost(reason) {
+      if (reason !== 'signed-out') return end(t(FAILURES[reason]));
+      cleanUp();
+      exits.signIn();
+    },
+  });
+  if (typeof session === 'string') {
+    if (session === 'signed-out') exits.signIn();
+    else exits.home(t(FAILURES[session]));
+    return;
+  }
+
+  visit.leave = () => session.leave();
+  visit.use = (request) => session.use(request);
+  visit.craft = (request) => session.craft(request);
+  visit.chestMove = (request) => session.chestMove(request);
+  hideMenu();
+  showIsland(game, session.island);
+  visit.presence = new Presence(game.assets, game.stage, game.world, session.island, game.content, (m) =>
+    session.move(m),
+  );
+  visit.presence.sync(visit.latest.characters, visit.latest.mine);
+  const presence = visit.presence;
+  const actions = new ActionController(
+    game.assets,
+    game.stage,
+    game.world,
+    presence,
+    session.island,
+    game.content,
+    game.world.overlay,
+    game.sounds,
+    (request) => session.use(request),
+  );
+  visit.actions = actions;
+  actions.onRefusal = (refusal) => {
+    if (refusal === 'too-fast') return;
+    // Said where the player looks: in the workbench when it is open, above the character otherwise.
+    if (visit.workbench?.isOpen) visit.workbench.refused(t(`action.refused.${refusal}`));
+    else if (visit.chest?.isOpen) visit.chest.refused(t(`action.refused.${refusal}`));
+    else presence.say(t(`action.refused.${refusal}`));
+    game.sounds.play('sfx.boo.1', { volume: 0.35, vary: 50 });
+  };
+
+  // The toolbar and the bag show the slots as the client knows them (predicted, then the server's).
+  const iconOf = (item: string): string | undefined => game.content.items.get(item)?.icon;
+  const toolbar = new Toolbar(game.assets, game.stage, game.sounds, iconOf, (slot) => actions.select(slot));
+  const bag = new BagPanel(
+    game.assets,
+    game.stage,
+    game.sounds,
+    iconOf,
+    (from, to, qty) => actions.moveItems(from, to, qty, (request) => session.moveItems(request)),
+    () => {
+      presence.paused = false;
+    },
+  );
+  // The workbench of the island: opened by using it within reach, closed by Escape or its button.
+  const workbench = new WorkbenchPanel(
+    game.assets,
+    game.stage,
+    game.sounds,
+    itemName('station.workbench'),
+    [...game.content.recipes.values()].filter((recipe) => recipe.station === 'station.workbench'),
+    iconOf,
+    (station, recipe) => actions.craft(station, recipe, (request) => session.craft(request)),
+    () => {
+      presence.paused = false;
+    },
+  );
+  // A chest of the island: opened by using it within reach; what it holds comes from the server.
+  const chestRule = game.content.objects.get('object.chest');
+  const chest = new ChestPanel(
+    game.assets,
+    game.stage,
+    game.sounds,
+    itemName('item.chest'),
+    chestRule?.storage ?? 24,
+    iconOf,
+    (from, to, qty) => actions.chestMove(from, to, qty, (request) => session.chestMove(request)),
+    () => {
+      const open = actions.closeChestId();
+      if (open) session.chestClose(open);
+      presence.paused = false;
+    },
+  );
+  actions.onChest = (slots, held) => chest.show(slots, held);
+  actions.onChestGone = () => {
+    chest.close();
+    presence.say(t('chest.gone'));
+  };
+  actions.onStation = (object) => {
+    if (bag.isOpen || workbench.isOpen || chest.isOpen) return;
+    if (object.def === 'station.workbench') {
+      workbench.open(object.id);
+      presence.paused = true;
+    } else if (game.content.objects.get(object.def)?.storage !== undefined) {
+      if (!actions.allowed('chests')) return actions.onRefusal('not-allowed');
+      actions.openChest(object.id);
+      session.chestOpen(object.id);
+      chest.open(object.id);
+      presence.paused = true;
+    }
+  };
+  actions.onCrafted = (recipe) => workbench.crafted(recipe);
+  visit.toolbar = toolbar;
+  visit.bag = bag;
+  visit.workbench = workbench;
+  visit.chest = chest;
+  actions.onSlots = (slots, selected) => {
+    toolbar.show(slots, selected);
+    bag.show(slots);
+    workbench.show(slots);
+  };
+  SLOT_ACTIONS.forEach((action, slot) => presence.keyboard.onPress(action, () => actions.select(slot)));
+  presence.keyboard.onPress('bag', () => {
+    if (workbench.isOpen || chest.isOpen) return; // one panel at a time
+    if (bag.isOpen) {
+      bag.close();
+      bag.close(); // the bag key closes even while holding a stack
+    } else {
+      bag.open();
+      presence.paused = true;
+    }
+  });
+  presence.keyboard.onPress('cancel', () => {
+    bag.close();
+    workbench.close();
+    chest.close();
+  });
+  const wheel = (event: WheelEvent): void => {
+    if (bag.isOpen || workbench.isOpen || chest.isOpen || event.deltaY === 0) return;
+    actions.cycle(event.deltaY > 0 ? 1 : -1);
+  };
+  game.stage.app.canvas.addEventListener('wheel', wheel, { passive: true });
+  const stopWheel = (): void => game.stage.app.canvas.removeEventListener('wheel', wheel);
+  actions.onSlots(actions.slots, actions.selected);
+  if (visit.latest.resources) actions.setResources(visit.latest.resources);
+  if (visit.latest.farm) actions.setFarm(visit.latest.farm.soil, visit.latest.farm.crops);
+  if (visit.latest.objects) actions.setObjects(visit.latest.objects);
+  if (visit.latest.slots) actions.setSlots(visit.latest.slots);
+  const leaveButton = new Button(game.assets, t('island.leave'), 70, () => void session.leave().then(() => end()));
+  visit.leaveButton = leaveButton;
+  game.stage.ui.addChild(leaveButton);
+  // Access (lot 3.7): codes and members for who may invite or manage; a word for visitors.
+  const accessButton = new Button(game.assets, t('access.button'), 70, () => {
+    presence.paused = true;
+    show(
+      accessMenu(game, island.islandId, visit.role?.permissions ?? 0, () => {
+        hideMenu();
+        presence.paused = false;
+      }),
+    );
+  });
+  accessButton.visible = false;
+  accessButton.element.hidden = true;
+  visit.accessButton = accessButton;
+  const visitorHint = new Label(game.assets, t('visitor.hint'), FONTS.body, COLOURS.light);
+  visitorHint.visible = false;
+  visit.visitorHint = visitorHint;
+  game.stage.ui.addChild(accessButton, visitorHint);
+  visit.onRole = (role) => {
+    const shown = can(role.permissions, 'invite') || can(role.permissions, 'manage');
+    accessButton.visible = shown;
+    accessButton.element.hidden = !shown;
+    visitorHint.visible = role.role === 'visitor';
+  };
+  if (visit.role) visit.onRole(visit.role);
+  const stopLayout = game.stage.onResize(({ width, uiScale }) => {
+    leaveButton.scale.set(uiScale);
+    leaveButton.position.set(width - (70 + 8) * uiScale, 8 * uiScale);
+    accessButton.scale.set(uiScale);
+    accessButton.position.set(width - (70 + 8) * uiScale, (8 + 27 + 4) * uiScale);
+    visitorHint.scale.set(uiScale);
+    visitorHint.position.set(width - (visitorHint.textWidth + 8) * uiScale, (8 + 27 + 6) * uiScale);
+  });
+  visit.unsubscribe = () => {
+    stopLayout();
+    stopWheel();
+  };
+}
