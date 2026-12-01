@@ -189,7 +189,15 @@ export function islandRoomClass(deps: IslandRoomDependencies) {
         players.delete(client.sessionId);
         deps.metrics.players.dec();
       }
-      if (auth) await this.#core?.leave(auth.characterId);
+      // A departure may come after the server began to shut down (a player in their reconnection window):
+      // a failed save or release is not fatal, the session's lease simply expires (fencing protects it).
+      if (auth) {
+        await this.#core?.leave(auth.characterId).catch((error: unknown) => {
+          deps.log(
+            `island ${this.#core?.islandId ?? '?'}: departure of ${auth.characterId} not saved: ${String(error)}`,
+          );
+        });
+      }
       if (this.clients.length === 0) this.#scheduleDrain();
     }
 

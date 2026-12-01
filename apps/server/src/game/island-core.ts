@@ -173,7 +173,7 @@ export class IslandCore {
   /** The character leaves for good: its state is saved, then its session released. */
   async leave(characterId: string): Promise<void> {
     const session = this.#sessions.get(characterId);
-    if (!session) return;
+    if (!session || this.#closed) return; // closed: every session was saved and released already
     this.#sessions.delete(characterId);
     this.players.delete(characterId);
     this.#budgets.delete(characterId);

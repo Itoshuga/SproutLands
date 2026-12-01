@@ -43,6 +43,7 @@ describe.skipIf(!DATABASE_URL)('game server on PostgreSQL', () => {
   let game: GameServer;
   let metrics: IslandRoomMetrics;
   let endpoint: string;
+  let schemaName = '';
 
   async function newPlayer(name: string): Promise<{ accountId: string; islandId: string }> {
     const accountId = randomUUID();
@@ -80,6 +81,7 @@ describe.skipIf(!DATABASE_URL)('game server on PostgreSQL', () => {
 
   beforeAll(async () => {
     const schema = `test_${randomUUID().replaceAll('-', '').slice(0, 12)}`; // dropped after the run
+    schemaName = schema;
     admin = createDatabase(DATABASE_URL ?? '');
     await sql`CREATE SCHEMA ${sql.id(schema)}`.execute(admin);
     db = createDatabase(DATABASE_URL ?? '', schema);
@@ -198,5 +200,27 @@ describe.skipIf(!DATABASE_URL)('game server on PostgreSQL', () => {
     const again = await enter(lea);
     expect((await again.island).modules['0,0']).toBeDefined();
     await again.room.leave();
+  });
+  it('shuts down cleanly with a player in their reconnection window', async () => {
+    // Last: Colyseus' matchmaker is shared by the process, and this shuts it down. A server of its own,
+    // closed with its database while a dropped player still holds a seat: their departure arrives after
+    // the shutdown and must not crash the process (unhandled rejection).
+    const own = createDatabase(DATABASE_URL ?? '', schemaName);
+    const server = await startGameServer('127.0.0.1', 0, {
+      db: own,
+      content,
+      holderId: `test-${randomUUID()}`,
+      metrics: createIslandRoomMetrics(new MetricsRegistry()),
+      timings: { checkpointMs: 200, leaseTtlMs: 3000, graceMs: 400, reconnectSeconds: 30 },
+      log: () => undefined,
+    });
+    const zoe = await newPlayer('Zoé');
+    const client = new Client(`http://127.0.0.1:${server.port}`);
+    const room = await client.joinOrCreate(ISLAND_ROOM, { islandId: zoe.islandId, ticket: await ticketFor(zoe) });
+    room.reconnection.maxRetries = 0; // the SDK would reconnect on its own: this player is gone for good
+    room.connection.close(); // dropped, not left: the server keeps the seat for reconnection
+    await server.close(); // the drop reaches the server while it shuts down
+    await own.destroy();
+    await wait(500); // the late departure runs now, against a closed database
   });
 });
