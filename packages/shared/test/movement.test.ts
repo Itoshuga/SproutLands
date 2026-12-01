@@ -30,6 +30,7 @@ const TEMPLATE: ModuleTemplate = {
     { def: 'flower', x: 3, y: 5 },
   ],
   decor: [],
+  objects: [],
 };
 let n = 0;
 const island: IslandDocument = createIslandDocument(TEMPLATE, '0.2.0', () => `id-${++n}`);

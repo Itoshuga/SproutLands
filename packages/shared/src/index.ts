@@ -120,3 +120,4 @@ export {
   useOnTile,
 } from './rules/use.ts';
 export { cropProgress, type CropRule, cropStage, isRipe, settleCrop } from './rules/farming.ts';
+export { provideObjects } from './island/objects.ts';

@@ -1,7 +1,8 @@
 // The island state document (data model §3): terrain modules, spawn, dock, natural resources and sea decor.
 // Schema version 2 (lot 3.1) gives resources a state: hits taken, and the server time they grow back at
-// while they are gone. Version 3 (lot 3.4) adds the tilled soil and the crops. Older documents are
-// brought up to date by pure migrations (migrations.ts).
+// while they are gone. Version 3 (lot 3.4) adds the tilled soil and the crops, version 4 (lot 3.5) the
+// placed objects (the workbench first). Older documents are brought up to date by pure migrations
+// (migrations.ts).
 // `validateIslandDocument` enforces the joining rules that keep shores coherent.
 import {
   IslandTerrain,
@@ -65,7 +66,7 @@ export interface CropThing extends PlacedThing {
   readonly progressAt: number;
 }
 
-export const ISLAND_SCHEMA_VERSION = 3;
+export const ISLAND_SCHEMA_VERSION = 4;
 
 export interface IslandDocument {
   readonly schemaVersion: typeof ISLAND_SCHEMA_VERSION;
@@ -79,6 +80,8 @@ export interface IslandDocument {
   readonly decor: readonly PlacedThing[];
   readonly soil: readonly SoilTile[];
   readonly crops: readonly CropThing[];
+  /** Objects placed on the land (crafting stations; chests, fences and signs with lot 3.6). */
+  readonly objects: readonly PlacedThing[];
 }
 
 /** What validation needs to know about a definition (from @cozy/content). */
@@ -194,12 +197,13 @@ export function validateIslandDocument(doc: IslandDocument, catalog: PlacementCa
     Array.from({ length: DOCK_WATER_TILES + 1 }, (_, i) => `${doc.dock.x + fx * i},${doc.dock.y + fy * i}`),
   );
 
-  // Resources and decor: known definitions, allowed ground, no overlap between blocking footprints.
+  // Resources, decor and objects: known definitions, allowed ground, no overlap between blocking footprints.
   const blocked = new Map<string, string>();
   const ids = new Set<string>();
   for (const [kind, things] of [
     ['resource', doc.resources],
     ['decor', doc.decor],
+    ['object', doc.objects],
   ] as const) {
     for (const thing of things) {
       const label = `${kind} ${thing.id} (${thing.def})`;
@@ -217,7 +221,7 @@ export function validateIslandDocument(doc: IslandDocument, catalog: PlacementCa
         continue;
       }
       if ((kind === 'decor') !== (rule.on === 'water'))
-        problems.push(`${label}: ${kind === 'decor' ? 'decor stands on water' : 'resources stand on land'}`);
+        problems.push(`${label}: ${kind === 'decor' ? 'decor stands on water' : `${kind}s stand on land`}`);
       for (const tile of footprintTiles(thing, rule)) {
         const at = `${tile.x},${tile.y}`;
         if (rule.on === 'water') {
@@ -237,19 +241,31 @@ export function validateIslandDocument(doc: IslandDocument, catalog: PlacementCa
     }
   }
 
-  // Soil: on grass, one per tile, never under a resource (standing or growing back) nor in the sea.
-  const soilAt = new Set<string>();
-  const reserved = new Set(blocked.keys());
+  // An object stands on free land: never over a resource, even one that blocks nothing (a flower).
+  const resourceTiles = new Set<string>();
   for (const thing of doc.resources) {
     const rule = catalog(thing.def);
-    if (rule) for (const t of footprintTiles(thing, rule)) reserved.add(`${t.x},${t.y}`);
+    if (rule) for (const t of footprintTiles(thing, rule)) resourceTiles.add(`${t.x},${t.y}`);
   }
+  const objectTiles = new Set<string>();
+  for (const thing of doc.objects) {
+    const rule = catalog(thing.def);
+    for (const t of rule ? footprintTiles(thing, rule) : []) {
+      const at = `${t.x},${t.y}`;
+      if (resourceTiles.has(at)) problems.push(`object ${thing.id} (${thing.def}): over a resource at ${at}`);
+      objectTiles.add(at);
+    }
+  }
+
+  // Soil: on grass, one per tile, never under a resource (standing or growing back) or an object.
+  const soilAt = new Set<string>();
+  const reserved = new Set([...blocked.keys(), ...resourceTiles, ...objectTiles]);
   for (const tile of doc.soil) {
     const at = `${tile.x},${tile.y}`;
     if (soilAt.has(at)) problems.push(`soil ${at}: twice`);
     soilAt.add(at);
     if (!terrain.has('grass', tile.x, tile.y)) problems.push(`soil ${at}: not on grass`);
-    if (reserved.has(at)) problems.push(`soil ${at}: under a resource`);
+    if (reserved.has(at)) problems.push(`soil ${at}: under a resource or an object`);
     if (tile.wateredUntil !== undefined && !Number.isSafeInteger(tile.wateredUntil))
       problems.push(`soil ${at}: invalid watering`);
   }
@@ -270,6 +286,6 @@ export function validateIslandDocument(doc: IslandDocument, catalog: PlacementCa
 
   // Spawn: open land, so that a player never arrives inside a tree.
   if (!terrain.isLand(doc.spawn.x, doc.spawn.y)) problems.push('spawn: not on land');
-  if (blocked.has(`${doc.spawn.x},${doc.spawn.y}`)) problems.push('spawn: occupied by a blocking resource');
+  if (blocked.has(`${doc.spawn.x},${doc.spawn.y}`)) problems.push('spawn: occupied by a blocking resource or object');
   return problems;
 }

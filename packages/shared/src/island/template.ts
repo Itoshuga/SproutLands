@@ -26,6 +26,8 @@ export interface ModuleTemplate {
   readonly dock: TilePoint & { readonly facing: Facing };
   readonly resources: readonly Omit<PlacedThing, 'id'>[];
   readonly decor: readonly Omit<PlacedThing, 'id'>[];
+  /** Objects placed from the start (the workbench). */
+  readonly objects: readonly Omit<PlacedThing, 'id'>[];
 }
 
 export function templateTerrainProblems(template: ModuleTemplate): string[] {
@@ -67,5 +69,6 @@ export function createIslandDocument(
     decor: place(template.decor),
     soil: [],
     crops: [],
+    objects: place(template.objects),
   };
 }

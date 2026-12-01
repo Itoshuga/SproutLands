@@ -4,7 +4,7 @@
 import { type IslandDocument, ISLAND_SCHEMA_VERSION, type PlacedThing } from './document.ts';
 
 /** Schema version 1 (lot 2.2): resources had no state, and there was no soil nor crop. */
-interface IslandDocumentV1 extends Omit<IslandDocument, 'schemaVersion' | 'resources' | 'soil' | 'crops'> {
+interface IslandDocumentV1 extends Omit<IslandDocument, 'schemaVersion' | 'resources' | 'soil' | 'crops' | 'objects'> {
   readonly schemaVersion: 1;
   readonly resources: readonly PlacedThing[];
 }
@@ -17,6 +17,9 @@ const MIGRATIONS: readonly Migration[] = [
   (doc) => ({ ...(doc as unknown as IslandDocumentV1), schemaVersion: 2 }),
   // 2 → 3: tilled soil and crops arrive; an island of version 2 has neither yet.
   (doc) => ({ ...doc, schemaVersion: 3, soil: [], crops: [] }),
+  // 3 → 4: placed objects arrive; the workbench is provided when the island wakes (objects.ts), since
+  // where it fits depends on the content.
+  (doc) => ({ ...doc, schemaVersion: 4, objects: [] }),
 ];
 
 export class IslandMigrationError extends Error {

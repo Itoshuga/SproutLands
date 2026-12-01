@@ -81,6 +81,7 @@ const TEMPLATE: ModuleTemplate = {
     { def: 'flower', x: 1, y: 1 },
   ],
   decor: [],
+  objects: [],
 };
 let n = 0;
 const island: IslandDocument = createIslandDocument(TEMPLATE, '0.3.0', () => `r${++n}`);

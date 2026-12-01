@@ -68,6 +68,10 @@ export function createCollisionMap(
     const blocks = rule?.blocking === true && (isPresent(thing) || blocksWhileGone(thing.def));
     if (rule && blocks) for (const t of footprintTiles(thing, rule)) blocked.add(`${t.x},${t.y}`);
   }
+  for (const thing of island.objects) {
+    const rule = catalog(thing.def);
+    if (rule?.blocking) for (const t of footprintTiles(thing, rule)) blocked.add(`${t.x},${t.y}`);
+  }
   // The pier is walkable: two tiles over the water beyond the dock tile (the boat beyond it is not).
   const pier = new Set<string>();
   const [fx, fy] = FACING_STEP[island.dock.facing];

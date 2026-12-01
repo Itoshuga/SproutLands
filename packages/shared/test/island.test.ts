@@ -46,6 +46,7 @@ const START: ModuleTemplate = {
     { def: 'flower', x: 7, y: 2 },
   ],
   decor: [{ def: 'lily', x: 11, y: 1 }],
+  objects: [],
 };
 
 let counter = 0;
@@ -154,7 +155,7 @@ describe('validateIslandDocument', () => {
     };
     const problems = validateIslandDocument(bad, catalog).join('\n');
     expect(problems).toContain('dock: tile 1 towards west must be water');
-    expect(problems).toContain('spawn: occupied by a blocking resource');
+    expect(problems).toContain('spawn: occupied by a blocking resource or object');
     expect(problems).toMatch(/resource x1 \(big-rock\): overlaps id-\d+ at 6,7/);
     expect(problems).toContain('resource x2 (tree): tile 0,0 is not grass');
     expect(problems).toContain('resource x3 (mystery): unknown definition');
