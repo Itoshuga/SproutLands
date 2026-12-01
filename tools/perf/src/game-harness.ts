@@ -75,7 +75,10 @@ export async function startHarness(options: {
     await migrateToLatest(db, schema);
     const islands: PerfIsland[] = [];
     for (let i = 0; i < options.islands; i++) {
-      const document = { ...maxIslandV1(catalog, defs, i + 1), contentVersion: content.contentVersion };
+      const document = {
+        ...maxIslandV1(catalog, defs, i + 1, [...content.crops.keys()]),
+        contentVersion: content.contentVersion,
+      };
       const owner = await account(`Hôte ${i + 1}`, document);
       const visitors: PerfAccount[] = [];
       for (let v = 0; v < options.visitorsPerIsland; v++) {

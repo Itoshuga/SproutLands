@@ -3,6 +3,7 @@
 // heavily built island. The figures are deliberately pessimistic; revisit them when phase 4 sets R.
 // The document follows the shape of data-model §3. Deterministic: the same seed gives the same document.
 import {
+  type CropThing,
   decodeLayer,
   encodeLayer,
   footprintTiles,
@@ -17,6 +18,7 @@ import {
   type PlacedThing,
   type PlacementCatalog,
   RECENT_REQUESTS,
+  type SoilTile,
   TERRAIN_LAYERS,
   type TerrainLayer,
 } from '@cozy/shared';
@@ -128,12 +130,18 @@ export function fullInventory(seed: number): Record<string, unknown> {
 }
 
 /**
- * The same hypothesis (H-09) in the island document format the game actually serves (schema v1, lot 2.3):
- * 7 × 7 modules of land (4,900 tiles, three terrain layers), MAX_ISLAND.resources trees, bushes, rocks and
- * flowers, and lilies around it. A valid document: the real room loads it and the real client draws it.
- * Crops, objects and chests are not in schema v1 yet; they will join it with phase 3.
+ * The same hypothesis (H-09) in the island document format the game actually serves (lot 2.3, schema v3
+ * since lot 3.4): 7 × 7 modules of land (4,900 tiles, three terrain layers), MAX_ISLAND.resources trees,
+ * bushes, rocks and flowers, fields of tilled soil bearing MAX_ISLAND.crops crops (half of them watered, at
+ * every stage), and lilies around it. A valid document: the real room loads it and the real client draws
+ * it. Objects and chests are not in the schema yet; they will join it with their lots.
  */
-export function maxIslandV1(catalog: PlacementCatalog, defs: readonly string[], seed = 1): IslandDocument {
+export function maxIslandV1(
+  catalog: PlacementCatalog,
+  defs: readonly string[],
+  seed = 1,
+  cropDefs: readonly string[] = [],
+): IslandDocument {
   const next = random(seed);
   const span = (2 * MAX_ISLAND.radius + 1) * MODULE_SIZE;
   const min = -MAX_ISLAND.radius * MODULE_SIZE;
@@ -195,6 +203,32 @@ export function maxIslandV1(catalog: PlacementCatalog, defs: readonly string[], 
     for (const t of tiles) occupied.add(`${t.x},${t.y}`);
     resources.push({ id: `perf-r${++n}`, def, ...thing });
   }
+  // Fields: rectangles of tilled grass, most tiles sown, half of the fields watered (for a long time: their
+  // crops keep growing, and change stage, while the load runs).
+  const soil: SoilTile[] = [];
+  const crops: CropThing[] = [];
+  const watered = Date.UTC(2100, 0, 1);
+  for (let attempt = 0; crops.length < MAX_ISLAND.crops && cropDefs.length > 0 && attempt < 20_000; attempt++) {
+    const [w, h] = [3 + Math.floor(next() * 5), 2 + Math.floor(next() * 4)];
+    const [x0, y0] = [min + Math.floor(next() * span), min + Math.floor(next() * span)];
+    const tiles = Array.from({ length: w * h }, (_, i) => ({ x: x0 + (i % w), y: y0 + Math.floor(i / w) }));
+    if (tiles.some((t) => occupied.has(`${t.x},${t.y}`) || !final.has('grass', t.x, t.y))) continue;
+    const wet = next() < 0.5;
+    for (const t of tiles) {
+      occupied.add(`${t.x},${t.y}`);
+      soil.push(wet ? { ...t, wateredUntil: watered } : t);
+      if (next() < 0.85 && crops.length < MAX_ISLAND.crops) {
+        const def = cropDefs[Math.floor(next() * cropDefs.length)] ?? '';
+        crops.push({
+          id: `perf-c${crops.length + 1}`,
+          def,
+          ...t,
+          progressMs: Math.floor(next() * 600_000),
+          progressAt: 0,
+        });
+      }
+    }
+  }
   // Lilies on the water along the shore, within reach of the land.
   const decor: PlacedThing[] = [];
   for (let i = 0; i < 60; i++) {
@@ -212,5 +246,15 @@ export function maxIslandV1(catalog: PlacementCatalog, defs: readonly string[], 
     occupied.add(`${at.x},${at.y}`);
     decor.push({ id: `perf-d${i}`, def: next() < 0.5 ? 'decor.lily' : 'decor.lily-flower', ...at });
   }
-  return { schemaVersion: ISLAND_SCHEMA_VERSION, contentVersion: '0.0.0', spawn, dock, modules, resources, decor };
+  return {
+    schemaVersion: ISLAND_SCHEMA_VERSION,
+    contentVersion: '0.0.0',
+    spawn,
+    dock,
+    modules,
+    resources,
+    decor,
+    soil,
+    crops,
+  };
 }

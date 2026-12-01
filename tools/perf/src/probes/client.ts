@@ -241,6 +241,9 @@ export const clientProbe: Probe = {
       server: {
         port: port(),
         strictPort: false,
+        // The code as it was at the start: an edit during the run must not reload the page under test.
+        hmr: false,
+        watch: null,
         proxy: {
           '/game': {
             target: `http://127.0.0.1:${harness.port}`,

@@ -29,17 +29,22 @@ describe('maxIslandV1', () => {
   const content = loadContent();
   const catalog = placementCatalog(content);
   const defs = [...content.resources.keys()];
+  const crops = [...content.crops.keys()];
 
   it('is a valid island of the largest planned size, in the format the game serves', () => {
-    const doc = maxIslandV1(catalog, defs, 3);
+    const doc = maxIslandV1(catalog, defs, 3, crops);
     expect(validateIslandDocument(doc, catalog)).toEqual([]);
     expect(Object.keys(doc.modules)).toHaveLength(MAX_ISLAND.modules);
     expect([...new IslandTerrain(doc.modules).landTiles()]).toHaveLength(MAX_ISLAND.modules * 100);
     expect(doc.resources).toHaveLength(MAX_ISLAND.resources);
     expect(doc.decor.length).toBeGreaterThan(30);
+    expect(doc.crops).toHaveLength(MAX_ISLAND.crops);
+    expect(doc.soil.length).toBeGreaterThan(MAX_ISLAND.crops);
   });
 
   it('is deterministic', () => {
-    expect(JSON.stringify(maxIslandV1(catalog, defs, 5))).toBe(JSON.stringify(maxIslandV1(catalog, defs, 5)));
+    expect(JSON.stringify(maxIslandV1(catalog, defs, 5, crops))).toBe(
+      JSON.stringify(maxIslandV1(catalog, defs, 5, crops)),
+    );
   });
 });
