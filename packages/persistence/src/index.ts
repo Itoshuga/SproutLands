@@ -43,3 +43,23 @@ export {
   issueConnectionTicket,
   purgeConnectionTickets,
 } from './tickets.ts';
+export {
+  ACCESS_CHANNEL,
+  createInvite,
+  findMembership,
+  type InviteSummary,
+  type IslandRole,
+  listenAccessChanges,
+  listInvites,
+  listMembers,
+  listVisitableIslands,
+  type MemberSummary,
+  type Membership,
+  normaliseCode,
+  redeemInvite,
+  type RedeemFailure,
+  removeMember,
+  revokeInvite,
+  setMemberRole,
+  type VisitableIsland,
+} from './access.ts';

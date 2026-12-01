@@ -77,6 +77,11 @@ async function insertCharacterAndIsland(trx: Transaction<Database>, input: Creat
       status: 'active',
     })
     .execute();
+  // Its owner is its first member, with every permission (lot 3.7).
+  await trx
+    .insertInto('island_members')
+    .values({ island_id: islandId, account_id: input.accountId, role: 'owner', permissions: 31 })
+    .execute();
   await trx
     .insertInto('island_state')
     .values({

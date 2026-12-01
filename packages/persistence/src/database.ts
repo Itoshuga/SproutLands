@@ -5,6 +5,7 @@ import * as m0001 from './migrations/0001-initial.ts';
 import * as m0002 from './migrations/0002-connection-tickets.ts';
 import * as m0003 from './migrations/0003-auth.ts';
 import * as m0004 from './migrations/0004-chest-transfers.ts';
+import * as m0005 from './migrations/0005-island-access.ts';
 
 type Timestamp = ColumnType<Date, Date | string | undefined, Date | string>;
 type Json<T> = ColumnType<T, string, string>; // written as JSON text, read back parsed by pg
@@ -81,6 +82,27 @@ export interface Database {
     consumed_at: Timestamp | null;
     created_at: Generated<Timestamp>;
   };
+  island_members: {
+    island_id: string;
+    account_id: string;
+    role: 'owner' | 'member' | 'visitor';
+    permissions: number;
+    added_by: string | null;
+    added_at: Timestamp; // optional on insert: the database's now()
+  };
+  island_invites: {
+    id: Generated<string>;
+    island_id: string;
+    code_hash: Buffer;
+    role: 'member' | 'visitor';
+    permissions: number;
+    max_uses: number | null;
+    uses: Generated<number>;
+    expires_at: Timestamp;
+    revoked_at: Timestamp | null;
+    created_by: string;
+    created_at: Timestamp; // optional on insert: the database's now()
+  };
   chest_transfers: {
     id: Generated<string>;
     island_id: string;
@@ -118,6 +140,7 @@ export const MIGRATIONS: Readonly<Record<string, Migration>> = {
   '0002-connection-tickets': m0002,
   '0003-auth': m0003,
   '0004-chest-transfers': m0004,
+  '0005-island-access': m0005,
 };
 
 /**
