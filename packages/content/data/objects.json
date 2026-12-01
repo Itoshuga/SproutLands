@@ -28,7 +28,8 @@
     },
     "blocking": false,
     "on": "ground",
-    "removedWith": ["mine"]
+    "removedWith": ["mine"],
+    "surface": "stone"
   },
   {
     "id": "object.chest",

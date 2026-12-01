@@ -105,6 +105,8 @@ export const Placeable = z.strictObject({
   removedWith: z.array(z.enum(['chop', 'mine'])).min(1),
   /** Slots it stores (a chest); it is taken back only when empty. */
   storage: positiveInt.max(64).optional(),
+  /** What it sounds like underfoot, for an object one walks on (a path, lot 3.8). */
+  surface: z.enum(['grass', 'sand', 'soil', 'stone', 'wood']).optional(),
 });
 
 /** Natural resource placed on an island (trees, rocks, flowers...). Harvest data arrives in phase 3. */
