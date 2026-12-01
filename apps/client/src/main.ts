@@ -10,14 +10,37 @@ import {
   nameProblem,
 } from '@cozy/shared';
 import { Graphics } from 'pixi.js';
-import { createIsland, fetchMe, looksLikeEmail, type Player, requestMagicLink, signOut } from './api.ts';
+import {
+  createInviteCode,
+  createIsland,
+  fetchMe,
+  listInviteCodes,
+  listIslandMembers,
+  looksLikeEmail,
+  type Player,
+  redeemCode,
+  removeIslandMember,
+  requestMagicLink,
+  revokeInviteCode,
+  setIslandMemberRole,
+  signOut,
+  type VisitableIsland,
+} from './api.ts';
 import { type GameAssets, loadAssets } from './assets.ts';
 import { type MessageKey, t } from './i18n/index.ts';
 import { joinIsland, type PresentCharacter, type SessionFailure } from './net/island-session.ts';
-import type { ChestMoveRequest, CraftRequest, Slot, UseRequest } from '@cozy/shared';
+import {
+  can,
+  type ChestMoveRequest,
+  type CraftRequest,
+  type RoleMessage,
+  type Slot,
+  type UseRequest,
+} from '@cozy/shared';
 import { GameStage } from './stage.ts';
 import { Button } from './ui/kit.ts';
 import { MenuPanel } from './ui/menu-panel.ts';
+import { COLOURS, FONTS, Label } from './ui/text.ts';
 import type { ShownCrop, ShownSoil } from './world/farm.ts';
 import type { ShownObject } from './world/objects.ts';
 import { type IslandView, mountIsland } from './world/island-view.ts';
@@ -134,7 +157,7 @@ function createMenu(game: Game): MenuPanel {
     const result = await createIsland(character, island);
     pending = false;
     if (button) button.disabled = false;
-    if (result.ok) show(homeMenu(game, result.player));
+    if (result.ok) void showHome(game);
     else if (result.reason === 'signed-out') show(signInMenu(game));
     else if (result.reason === 'invalid') {
       const [field, problem] = Object.entries(result.fields)[0] ?? [];
@@ -145,12 +168,29 @@ function createMenu(game: Game): MenuPanel {
   return menu;
 }
 
-function homeMenu(game: Game, player: Player, message?: string): MenuPanel {
+/** The home screen, with the islands the player may enter, as the server says now. */
+async function showHome(game: Game, message?: string): Promise<void> {
+  const me = await fetchMe().catch(() => null);
+  if (!me) return show(signInMenu(game));
+  if (!me.player) return show(createMenu(game));
+  show(homeMenu(game, me.player, me.islands, message));
+}
+
+/** At most this many islands of friends on the home screen (the panel stays on screen). */
+const FRIEND_ISLANDS = 4;
+
+function homeMenu(game: Game, player: Player, islands: readonly VisitableIsland[], message?: string): MenuPanel {
+  const friends = islands.filter((i) => i.role !== 'owner').slice(0, FRIEND_ISLANDS);
   const menu = new MenuPanel(game.assets, game.stage, {
     title: t('home.title', { island: player.islandName }),
     body: t('home.body', { character: player.characterName }),
     buttons: [
-      { label: t('home.enter'), action: () => void enterIsland(game, player) },
+      { label: t('home.enter'), action: () => void enterIsland(game, player, player) },
+      ...friends.map((island) => ({
+        label: t('home.visit', { island: island.islandName, owner: island.ownerName }),
+        action: () => void enterIsland(game, player, island),
+      })),
+      { label: t('home.join'), action: () => show(joinMenu(game)) },
       {
         label: t('home.signout'),
         action: () =>
@@ -164,15 +204,150 @@ function homeMenu(game: Game, player: Player, message?: string): MenuPanel {
   return menu;
 }
 
+/** Joins an island with an invitation code (lot 3.7). */
+function joinMenu(game: Game): MenuPanel {
+  let pending = false;
+  const menu: MenuPanel = new MenuPanel(game.assets, game.stage, {
+    title: t('join.title'),
+    body: t('join.body'),
+    fields: [{ type: 'text', label: t('join.code'), maxLength: 16 }],
+    buttons: [
+      {
+        label: t('join.submit'),
+        action: () => {
+          const code = menu.fields[0]?.value.trim() ?? '';
+          if (pending || code.length === 0) return;
+          pending = true;
+          void redeemCode(code).then(async (result) => {
+            pending = false;
+            if (!result.ok) {
+              menu.setMessage(t(result.reason === 'unavailable' ? 'error.network' : `join.error.${result.reason}`));
+              return;
+            }
+            const me = await fetchMe().catch(() => null);
+            const name = me?.islands.find((i) => i.islandId === result.islandId)?.islandName ?? '';
+            await showHome(game, t('home.joined', { island: name }));
+          });
+        },
+      },
+      { label: t('join.back'), action: () => void showHome(game) },
+    ],
+  });
+  return menu;
+}
+
+/** The access screens of an island (lot 3.7): invitation codes and members, as the player's permissions allow. */
+function accessMenu(game: Game, islandId: string, permissions: number, close: () => void): MenuPanel {
+  const back = (): void => show(accessMenu(game, islandId, permissions, close));
+  const invite = (role: 'member' | 'visitor'): void => {
+    void createInviteCode(islandId, role).then((made) => {
+      if (!made) return back();
+      const spaced = `${made.code.slice(0, 5)}-${made.code.slice(5)}`;
+      const shown: MenuPanel = new MenuPanel(game.assets, game.stage, {
+        title: t('access.code.title'),
+        body: t('access.code.body', { code: spaced }),
+        buttons: [
+          {
+            label: t('access.copy'),
+            action: () =>
+              void navigator.clipboard
+                ?.writeText(spaced)
+                .then(() => shown.setMessage(t('access.copied')))
+                .catch(() => undefined),
+          },
+          { label: t('access.back'), action: back },
+        ],
+      });
+      show(shown);
+    });
+  };
+  const codes = (): void => {
+    void listInviteCodes(islandId).then((list) => {
+      show(
+        new MenuPanel(game.assets, game.stage, {
+          title: t('access.codes'),
+          body: t('access.codes.body', { count: String(list.length) }),
+          buttons: [
+            ...list.slice(0, 5).map((code, i) => ({
+              label: t('access.codes.revoke', {
+                n: String(i + 1),
+                role: t(`role.${code.role}`),
+                uses: String(code.uses),
+              }),
+              action: () => void revokeInviteCode(islandId, code.id).then(codes),
+            })),
+            { label: t('access.back'), action: back },
+          ],
+        }),
+      );
+    });
+  };
+  const members = (): void => {
+    void listIslandMembers(islandId).then((list) => {
+      const others = list.filter((m) => m.role !== 'owner');
+      const manage = can(permissions, 'manage');
+      show(
+        new MenuPanel(game.assets, game.stage, {
+          title: t('access.members'),
+          body: [
+            t('access.members.body', { count: String(list.length) }),
+            ...list.map((m) => `${m.characterName} : ${t(`role.${m.role}`)}`),
+          ].join(' '),
+          buttons: [
+            ...(manage
+              ? others.slice(0, 3).flatMap((m) => [
+                  {
+                    label: t(m.role === 'member' ? 'access.members.to-visitor' : 'access.members.to-member', {
+                      name: m.characterName,
+                    }),
+                    action: () =>
+                      void setIslandMemberRole(islandId, m.accountId, m.role === 'member' ? 'visitor' : 'member').then(
+                        members,
+                      ),
+                  },
+                  {
+                    label: t('access.members.remove', { name: m.characterName }),
+                    action: () => void removeIslandMember(islandId, m.accountId).then(members),
+                  },
+                ])
+              : []),
+            { label: t('access.back'), action: back },
+          ],
+        }),
+      );
+    });
+  };
+  return new MenuPanel(game.assets, game.stage, {
+    title: t('access.title'),
+    body: t('access.body'),
+    buttons: [
+      ...(can(permissions, 'invite')
+        ? [
+            { label: t('access.invite-member'), action: () => invite('member') },
+            { label: t('access.invite-visitor'), action: () => invite('visitor') },
+            { label: t('access.codes'), action: codes },
+          ]
+        : []),
+      { label: t('access.members'), action: members },
+      { label: t('access.close'), action: close },
+    ],
+  });
+}
+
 const FAILURES: Readonly<Record<Exclude<SessionFailure, 'signed-out'>, MessageKey>> = {
   full: 'game.error.full',
   unavailable: 'game.error.unavailable',
   ticket: 'game.error.ticket',
   'already-here': 'game.error.already-here',
+  revoked: 'game.error.revoked',
 };
 
-/** Joins the island room: the island from the server, the characters present, a way out. */
-async function enterIsland(game: Game, player: Player): Promise<void> {
+/** Joins an island's room (the player's own, or one they were invited to): the island, the others, a way out. */
+async function enterIsland(
+  game: Game,
+  player: Player,
+  island: { readonly islandId: string; readonly islandName: string },
+): Promise<void> {
   show(
     new MenuPanel(game.assets, game.stage, {
       title: t('game.connecting.title'),
@@ -188,6 +363,10 @@ async function enterIsland(game: Game, player: Player): Promise<void> {
     workbench?: WorkbenchPanel;
     chest?: ChestPanel;
     leaveButton?: Button;
+    accessButton?: Button;
+    visitorHint?: Label;
+    role?: RoleMessage;
+    onRole?: (message: RoleMessage) => void;
     unsubscribe?: () => void;
     // What arrives before the island is shown (the document comes first, then the rest).
     latest: {
@@ -220,15 +399,17 @@ async function enterIsland(game: Game, player: Player): Promise<void> {
     visit.chest?.destroy();
     visit.presence?.destroy();
     visit.leaveButton?.destroy();
+    visit.accessButton?.destroy();
+    visit.visitorHint?.destroy();
     visit.unsubscribe?.();
   };
   const end = (message?: string): void => {
     if (visit.ended) return;
     cleanUp();
-    show(homeMenu(game, player, message));
+    void showHome(game, message);
   };
 
-  const session = await joinIsland(player.islandId, {
+  const session = await joinIsland(island.islandId, {
     onCharacters(characters, mine) {
       visit.latest = { ...visit.latest, characters, mine };
       visit.presence?.sync(characters, mine);
@@ -248,6 +429,11 @@ async function enterIsland(game: Game, player: Player): Promise<void> {
     onInventory(slots) {
       visit.latest = { ...visit.latest, slots };
       visit.actions?.setSlots(slots);
+    },
+    onRole(message) {
+      visit.role = message;
+      visit.actions?.setPermissions(message.permissions);
+      visit.onRole?.(message);
     },
     onChestContents(message) {
       visit.actions?.chestContents(message);
@@ -283,7 +469,7 @@ async function enterIsland(game: Game, player: Player): Promise<void> {
   });
   if (typeof session === 'string') {
     if (session === 'signed-out') show(signInMenu(game));
-    else show(homeMenu(game, player, t(FAILURES[session])));
+    else void showHome(game, t(FAILURES[session]));
     return;
   }
 
@@ -372,6 +558,7 @@ async function enterIsland(game: Game, player: Player): Promise<void> {
       workbench.open(object.id);
       presence.paused = true;
     } else if (game.content.objects.get(object.def)?.storage !== undefined) {
+      if (!actions.allowed('chests')) return actions.onRefusal('not-allowed');
       actions.openChest(object.id);
       session.chestOpen(object.id);
       chest.open(object.id);
@@ -418,9 +605,37 @@ async function enterIsland(game: Game, player: Player): Promise<void> {
   const leaveButton = new Button(game.assets, t('island.leave'), 70, () => void session.leave().then(() => end()));
   visit.leaveButton = leaveButton;
   game.stage.ui.addChild(leaveButton);
+  // Access (lot 3.7): codes and members for who may invite or manage; a word for visitors.
+  const accessButton = new Button(game.assets, t('access.button'), 70, () => {
+    presence.paused = true;
+    show(
+      accessMenu(game, island.islandId, visit.role?.permissions ?? 0, () => {
+        hideMenu();
+        presence.paused = false;
+      }),
+    );
+  });
+  accessButton.visible = false;
+  accessButton.element.hidden = true;
+  visit.accessButton = accessButton;
+  const visitorHint = new Label(game.assets, t('visitor.hint'), FONTS.body, COLOURS.light);
+  visitorHint.visible = false;
+  visit.visitorHint = visitorHint;
+  game.stage.ui.addChild(accessButton, visitorHint);
+  visit.onRole = (role) => {
+    const shown = can(role.permissions, 'invite') || can(role.permissions, 'manage');
+    accessButton.visible = shown;
+    accessButton.element.hidden = !shown;
+    visitorHint.visible = role.role === 'visitor';
+  };
+  if (visit.role) visit.onRole(visit.role);
   const stopLayout = game.stage.onResize(({ width, uiScale }) => {
     leaveButton.scale.set(uiScale);
     leaveButton.position.set(width - (70 + 8) * uiScale, 8 * uiScale);
+    accessButton.scale.set(uiScale);
+    accessButton.position.set(width - (70 + 8) * uiScale, (8 + 27 + 4) * uiScale);
+    visitorHint.scale.set(uiScale);
+    visitorHint.position.set(width - (visitorHint.textWidth + 8) * uiScale, (8 + 27 + 6) * uiScale);
   });
   visit.unsubscribe = () => {
     stopLayout();
@@ -472,9 +687,7 @@ async function main(): Promise<void> {
   const island = createIslandDocument(start, content.contentVersion, () => `preview-${++preview}`);
   const sounds = SoundBoard.create() ?? SILENT;
   const game: Game = { assets, stage, content, sounds, world: mountIsland(assets, content, stage, island) };
-  const me = await fetchMe().catch(() => null);
-  if (!me) show(signInMenu(game));
-  else show(me.player ? homeMenu(game, me.player) : createMenu(game));
+  await showHome(game);
 }
 
 main().catch((error: unknown) => {

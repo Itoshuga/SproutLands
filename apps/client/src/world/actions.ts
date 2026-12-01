@@ -8,7 +8,10 @@
 // top of the server's field until the server's field shows it too, or until the server refuses it.
 import { gameCatalog, type Content } from '@cozy/content';
 import {
+  can,
   canPlace,
+  type Permission,
+  permissionFor,
   type ChestContentsMessage,
   type ChestMoveRequest,
   chestOf,
@@ -121,6 +124,8 @@ export class ActionController {
   #slots: readonly Slot[] = emptySlots();
   #selected = 0;
   #lastActionAt = -Infinity;
+  /** What the player may do on this island (lot 3.7): nothing until the server says. */
+  #permissions = 0;
   /** Called when the server refuses something the player should notice. */
   onRefusal: (refusal: Refusal) => void = () => undefined;
   /** Called when the player uses a placed object within reach (the workbench is opened). */
@@ -374,6 +379,12 @@ export class ActionController {
       if (withinReachOf(body, object, this.#catalog)) this.onStation(object);
       return;
     }
+    // An action the player may not do here: said at once, no request (the server would refuse it).
+    const needed = permissionFor(predicted.outcome);
+    if (needed && !can(this.#permissions, needed)) {
+      this.onRefusal('not-allowed');
+      return;
+    }
     if (now - this.#lastActionAt < cooldown) return;
     // Nothing there to act on: no request at all (the server would say the same).
     if (predicted.outcome === 'nothing' || predicted.outcome === 'out-of-reach' || predicted.outcome === 'invalid') {
@@ -543,7 +554,7 @@ export class ActionController {
     const tile = this.#presence.selectedTile;
     const held = this.#slots[this.#selected];
     const def = held ? this.#catalog.placeable(held.item) : undefined;
-    if (!def || !tile || this.#presence.paused) {
+    if (!def || !tile || this.#presence.paused || !can(this.#permissions, 'build')) {
       this.#world.objects.preview(undefined);
       return;
     }
@@ -695,6 +706,16 @@ export class ActionController {
   #feelPlanted(at: { x: number; y: number }, volume: number): void {
     this.#particles.burst({ x: at.x, y: at.y - 2 }, DIRT, 3, 0.6);
     this.#sounds.play('sfx.blup.2', { vary: 120, volume: volume * 0.4 });
+  }
+
+  /** The player's permissions here, as the server says (lot 3.7). */
+  setPermissions(permissions: number): void {
+    this.#permissions = permissions;
+  }
+
+  /** Whether the player may do this here. */
+  allowed(permission: Permission): boolean {
+    return can(this.#permissions, permission);
   }
 
   /** The player's slots as the server holds them. */

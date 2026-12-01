@@ -26,6 +26,8 @@ import {
   CHEST_OPEN_MESSAGE,
   type ChestContentsMessage,
   type ChestMoveRequest,
+  ROLE_MESSAGE,
+  type RoleMessage,
   MOVE_MESSAGE,
   type MoveItemsRequest,
   type MoveMessage,
@@ -54,7 +56,7 @@ export interface PresentCharacter {
   readonly acts: number;
 }
 
-export type SessionFailure = 'signed-out' | 'full' | 'unavailable' | 'ticket' | 'already-here';
+export type SessionFailure = 'signed-out' | 'full' | 'unavailable' | 'ticket' | 'already-here' | 'revoked';
 
 export interface IslandSessionEvents {
   /** Called on every state patch with the characters on the island, keyed by session. */
@@ -67,6 +69,8 @@ export interface IslandSessionEvents {
   onObjects(objects: readonly ShownObject[]): void;
   /** What a chest the player opened holds (null: gone, or out of reach). */
   onChestContents(message: ChestContentsMessage): void;
+  /** The player's role and permissions here, on arrival and when they change (lot 3.7). */
+  onRole(message: RoleMessage): void;
   /** The player's own slots, after joining and after each change. */
   onInventory(slots: readonly Slot[]): void;
   /** The answer to a use request. */
@@ -256,8 +260,15 @@ export async function joinIsland(
     current.onMessage(CHEST_CONTENTS_MESSAGE, (message: ChestContentsMessage) =>
       receive(() => events.onChestContents(message)),
     );
+    current.onMessage(ROLE_MESSAGE, (message: RoleMessage) => receive(() => events.onRole(message)));
     current.onLeave((code: number) => {
       connected = false;
+      // Sent away because access was withdrawn: no coming back.
+      if (code === GAME_CODES.accessRevoked) {
+        leaving = true;
+        events.onLost('revoked');
+        return;
+      }
       if (!leaving && code !== CONSENTED) void resume(current.reconnectionToken);
     });
     return new Promise((resolve) => current.onMessage(ISLAND_MESSAGE, (doc: IslandDocument) => resolve(doc)));
