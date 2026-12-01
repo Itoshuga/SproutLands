@@ -1,8 +1,12 @@
 // Declarations of what the pipeline extracts from the licensed packs. They contain coordinates and
 // timings only (never pixels), so they live in the public repository and type the sprite identifiers.
 
-/** Licence status of a source pack, mirrored from docs/legal/third-party-register.md. */
-export type LicenceStatus = 'commercial' | 'prototype-only' | 'excluded';
+/**
+ * Licence status of a source pack, mirrored from docs/legal/third-party-register.md. `owner-approved`: no
+ * written licence yet, used in published builds on the project owner's explicit decision (recorded in the
+ * decision log); every build says so, so that the pending licence is never forgotten.
+ */
+export type LicenceStatus = 'commercial' | 'owner-approved' | 'prototype-only' | 'excluded';
 
 export interface SourcePack {
   /** Entry of the third-party register (e.g. "R-01"). */

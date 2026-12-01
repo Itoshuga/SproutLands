@@ -20,6 +20,7 @@ import type { SourcePack } from '../src/manifest/types.ts';
 const PACKS: Record<string, SourcePack> = {
   ok: { register: 'R-T1', title: 'test', licence: 'commercial' },
   proto: { register: 'R-T2', title: 'test', licence: 'prototype-only' },
+  owner: { register: 'R-T4', title: 'test', licence: 'owner-approved' },
   banned: { register: 'R-T3', title: 'test', licence: 'excluded' },
 };
 const sound = (id: string, pack = 'ok', extra: Partial<AudioDeclaration> = {}): AudioDeclaration => ({
@@ -163,5 +164,7 @@ describe.skipIf(!ffmpeg)('buildAudio with ffmpeg', () => {
   it('refuses a file that differs from the audit, and prototype-only audio in release', () => {
     expect(() => build({ hashes: new Map([['sfx.beep.wav', '0'.repeat(64)]]) })).toThrow(/differs from the audited/);
     expect(() => build({ mode: 'release', pack: 'proto' })).toThrow(/prototypes only/);
+    // Allowed in release on the owner's decision, and every build says its licence is pending.
+    expect(build({ mode: 'release', pack: 'owner' }).warnings.join()).toMatch(/owner's decision.*still pending/);
   });
 });

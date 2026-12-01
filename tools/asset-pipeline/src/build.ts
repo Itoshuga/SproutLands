@@ -269,8 +269,13 @@ export function buildAtlas(options: BuildOptions): BuildResult {
   writeFileSync(atlasPath, png);
   writeFileSync(descriptionPath, `${JSON.stringify(description, null, 2)}\n`);
 
-  const warnings = [...new Set(declarations.map((d) => d.pack))]
-    .filter((id) => packs[id]?.licence === 'prototype-only')
-    .map((id) => `pack "${id}" is licensed for prototypes only: this atlas must not be published`);
+  const warnings = [...new Set(declarations.map((d) => d.pack))].flatMap((id) => {
+    const pack = packs[id];
+    if (pack?.licence === 'prototype-only')
+      return [`pack "${id}" is licensed for prototypes only: this atlas must not be published`];
+    if (pack?.licence === 'owner-approved')
+      return [`pack "${id}" (${pack.register}) is used on the owner's decision: its written licence is still pending`];
+    return [];
+  });
   return { atlasPath, descriptionPath, description, uniqueImages: uniqueByHash.size, warnings };
 }

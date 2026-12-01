@@ -18,7 +18,7 @@ export const SOURCE_PACKS = {
   'sprout-lands.early-access': {
     register: 'R-03',
     title: 'Sprout Lands — Early Access content (no formal licence yet), Cup Nooble',
-    licence: 'prototype-only',
+    licence: 'owner-approved', // decision D-16 (2026-12-01): written licence still requested (L3)
   },
   'sprout-lands.tests': {
     register: 'R-04',

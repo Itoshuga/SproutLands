@@ -251,8 +251,15 @@ export function buildAudio(options: AudioBuildOptions): AudioBuildResult {
   }
   const description: AudioDescription = { format: 'cozy-audio', version: 1, mode, sounds: Object.fromEntries(sounds) };
   writeFileSync(join(outDir, 'audio.json'), `${JSON.stringify(description, null, 2)}\n`);
-  const warnings = [...new Set(declarations.map((d) => d.pack))]
-    .filter((id) => packs[id]?.licence === 'prototype-only')
-    .map((id) => `audio from pack "${id}" is licensed for prototypes only: it must not be published`);
+  const warnings = [...new Set(declarations.map((d) => d.pack))].flatMap((id) => {
+    const pack = packs[id];
+    if (pack?.licence === 'prototype-only')
+      return [`audio from pack "${id}" is licensed for prototypes only: it must not be published`];
+    if (pack?.licence === 'owner-approved')
+      return [
+        `audio from pack "${id}" (${pack.register}) is used on the owner's decision: its written licence is still pending`,
+      ];
+    return [];
+  });
   return { description, sourceBytes, outputBytes, warnings };
 }
