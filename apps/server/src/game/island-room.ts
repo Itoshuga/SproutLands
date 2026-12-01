@@ -3,6 +3,7 @@
 // saving → cold. An empty island costs nothing once unloaded: no room, no timer, no lease.
 import { consumeConnectionTicket, type Db, findPlayer } from '@cozy/persistence';
 import {
+  CHARACTER_ACTIONS,
   DIRECTIONS,
   GAME_CODES,
   INVENTORY_MESSAGE,
@@ -79,7 +80,17 @@ const TICKET = /^[A-Za-z0-9_-]{43}$/;
  * of the prediction), facing and motion as indexes of DIRECTIONS and MOTIONS, seq the last input received.
  */
 const PlayerState = schema(
-  { name: t.string(), x: t.number(), y: t.number(), facing: t.uint8(), motion: t.uint8(), seq: t.number() },
+  {
+    name: t.string(),
+    x: t.number(),
+    y: t.number(),
+    facing: t.uint8(),
+    motion: t.uint8(),
+    seq: t.number(),
+    /** Index + 1 in CHARACTER_ACTIONS of the last action (0: none), and the count of actions so far. */
+    act: t.uint8(),
+    acts: t.uint16(),
+  },
   'PlayerState',
 );
 type PlayerView = InstanceType<typeof PlayerState>;
@@ -90,6 +101,8 @@ function mirror(view: PlayerView, player: PresentPlayer): void {
   view.facing = DIRECTIONS.indexOf(player.facing);
   view.motion = MOTIONS.indexOf(player.motion);
   view.seq = player.seq;
+  view.act = player.act ? CHARACTER_ACTIONS.indexOf(player.act) + 1 : 0;
+  view.acts = player.acts % 65536;
 }
 /** What every client sees of a natural resource: where, how damaged, and whether it stands right now. */
 const ResourceState = schema(
@@ -185,6 +198,9 @@ export function islandRoomClass(deps: IslandRoomDependencies) {
         const report = core.act(auth.characterId, request);
         if (report.outcome === 'too-fast') deps.metrics.rejectedMessages.inc();
         if (report.changed) syncResource(report.changed);
+        const actor = core.players.get(auth.characterId);
+        const actorView = (this.state as { players: Players }).players.get(client.sessionId);
+        if (actor && actorView) mirror(actorView, actor); // everyone sees the character act
         const result: ResultMessage = { id: request.id, outcome: report.outcome, replayed: report.replayed };
         client.send(RESULT_MESSAGE, result);
         if (report.inventoryChanged) this.#sendInventory(client, core, auth.characterId);

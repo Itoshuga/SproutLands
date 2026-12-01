@@ -235,7 +235,7 @@ describe.skipIf(!DATABASE_URL)('island room core on PostgreSQL', () => {
       expect(
         core
           .slotsOf(zoe.characterId)
-          ?.slice(0, 5)
+          ?.slice(0, content.starterKit.length)
           .map((s) => s?.item),
       ).toEqual(content.starterKit.map((s) => s.item));
       await core.close();
@@ -323,13 +323,41 @@ describe.skipIf(!DATABASE_URL)('island room core on PostgreSQL', () => {
       await core.close();
     });
 
+    it('fells a tree with the axe in several hits; its stump blocks the way until the tree grows back', async () => {
+      const zoe = await newPlayer('Zoé');
+      let now = T0;
+      const core = await IslandCore.open(db, zoe.islandId, { ...options('room'), clock: () => now, random: () => 0 });
+      await core.join(zoe.characterId, 'Zoé');
+      const oak = core.document.resources.find((r) => r.def === 'resource.tree.oak' && r.x === 7 && r.y === 5);
+      const rule = core.catalog.harvest('resource.tree.oak');
+      standOn(core, zoe.characterId, 8, 6);
+      const axe = (core.slotsOf(zoe.characterId) ?? []).findIndex((s) => s?.item === 'item.axe');
+      expect(core.act(zoe.characterId, request(7, 5, 0)).outcome).toBe('wrong-tool'); // the hoe
+      const outcomes: string[] = [];
+      for (let hit = 0; hit < (rule?.hits ?? 0); hit++) {
+        now += 1_000;
+        outcomes.push(core.act(zoe.characterId, request(7, 5, axe)).outcome);
+      }
+      expect(outcomes).toEqual([...Array.from({ length: (rule?.hits ?? 1) - 1 }, () => 'hit'), 'gathered']);
+      expect(countItem(core.slotsOf(zoe.characterId) ?? [], 'item.log')).toBe(rule?.drops[0]?.min);
+      expect(core.players.get(zoe.characterId)).toMatchObject({ act: 'chop', acts: rule?.hits });
+      // Gone, but its stump stands: nobody walks through it.
+      expect(core.collisions.isBlocked(7, 5)).toBe(true);
+      now += rule?.regrowMs ?? 0;
+      standOn(core, zoe.characterId, 8, 7);
+      expect(core.regrow()).toEqual([oak?.id]);
+      expect(core.document.resources.find((r) => r.id === oak?.id)).toEqual(oak);
+      await core.close();
+    });
+
     it('moves items in the bag once, splits stacks, and refuses moves that make no sense', async () => {
       const zoe = await newPlayer('Zoé');
       let now = T0;
       const core = await IslandCore.open(db, zoe.islandId, { ...options('room'), clock: () => now });
       await core.join(zoe.characterId, 'Zoé');
       const before = totals(core.slotsOf(zoe.characterId) ?? []);
-      const move = { id: `move-${randomUUID()}`, from: 3, to: 12, qty: 2 }; // 2 of the 5 carrot seeds
+      const seeds = (core.slotsOf(zoe.characterId) ?? []).findIndex((s) => s?.item === 'item.carrot.seeds');
+      const move = { id: `move-${randomUUID()}`, from: seeds, to: 12, qty: 2 }; // 2 of the 5 carrot seeds
       expect(core.moveItems(zoe.characterId, move)).toMatchObject({ outcome: 'moved', inventoryChanged: true });
       expect(core.moveItems(zoe.characterId, move)).toMatchObject({
         outcome: 'moved',
@@ -337,7 +365,7 @@ describe.skipIf(!DATABASE_URL)('island room core on PostgreSQL', () => {
         inventoryChanged: false,
       });
       const slots = core.slotsOf(zoe.characterId) ?? [];
-      expect([slots[3], slots[12]]).toEqual([
+      expect([slots[seeds], slots[12]]).toEqual([
         { item: 'item.carrot.seeds', qty: 3 },
         { item: 'item.carrot.seeds', qty: 2 },
       ]);

@@ -71,7 +71,7 @@ describe.skipIf(!DATABASE_URL)('persistence on PostgreSQL', () => {
         WHERE table_schema = 'public' AND table_name NOT LIKE 'kysely_%'`.execute(scratch.db);
       expect(Number(rows[0]?.n)).toBe(0);
       await scratch.drop();
-    });
+    }, 30_000); // a database of its own, created then migrated up and down: slow under a full parallel run
   });
 
   describe('fenced atomic checkpoints', () => {

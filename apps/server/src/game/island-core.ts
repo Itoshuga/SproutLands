@@ -28,11 +28,12 @@ import {
   renewIslandLease,
 } from '@cozy/persistence';
 import {
+  type CharacterAction,
   CHARACTER_DOCUMENT_VERSION,
   type CharacterDocument,
+  collisionsOf,
   collides,
   type CollisionMap,
-  createCollisionMap,
   type Direction,
   footprintTiles,
   type GameCatalog,
@@ -106,6 +107,9 @@ export interface PresentPlayer {
   motion: Motion;
   /** Number of the last movement input received, applied or dropped by the rate limit. */
   seq: number;
+  /** The last thing the character did (for everyone's animation), and how many things so far. */
+  act: CharacterAction | undefined;
+  acts: number;
 }
 
 /** What became of a movement input. */
@@ -163,7 +167,7 @@ export class IslandCore {
     this.#document = document;
     this.#stateVersion = stateVersion;
     this.catalog = gameCatalog(options.content);
-    this.#collisions = createCollisionMap(document, this.catalog.placement);
+    this.#collisions = collisionsOf(document, this.catalog);
     this.#clock = options.clock ?? Date.now;
     this.#random = options.random ?? Math.random;
   }
@@ -179,7 +183,7 @@ export class IslandCore {
 
   #setDocument(document: IslandDocument): void {
     this.#document = document;
-    this.#collisions = createCollisionMap(document, this.catalog.placement);
+    this.#collisions = collisionsOf(document, this.catalog);
     this.#islandDirty = true;
   }
 
@@ -263,6 +267,8 @@ export class IslandCore {
       facing: 'down',
       motion: 'idle',
       seq: 0,
+      act: undefined,
+      acts: 0,
     };
     this.players.set(characterId, player);
     this.#budgets.set(characterId, { tokens: MOVEMENT.burstSteps, refilledAt: undefined });
@@ -343,6 +349,10 @@ export class IslandCore {
       request,
     );
     if (result.island) this.#setDocument(result.island);
+    if (result.action) {
+      player.act = result.action;
+      player.acts += 1;
+    }
     const outcome: UseOutcome = result.outcome;
     session.character = {
       ...session.character,
