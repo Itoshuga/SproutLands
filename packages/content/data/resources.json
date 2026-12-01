@@ -87,7 +87,18 @@
       "height": 1
     },
     "blocking": false,
-    "on": "ground"
+    "on": "ground",
+    "harvest": {
+      "tool": "hand",
+      "hits": 1,
+      "drops": [
+        {
+          "item": "item.stone",
+          "min": 1,
+          "max": 1
+        }
+      ]
+    }
   },
   {
     "id": "resource.flower.yellow",
@@ -97,7 +108,19 @@
       "height": 1
     },
     "blocking": false,
-    "on": "grass"
+    "on": "grass",
+    "harvest": {
+      "tool": "hand",
+      "hits": 1,
+      "drops": [
+        {
+          "item": "item.flower.yellow",
+          "min": 1,
+          "max": 1
+        }
+      ],
+      "regrowMs": 600000
+    }
   },
   {
     "id": "resource.flower.pink",
@@ -107,7 +130,19 @@
       "height": 1
     },
     "blocking": false,
-    "on": "grass"
+    "on": "grass",
+    "harvest": {
+      "tool": "hand",
+      "hits": 1,
+      "drops": [
+        {
+          "item": "item.flower.pink",
+          "min": 1,
+          "max": 1
+        }
+      ],
+      "regrowMs": 600000
+    }
   },
   {
     "id": "resource.flower.white",
@@ -117,7 +152,19 @@
       "height": 1
     },
     "blocking": false,
-    "on": "grass"
+    "on": "grass",
+    "harvest": {
+      "tool": "hand",
+      "hits": 1,
+      "drops": [
+        {
+          "item": "item.flower.white",
+          "min": 1,
+          "max": 1
+        }
+      ],
+      "regrowMs": 600000
+    }
   },
   {
     "id": "resource.flower.blue",
@@ -127,7 +174,19 @@
       "height": 1
     },
     "blocking": false,
-    "on": "grass"
+    "on": "grass",
+    "harvest": {
+      "tool": "hand",
+      "hits": 1,
+      "drops": [
+        {
+          "item": "item.flower.blue",
+          "min": 1,
+          "max": 1
+        }
+      ],
+      "regrowMs": 600000
+    }
   },
   {
     "id": "resource.flower.lavender",
@@ -137,7 +196,19 @@
       "height": 1
     },
     "blocking": false,
-    "on": "grass"
+    "on": "grass",
+    "harvest": {
+      "tool": "hand",
+      "hits": 1,
+      "drops": [
+        {
+          "item": "item.flower.lavender",
+          "min": 1,
+          "max": 1
+        }
+      ],
+      "regrowMs": 600000
+    }
   },
   {
     "id": "resource.mushroom.red",
@@ -147,7 +218,19 @@
       "height": 1
     },
     "blocking": false,
-    "on": "grass"
+    "on": "grass",
+    "harvest": {
+      "tool": "hand",
+      "hits": 1,
+      "drops": [
+        {
+          "item": "item.mushroom.red",
+          "min": 1,
+          "max": 1
+        }
+      ],
+      "regrowMs": 1200000
+    }
   },
   {
     "id": "resource.mushroom.purple",
@@ -157,7 +240,19 @@
       "height": 1
     },
     "blocking": false,
-    "on": "grass"
+    "on": "grass",
+    "harvest": {
+      "tool": "hand",
+      "hits": 1,
+      "drops": [
+        {
+          "item": "item.mushroom.purple",
+          "min": 1,
+          "max": 1
+        }
+      ],
+      "regrowMs": 1200000
+    }
   },
   {
     "id": "resource.tuft.small",

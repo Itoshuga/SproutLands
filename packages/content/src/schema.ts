@@ -22,7 +22,7 @@ const positiveInt = z.number().int().positive();
 
 export const Item = z.strictObject({
   id: ItemId,
-  category: z.enum(['seed', 'crop', 'material', 'tool']),
+  category: z.enum(['seed', 'crop', 'material', 'tool', 'forage']),
   icon: SpriteRef,
   stackSize: positiveInt.max(999),
 });
@@ -61,6 +61,18 @@ export const Recipe = z.strictObject({
 export const Station = z.strictObject({ id: StationId, sprite: SpriteRef });
 
 /** Natural resource placed on an island (trees, rocks, flowers...). Harvest data arrives in phase 3. */
+/**
+ * What a resource gives and how: the tool it takes (the bare hand for picking), the hits before it gives
+ * (one for a flower, several for a tree), its drops, and the server time it takes to grow back (none: it
+ * is gone for good once taken).
+ */
+export const Harvest = z.strictObject({
+  tool: z.enum(['hand', 'axe', 'pickaxe']),
+  hits: positiveInt.max(20),
+  drops: z.array(z.strictObject({ item: ItemId, min: z.number().int().min(0), max: positiveInt })).min(1),
+  regrowMs: positiveInt.optional(),
+});
+
 export const Resource = z.strictObject({
   id: ResourceId,
   sprite: SpriteRef,
@@ -69,6 +81,7 @@ export const Resource = z.strictObject({
   /** Blocks movement and placement (collisions arrive in lot 2.5). */
   blocking: z.boolean(),
   on: z.enum(['ground', 'grass']),
+  harvest: Harvest.optional(),
 });
 
 /** Purely visual element on the water around an island. */
@@ -105,6 +118,8 @@ export const RawContent = z.strictObject({
   resources: z.array(Resource),
   decor: z.array(Decor),
   modules: z.array(ModuleTemplate),
+  /** What every new character starts with, in this order (tools first: they land in the toolbar). */
+  starterKit: z.array(Stack).max(32),
 });
 
 export type Item = z.infer<typeof Item>;
@@ -113,6 +128,8 @@ export type Crop = z.infer<typeof Crop>;
 export type Recipe = z.infer<typeof Recipe>;
 export type Station = z.infer<typeof Station>;
 export type Resource = z.infer<typeof Resource>;
+export type Harvest = z.infer<typeof Harvest>;
+export type Stack = z.infer<typeof Stack>;
 export type Decor = z.infer<typeof Decor>;
 export type ModuleTemplate = z.infer<typeof ModuleTemplate>;
 export type RawContent = z.infer<typeof RawContent>;

@@ -15,5 +15,12 @@
   "item.hoe.name": "Houe",
   "item.watering-can.name": "Arrosoir",
   "item.axe.name": "Hache",
-  "station.workbench.name": "Établi"
+  "station.workbench.name": "Établi",
+  "item.flower.yellow.name": "Fleur jaune",
+  "item.flower.pink.name": "Fleur rose",
+  "item.flower.white.name": "Fleur blanche",
+  "item.flower.blue.name": "Fleur bleue",
+  "item.flower.lavender.name": "Lavande",
+  "item.mushroom.red.name": "Champignon rouge",
+  "item.mushroom.purple.name": "Champignon violet"
 }

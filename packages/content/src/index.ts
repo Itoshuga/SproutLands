@@ -6,14 +6,27 @@ import items from '../data/items.json' with { type: 'json' };
 import moduleStart from '../data/modules/start.json' with { type: 'json' };
 import recipes from '../data/recipes.json' with { type: 'json' };
 import resources from '../data/resources.json' with { type: 'json' };
+import starterKit from '../data/starter-kit.json' with { type: 'json' };
 import stations from '../data/stations.json' with { type: 'json' };
 import tools from '../data/tools.json' with { type: 'json' };
 import version from '../data/version.json' with { type: 'json' };
 import fr from '../locales/fr.json' with { type: 'json' };
 import { type Content, validateContent } from './validate.ts';
 
-export type { Crop, Decor, Item, ModuleTemplate, RawContent, Recipe, Resource, Station, Tool } from './schema.ts';
-export { placementCatalog } from './placement.ts';
+export type {
+  Crop,
+  Decor,
+  Harvest,
+  Item,
+  ModuleTemplate,
+  RawContent,
+  Recipe,
+  Resource,
+  Stack,
+  Station,
+  Tool,
+} from './schema.ts';
+export { gameCatalog, placementCatalog } from './placement.ts';
 export { type Content, nameKey, spriteReferences, validateContent, type ValidationResult } from './validate.ts';
 
 /** Content files as stored, before validation. */
@@ -27,6 +40,7 @@ export const RAW_CONTENT: unknown = {
   resources,
   decor,
   modules: [moduleStart],
+  starterKit,
 };
 export const LOCALES: Readonly<Record<string, Readonly<Record<string, string>>>> = { fr };
 

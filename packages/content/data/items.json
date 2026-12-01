@@ -94,5 +94,47 @@
     "category": "tool",
     "icon": "icons.materials/axe",
     "stackSize": 1
+  },
+  {
+    "id": "item.flower.yellow",
+    "category": "forage",
+    "icon": "nature.flowers/yellow",
+    "stackSize": 99
+  },
+  {
+    "id": "item.flower.pink",
+    "category": "forage",
+    "icon": "nature.flowers/pink",
+    "stackSize": 99
+  },
+  {
+    "id": "item.flower.white",
+    "category": "forage",
+    "icon": "nature.flowers/white",
+    "stackSize": 99
+  },
+  {
+    "id": "item.flower.blue",
+    "category": "forage",
+    "icon": "nature.flowers/blue",
+    "stackSize": 99
+  },
+  {
+    "id": "item.flower.lavender",
+    "category": "forage",
+    "icon": "nature.flowers/lavender",
+    "stackSize": 99
+  },
+  {
+    "id": "item.mushroom.red",
+    "category": "forage",
+    "icon": "nature.mushrooms/red",
+    "stackSize": 99
+  },
+  {
+    "id": "item.mushroom.purple",
+    "category": "forage",
+    "icon": "nature.mushrooms/purple",
+    "stackSize": 99
   }
 ]

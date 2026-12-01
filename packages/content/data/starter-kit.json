@@ -1,0 +1,22 @@
+[
+  {
+    "item": "item.hoe",
+    "qty": 1
+  },
+  {
+    "item": "item.watering-can",
+    "qty": 1
+  },
+  {
+    "item": "item.axe",
+    "qty": 1
+  },
+  {
+    "item": "item.carrot.seeds",
+    "qty": 5
+  },
+  {
+    "item": "item.wheat.seeds",
+    "qty": 5
+  }
+]

@@ -14,6 +14,7 @@ import {
   RawContent,
   type Recipe,
   type Resource,
+  type Stack,
   type Station,
   type Tool,
 } from './schema.ts';
@@ -28,6 +29,7 @@ export interface Content {
   readonly resources: ReadonlyMap<string, Resource>;
   readonly decor: ReadonlyMap<string, Decor>;
   readonly modules: ReadonlyMap<string, ModuleTemplate>;
+  readonly starterKit: readonly Stack[];
 }
 
 export interface ValidationResult {
@@ -117,6 +119,20 @@ export function validateContent(raw: unknown, locale: Readonly<Record<string, st
     if (recipe.outputs.some((s) => inputs.has(s.item))) issues.push(`${recipe.id}: an output is also an input`);
   }
 
+  for (const resource of data.resources) {
+    for (const drop of resource.harvest?.drops ?? []) {
+      const found = item(resource.id, drop.item);
+      if (drop.min > drop.max) issues.push(`${resource.id}: drop min is above max for ${drop.item}`);
+      if (found && drop.max > found.stackSize)
+        issues.push(`${resource.id}: ${drop.max} x ${drop.item} exceeds its stack size`);
+    }
+  }
+  for (const stack of data.starterKit) {
+    const found = item('starter kit', stack.item);
+    if (found && stack.qty > found.stackSize)
+      issues.push(`starter kit: ${stack.qty} x ${stack.item} exceeds its stack size`);
+  }
+
   // Every named thing has a French name; no translation points at nothing.
   const named = [...items.keys(), ...stations.keys()];
   for (const id of named) if (!locale[nameKey(id)]) issues.push(`${id}: missing translation ${nameKey(id)}`);
@@ -136,6 +152,7 @@ export function validateContent(raw: unknown, locale: Readonly<Record<string, st
             resources,
             decor,
             modules,
+            starterKit: data.starterKit,
           }
         : null,
     issues,
