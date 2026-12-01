@@ -11,10 +11,13 @@ import {
 } from '../src/index.ts';
 import v1 from './fixtures/island-v1.json' with { type: 'json' };
 import v1Migrated from './fixtures/island-v1.migrated.json' with { type: 'json' };
+import v2 from './fixtures/island-v2.json' with { type: 'json' };
+import v2Migrated from './fixtures/island-v2.migrated.json' with { type: 'json' };
 
 /** Every past schema version: its stored reference and the current document it must migrate to. */
 const REFERENCES: Readonly<Record<number, { readonly stored: unknown; readonly migrated: unknown }>> = {
   1: { stored: v1, migrated: v1Migrated },
+  2: { stored: v2, migrated: v2Migrated },
 };
 
 // Validation needs placement rules; the real ones live in @cozy/content (which depends on this package).

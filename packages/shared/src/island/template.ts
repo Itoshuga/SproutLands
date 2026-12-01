@@ -65,5 +65,7 @@ export function createIslandDocument(
     modules: { [moduleKey(0, 0)]: { templateId: template.id, terrain: encodeTemplateTerrain(template) } },
     resources: place(template.resources),
     decor: place(template.decor),
+    soil: [],
+    crops: [],
   };
 }

@@ -3,8 +3,8 @@
 // reference document in test/fixtures, replayed by the tests at every change.
 import { type IslandDocument, ISLAND_SCHEMA_VERSION, type PlacedThing } from './document.ts';
 
-/** Schema version 1 (lot 2.2): resources had no state. */
-interface IslandDocumentV1 extends Omit<IslandDocument, 'schemaVersion' | 'resources'> {
+/** Schema version 1 (lot 2.2): resources had no state, and there was no soil nor crop. */
+interface IslandDocumentV1 extends Omit<IslandDocument, 'schemaVersion' | 'resources' | 'soil' | 'crops'> {
   readonly schemaVersion: 1;
   readonly resources: readonly PlacedThing[];
 }
@@ -15,6 +15,8 @@ type Migration = (doc: Record<string, unknown>) => Record<string, unknown>;
 const MIGRATIONS: readonly Migration[] = [
   // 1 → 2: resources gain a state (hits, regrowth); a version 1 resource is simply standing, untouched.
   (doc) => ({ ...(doc as unknown as IslandDocumentV1), schemaVersion: 2 }),
+  // 2 → 3: tilled soil and crops arrive; an island of version 2 has neither yet.
+  (doc) => ({ ...doc, schemaVersion: 3, soil: [], crops: [] }),
 ];
 
 export class IslandMigrationError extends Error {

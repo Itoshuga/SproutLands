@@ -1,6 +1,7 @@
 // The island state document (data model §3): terrain modules, spawn, dock, natural resources and sea decor.
 // Schema version 2 (lot 3.1) gives resources a state: hits taken, and the server time they grow back at
-// while they are gone. Older documents are brought up to date by pure migrations (migrations.ts).
+// while they are gone. Version 3 (lot 3.4) adds the tilled soil and the crops. Older documents are
+// brought up to date by pure migrations (migrations.ts).
 // `validateIslandDocument` enforces the joining rules that keep shores coherent.
 import {
   IslandTerrain,
@@ -49,7 +50,22 @@ export interface ResourceThing extends PlacedThing {
 /** Whether a resource stands on the island (it is not waiting to grow back). */
 export const isPresent = (thing: ResourceThing): boolean => thing.regrowAt === undefined;
 
-export const ISLAND_SCHEMA_VERSION = 2;
+/** A tilled tile, watered until a server time (milliseconds since the epoch). */
+export interface SoilTile extends TilePoint {
+  readonly wateredUntil?: number;
+}
+
+/**
+ * A crop on a tilled tile. Its growth is counted, not simulated: `progressMs` grown by `progressAt`
+ * (server time), and it keeps growing from then while its soil is watered (rules/farming.ts). Dry soil
+ * pauses it; nothing ever dies of an absence.
+ */
+export interface CropThing extends PlacedThing {
+  readonly progressMs: number;
+  readonly progressAt: number;
+}
+
+export const ISLAND_SCHEMA_VERSION = 3;
 
 export interface IslandDocument {
   readonly schemaVersion: typeof ISLAND_SCHEMA_VERSION;
@@ -61,6 +77,8 @@ export interface IslandDocument {
   readonly resources: readonly ResourceThing[];
   /** Purely visual elements on the water around the island. */
   readonly decor: readonly PlacedThing[];
+  readonly soil: readonly SoilTile[];
+  readonly crops: readonly CropThing[];
 }
 
 /** What validation needs to know about a definition (from @cozy/content). */
@@ -217,6 +235,37 @@ export function validateIslandDocument(doc: IslandDocument, catalog: PlacementCa
         }
       }
     }
+  }
+
+  // Soil: on grass, one per tile, never under a resource (standing or growing back) nor in the sea.
+  const soilAt = new Set<string>();
+  const reserved = new Set(blocked.keys());
+  for (const thing of doc.resources) {
+    const rule = catalog(thing.def);
+    if (rule) for (const t of footprintTiles(thing, rule)) reserved.add(`${t.x},${t.y}`);
+  }
+  for (const tile of doc.soil) {
+    const at = `${tile.x},${tile.y}`;
+    if (soilAt.has(at)) problems.push(`soil ${at}: twice`);
+    soilAt.add(at);
+    if (!terrain.has('grass', tile.x, tile.y)) problems.push(`soil ${at}: not on grass`);
+    if (reserved.has(at)) problems.push(`soil ${at}: under a resource`);
+    if (tile.wateredUntil !== undefined && !Number.isSafeInteger(tile.wateredUntil))
+      problems.push(`soil ${at}: invalid watering`);
+  }
+  // Crops: known definitions, on tilled soil, one per tile, with a growth that makes sense.
+  const cropAt = new Set<string>();
+  for (const crop of doc.crops) {
+    const at = `${crop.x},${crop.y}`;
+    const label = `crop ${crop.id} (${crop.def})`;
+    if (ids.has(crop.id)) problems.push(`${label}: duplicate id`);
+    ids.add(crop.id);
+    if (!catalog(crop.def)) problems.push(`${label}: unknown definition`);
+    if (!soilAt.has(at)) problems.push(`${label}: not on tilled soil`);
+    if (cropAt.has(at)) problems.push(`${label}: another crop at ${at}`);
+    cropAt.add(at);
+    if (!(Number.isFinite(crop.progressMs) && crop.progressMs >= 0) || !Number.isSafeInteger(crop.progressAt))
+      problems.push(`${label}: invalid growth`);
   }
 
   // Spawn: open land, so that a player never arrives inside a tree.

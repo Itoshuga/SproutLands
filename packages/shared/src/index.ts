@@ -1,5 +1,6 @@
 export { BLOB_MASKS, blobMaskAt, NEIGHBOUR, NEIGHBOUR_OFFSETS, reduceBlobMask } from './terrain/blob-autotile.ts';
 export {
+  type CropThing,
   DECOR_REACH,
   DOCK_WATER_TILES,
   type Facing,
@@ -13,6 +14,7 @@ export {
   type PlacementCatalog,
   type PlacementRule,
   type ResourceThing,
+  type SoilTile,
   type TilePoint,
   validateIslandDocument,
 } from './island/document.ts';
