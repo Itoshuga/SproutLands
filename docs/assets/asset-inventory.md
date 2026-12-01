@@ -126,6 +126,7 @@ Le personnage est un petit chat (« Teemo » dans les noms de fichiers de l'inte
 
 | Ressource | Contenu |
 |---|---|
+| `Fences.png`, `Chest.png`, `signs.png`, `New tiles/Stone_Ground_Tiles.png` | **Lot 3.6**, objets posés dans le monde. Clôtures : les 4 premières colonnes joignent un poteau à ses voisins (les 16 combinaisons, mesurées sur les pixels des bords), les 4 dernières sont des pièces cassées, non utilisées. Chemin : le sol de pierre des nouvelles tuiles, en *blob* comme le terrain, car les pas japonais de `Stone_Path.png` débordent de leurs cases. Coffre : ouverture en 5 images, avec un temps d'anticipation (écrasé). Panneau : le panneau vierge |
 | `Tilesets/Building parts/Wooden_House_Walls/Roof_Tilset` | Maison en bois modulaire (murs, toit, cheminée) |
 | `door animation sprites`, `Mailbox Animation Frames` (71 images dans la source) | Portes et boîte aux lettres animées |
 | `Basic_Furniture`, `Early Access/.../new Wooden Furniture` | Lits, tables, chaises, horloges, tapis, plantes, tableaux, en plusieurs essences |
