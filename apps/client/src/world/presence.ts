@@ -7,6 +7,7 @@ import {
   type Body,
   type CharacterAction,
   type CollisionMap,
+  collides,
   collisionsOf,
   type Direction,
   facingTile,
@@ -151,6 +152,14 @@ export class Presence {
   /** The player's predicted position, or undefined before the first state. */
   get localBody(): Body | undefined {
     return this.#local?.body;
+  }
+
+  /** Whether a character's feet are on a tile now (the player's or another's): a blocking object never goes there. */
+  isOccupied(x: number, y: number): boolean {
+    const tile: CollisionMap = { isBlocked: (tx, ty) => tx === x && ty === y };
+    const now = performance.now();
+    const bodies = [this.#local?.body, ...[...this.#remotes.values()].map((remote) => remote.sample(now))];
+    return bodies.some((body) => body !== undefined && collides(tile, body.x, body.y));
   }
 
   /** Where picked things fly to: the middle of the player's character, in world source pixels. */

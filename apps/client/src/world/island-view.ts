@@ -23,6 +23,7 @@ import type { GameAssets } from '../assets.ts';
 import type { GameStage } from '../stage.ts';
 import { Camera, contains, expandView, overlaps, type ViewRect } from './camera.ts';
 import { FarmLayer } from './farm.ts';
+import { ObjectLayer } from './objects.ts';
 import { anchorOf, ResourceLayer } from './resources.ts';
 import { WaterLife } from './water-life.ts';
 
@@ -42,6 +43,8 @@ export interface IslandView {
   readonly resources: ResourceLayer;
   /** Tilled soil and crops, as the server shows them. */
   readonly farm: FarmLayer;
+  /** Placed objects (the workbench, fences, paths, signs, chests), as the server shows them. */
+  readonly objects: ObjectLayer;
   destroy(): void;
 }
 
@@ -78,7 +81,8 @@ export function mountIsland(
   things.sortableChildren = true;
   const overlay = new Container();
   const farm = new FarmLayer(assets, content, things);
-  root.addChild(ocean, water.container, ground, farm.soil, things, overlay);
+  const objects = new ObjectLayer(assets, content, things);
+  root.addChild(ocean, water.container, ground, farm.soil, objects.flat, things, overlay);
   stage.world.addChild(root);
 
   // Terrain, bottom layer first.
@@ -123,13 +127,8 @@ export function mountIsland(
     things.addChild(anchored(assets, decor.sprite, at.x, at.y));
   }
 
-  // Placed objects (the workbench), anchored at the bottom-centre of their footprint like the resources.
-  for (const thing of island.objects) {
-    const station = content.stations.get(thing.def);
-    if (!station) continue;
-    const at = anchorOf(thing.x, thing.y, station.footprint.width);
-    things.addChild(anchored(assets, station.sprite, at.x, at.y));
-  }
+  // Placed objects, as the document has them until the server shows them (lots 3.5 and 3.6).
+  objects.sync(island.objects, true);
 
   // Dock: the pier starts on the first water tile beyond the dock tile; the boat waits beside its end.
   const [fx] = FACING_STEP[island.dock.facing];
@@ -188,6 +187,7 @@ export function mountIsland(
     const reach = expandView(prepared, 48);
     for (const thing of things.children) thing.visible = contains(reach, thing.x, thing.y);
     farm.cull(prepared);
+    objects.cull(prepared);
   };
 
   // The camera rests on the centre of the land.
@@ -209,6 +209,7 @@ export function mountIsland(
     water.update(ticker);
     resources.update(ticker.deltaMS);
     farm.update(ticker.deltaMS);
+    objects.update(ticker.deltaMS);
     arrival = false; // the render of this first frame builds every chunk's cache
     elapsed += ticker.deltaMS;
     const next = Math.floor(elapsed / oceanAnimation.animation.frameMs) % oceanAnimation.frames.length;
@@ -225,9 +226,11 @@ export function mountIsland(
     overlay,
     resources,
     farm,
+    objects,
     destroy() {
       resources.destroy();
       farm.destroy();
+      objects.destroy();
       stage.app.ticker.remove(tick);
       unsubscribe();
       root.destroy({ children: true });

@@ -19,6 +19,7 @@ import { GameStage } from './stage.ts';
 import { Button } from './ui/kit.ts';
 import { MenuPanel } from './ui/menu-panel.ts';
 import type { ShownCrop, ShownSoil } from './world/farm.ts';
+import type { ShownObject } from './world/objects.ts';
 import { type IslandView, mountIsland } from './world/island-view.ts';
 import { SILENT, SoundBoard, type Sounds } from './audio/sound-board.ts';
 import { SLOT_ACTIONS } from './input/keyboard.ts';
@@ -192,6 +193,7 @@ async function enterIsland(game: Game, player: Player): Promise<void> {
       mine: string;
       resources?: readonly ShownResource[];
       farm?: { soil: readonly ShownSoil[]; crops: readonly ShownCrop[] };
+      objects?: readonly ShownObject[];
       slots?: readonly Slot[];
     };
     leave: () => Promise<void>;
@@ -233,6 +235,10 @@ async function enterIsland(game: Game, player: Player): Promise<void> {
     onFarm(soil, crops) {
       visit.latest = { ...visit.latest, farm: { soil, crops } };
       visit.actions?.setFarm(soil, crops);
+    },
+    onObjects(objects) {
+      visit.latest = { ...visit.latest, objects };
+      visit.actions?.setObjects(objects);
     },
     onInventory(slots) {
       visit.latest = { ...visit.latest, slots };
@@ -365,6 +371,7 @@ async function enterIsland(game: Game, player: Player): Promise<void> {
   actions.onSlots(actions.slots, actions.selected);
   if (visit.latest.resources) actions.setResources(visit.latest.resources);
   if (visit.latest.farm) actions.setFarm(visit.latest.farm.soil, visit.latest.farm.crops);
+  if (visit.latest.objects) actions.setObjects(visit.latest.objects);
   if (visit.latest.slots) actions.setSlots(visit.latest.slots);
   const leaveButton = new Button(game.assets, t('island.leave'), 70, () => void session.leave().then(() => end()));
   visit.leaveButton = leaveButton;

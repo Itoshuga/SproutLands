@@ -30,6 +30,7 @@ import {
   type ResultMessage,
 } from '@cozy/shared';
 import type { ShownCrop, ShownSoil } from '../world/farm.ts';
+import type { ShownObject } from '../world/objects.ts';
 import type { ShownResource } from '../world/resources.ts';
 import { DelayLine, netConditionsFromUrl } from './net-conditions.ts';
 
@@ -56,6 +57,8 @@ export interface IslandSessionEvents {
   onResources(resources: readonly ShownResource[]): void;
   /** The tilled soil and the crops as the server shows them, each time something there changes. */
   onFarm(soil: readonly ShownSoil[], crops: readonly ShownCrop[]): void;
+  /** The placed objects as the server shows them, each time one is placed or taken. */
+  onObjects(objects: readonly ShownObject[]): void;
   /** The player's own slots, after joining and after each change. */
   onInventory(slots: readonly Slot[]): void;
   /** The answer to a use request. */
@@ -181,12 +184,14 @@ export async function joinIsland(
   const transmit = (send: () => void): void => (outgoing ? outgoing.push(send) : sendNow(send));
   let resourcesKey = '';
   let farmVersion = -1;
+  let objectsKey = '';
 
   const watch = (current: Room): Promise<IslandDocument> => {
     room = current;
     connected = true;
     resourcesKey = '';
     farmVersion = -1;
+    objectsKey = '';
     current.onStateChange(
       (state: {
         players?: StatePlayers;
@@ -194,6 +199,7 @@ export async function joinIsland(
         soil?: StateMap<boolean>;
         crops?: StateMap<StateCrop>;
         farmVersion?: number;
+        objects?: StateMap<{ readonly def: string; readonly x: number; readonly y: number }>;
       }) => {
         const characters = new Map<string, PresentCharacter>();
         state.players?.forEach((value, key) => characters.set(key, characterOf(value)));
@@ -221,6 +227,14 @@ export async function joinIsland(
             crops.push({ id: key, def: c.def, ...tileOf(key), stage: c.stage, ripe: c.ripe }),
           );
           receive(() => events.onFarm(soil, crops));
+        }
+        // Placed objects: a few hundred at most, told only when one changed.
+        const objects: ShownObject[] = [];
+        state.objects?.forEach((o, id) => objects.push({ id, def: o.def, x: o.x, y: o.y }));
+        const placed = objects.map((o) => `${o.id}:${o.def}:${o.x}:${o.y}`).join();
+        if (placed !== objectsKey) {
+          objectsKey = placed;
+          receive(() => events.onObjects(objects));
         }
       },
     );

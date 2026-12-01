@@ -1,0 +1,268 @@
+// Placed objects (lots 3.5 and 3.6): the workbench, and what players place: fences joined to their
+// neighbours, paved paths, signs and chests. Objects that stand are depth-sorted with everything else;
+// paths lie flat under them, drawn once per module (module-cache.ts). An object is shown by its definition
+// and its tile, not its identifier: the one the player's action predicts and the one the server then
+// confirms (under another identifier) are the same on screen. Changes that come from the server (other
+// players) are reported, so that they can be seen and heard. A ghost shows where the held object would go.
+import type { Content, ObjectLook } from '@cozy/content';
+import { blobMaskAt, TILE } from '@cozy/shared';
+import { AnimatedSprite, type Container, Sprite } from 'pixi.js';
+import type { GameAssets } from '../assets.ts';
+import type { ViewRect } from './camera.ts';
+import { ModuleCache, moduleOf } from './module-cache.ts';
+import { anchorOf } from './resources.ts';
+
+export interface ShownObject {
+  readonly id: string;
+  readonly def: string;
+  readonly x: number;
+  readonly y: number;
+}
+
+type Point = { readonly x: number; readonly y: number };
+
+/** What changed among the objects, from the server (another player placed or took one). */
+export interface ObjectEvents {
+  placed(def: string, at: Point): void;
+  removed(def: string, at: Point): void;
+}
+
+interface Kind {
+  readonly look: ObjectLook;
+  readonly width: number;
+}
+
+interface Standing {
+  readonly object: ShownObject;
+  readonly sprite: Sprite;
+  readonly at: Point;
+  hop: number;
+}
+
+/** A placed object hops when it appears: two pixels up and back, whole pixels only. */
+const HOP_MS = 200;
+const GHOST_VALID = { alpha: 0.7, tint: 0xffffff } as const;
+/** Not there: fainter, and reddened (the fainter look says it without the colour). */
+const GHOST_INVALID = { alpha: 0.35, tint: 0xff9a8a } as const;
+
+const keyOf = (o: { def: string; x: number; y: number }): string => `${o.def}@${o.x},${o.y}`;
+
+export class ObjectLayer {
+  /** Paths: under everything that stands. */
+  readonly flat: Container;
+  events: ObjectEvents | undefined;
+  readonly #assets: GameAssets;
+  readonly #content: Content;
+  readonly #things: Container;
+  readonly #cache = new ModuleCache();
+  readonly #reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  readonly #standing = new Map<string, Standing>();
+  /** Flat objects (paths) by tile key, and objects of every kind by key. */
+  #flat = new Map<string, ShownObject>();
+  #all = new Map<string, ShownObject>();
+  #ids = new Map<string, string>();
+  #ghost: Sprite | undefined;
+  #ghostKey = '';
+
+  constructor(assets: GameAssets, content: Content, things: Container) {
+    this.#assets = assets;
+    this.#content = content;
+    this.#things = things;
+    this.flat = this.#cache.container;
+  }
+
+  /** The objects as the server shows them, or as predicted (`quiet`: no events, the action plays its own). */
+  sync(objects: readonly ShownObject[], quiet = false): void {
+    const events = quiet ? undefined : this.events;
+    const next = new Map(objects.map((o) => [keyOf(o), o]));
+    this.#ids = new Map(objects.map((o) => [o.id, keyOf(o)]));
+    const before = this.#all;
+    this.#all = next;
+    const added = [...next.values()].filter((o) => !before.has(keyOf(o)));
+    const gone = [...before.values()].filter((o) => !next.has(keyOf(o)));
+    if (added.length === 0 && gone.length === 0) return;
+    // Paths: the modules around every path added or gone are drawn again.
+    const dirtyModules = new Set<string>();
+    const connected = new Set<string>(); // defs joined to neighbours whose tiles changed
+    for (const object of [...added, ...gone]) {
+      const kind = this.#kind(object.def);
+      if (!kind) continue;
+      if (kind.look.kind === 'blob') {
+        for (let dy = -1; dy <= 1; dy++)
+          for (let dx = -1; dx <= 1; dx++) dirtyModules.add(moduleOf(object.x + dx, object.y + dy));
+      }
+      if (kind.look.kind === 'connected') connected.add(object.def);
+    }
+    this.#flat = new Map(
+      [...next.values()].filter((o) => this.#kind(o.def)?.look.kind === 'blob').map((o) => [`${o.x},${o.y}`, o]),
+    );
+    for (const object of gone) {
+      const shown = this.#standing.get(keyOf(object));
+      if (shown) {
+        shown.sprite.destroy();
+        this.#standing.delete(keyOf(object));
+      }
+      events?.removed(object.def, this.#anchor(object));
+    }
+    for (const object of added) {
+      const kind = this.#kind(object.def);
+      if (!kind || kind.look.kind === 'blob') {
+        events?.placed(object.def, this.#anchor(object));
+        continue;
+      }
+      const sprite = this.#sprite(object, kind);
+      this.#things.addChild(sprite);
+      this.#standing.set(keyOf(object), { object, sprite, at: { x: sprite.x, y: sprite.y }, hop: 0 });
+      if (events) {
+        events.placed(object.def, this.#anchor(object));
+        this.hop(object.id);
+      }
+    }
+    // Fences: every one of a changed kind takes the tile its neighbours call for (a handful per island).
+    for (const shown of this.#standing.values()) {
+      const kind = this.#kind(shown.object.def);
+      if (kind?.look.kind === 'connected' && connected.has(shown.object.def)) {
+        shown.sprite.texture = this.#assets.texture(this.#connectedFrame(shown.object, kind.look));
+      }
+    }
+    for (const key of dirtyModules) this.#drawModule(key);
+  }
+
+  /** Where an object stands (its anchor), for effects. */
+  position(id: string): Point | undefined {
+    const key = this.#ids.get(id);
+    const object = key ? this.#all.get(key) : undefined;
+    return object && this.#anchor(object);
+  }
+
+  /** An object appears with a little hop. */
+  hop(id: string): void {
+    const key = this.#ids.get(id);
+    const shown = key ? this.#standing.get(key) : undefined;
+    if (shown && !this.#reducedMotion) shown.hop = HOP_MS;
+  }
+
+  /**
+   * The ghost of the held object at a tile, solid enough when it can go there, faint and reddened when it
+   * cannot; `def` undefined hides it.
+   */
+  preview(def: string | undefined, x = 0, y = 0, valid = true): void {
+    const kind = def ? this.#kind(def) : undefined;
+    if (!def || !kind) {
+      if (this.#ghost) this.#ghost.visible = false;
+      return;
+    }
+    const key = `${def}@${x},${y}:${valid}`;
+    if (this.#ghost && key === this.#ghostKey) {
+      this.#ghost.visible = true;
+      return;
+    }
+    this.#ghostKey = key;
+    this.#ghost?.destroy();
+    const object = { id: 'ghost', def, x, y };
+    this.#ghost =
+      kind.look.kind === 'blob'
+        ? this.#flatSprite(
+            object,
+            kind.look.tileset,
+            (tx, ty) => (tx === x && ty === y) || this.#flat.has(`${tx},${ty}`),
+          )
+        : this.#sprite(object, kind, true);
+    const style = valid ? GHOST_VALID : GHOST_INVALID;
+    this.#ghost.alpha = style.alpha;
+    this.#ghost.tint = style.tint;
+    this.#things.addChild(this.#ghost);
+  }
+
+  update(frameMs: number): void {
+    for (const shown of this.#standing.values()) {
+      if (shown.hop <= 0) continue;
+      shown.hop = Math.max(0, shown.hop - frameMs);
+      const t = 1 - shown.hop / HOP_MS;
+      shown.sprite.y = shown.at.y - Math.round(Math.sin(Math.PI * t) * 2);
+    }
+  }
+
+  cull(prepared: ViewRect): void {
+    this.#cache.cull(prepared);
+  }
+
+  #kind(def: string): Kind | undefined {
+    const station = this.#content.stations.get(def);
+    if (station) return { look: { kind: 'sprite', sprite: station.sprite }, width: station.footprint.width };
+    const object = this.#content.objects.get(def);
+    return object && { look: object.look, width: object.footprint.width };
+  }
+
+  /** The anchor of an object: the bottom centre of its footprint. */
+  #anchor(object: ShownObject): Point {
+    return anchorOf(object.x, object.y, this.#kind(object.def)?.width ?? 1);
+  }
+
+  /** A standing object's sprite: anchored by its pivot, or a joined tile, depth-sorted by its base. */
+  #sprite(object: ShownObject, kind: Kind, ghost = false): Sprite {
+    const look = kind.look;
+    if (look.kind === 'connected') {
+      const sprite = new Sprite(this.#assets.texture(this.#connectedFrame(object, look, ghost)));
+      sprite.position.set(object.x * TILE, object.y * TILE);
+      sprite.zIndex = ((object.y + 1) * TILE - 1) * 1000 + object.x * TILE + TILE / 2;
+      return sprite;
+    }
+    const frames =
+      look.kind === 'chest'
+        ? (this.#assets.atlas.animations[look.animation]?.frames ?? [])
+        : look.kind === 'sprite'
+          ? [look.sprite]
+          : [];
+    const sprite =
+      look.kind === 'chest' ? new AnimatedSprite(frames.map((f) => this.#assets.texture(f))) : new Sprite();
+    if (look.kind !== 'chest' && frames[0]) sprite.texture = this.#assets.texture(frames[0]);
+    const frame = frames[0] ? this.#assets.atlas.frames[frames[0]] : undefined;
+    if (frame) sprite.anchor.set(frame.pivotX / frame.w, frame.pivotY / frame.h);
+    const at = anchorOf(object.x, object.y, kind.width);
+    sprite.position.set(at.x, at.y);
+    sprite.zIndex = at.y * 1000 + at.x;
+    return sprite;
+  }
+
+  /** The tile of a joined object (a fence) from which of its four neighbours are of its kind. */
+  #connectedFrame(object: ShownObject, look: Extract<ObjectLook, { kind: 'connected' }>, ghost = false): string {
+    const same = (x: number, y: number): boolean => {
+      const other = this.#all.get(`${object.def}@${x},${y}`);
+      return other !== undefined || (ghost && x === object.x && y === object.y);
+    };
+    const mask =
+      (same(object.x, object.y - 1) ? 1 : 0) |
+      (same(object.x + 1, object.y) ? 2 : 0) |
+      (same(object.x, object.y + 1) ? 4 : 0) |
+      (same(object.x - 1, object.y) ? 8 : 0);
+    return `${look.tileset}#${look.frames[mask] ?? look.frames[0] ?? 0}`;
+  }
+
+  /** A flat tile (a path) chosen by its 8 neighbours from its tileset's blob table, placed in world pixels. */
+  #flatSprite(object: ShownObject, tileset: string, isPath: (x: number, y: number) => boolean): Sprite {
+    const blob = this.#assets.atlas.tilesets[tileset]?.blob ?? {};
+    const frame = blob[String(blobMaskAt(isPath, object.x, object.y))]?.[0] ?? blob['0']?.[0] ?? '';
+    const sprite = new Sprite(this.#assets.texture(frame));
+    sprite.position.set(object.x * TILE, object.y * TILE);
+    return sprite;
+  }
+
+  #drawModule(key: string): void {
+    const isPath = (x: number, y: number): boolean => this.#flat.has(`${x},${y}`);
+    const sprites: Sprite[] = [];
+    for (const object of this.#flat.values()) {
+      if (moduleOf(object.x, object.y) !== key) continue;
+      const look = this.#kind(object.def)?.look;
+      if (look?.kind === 'blob') sprites.push(this.#flatSprite(object, look.tileset, isPath));
+    }
+    this.#cache.redraw(key, sprites);
+  }
+
+  destroy(): void {
+    for (const shown of this.#standing.values()) shown.sprite.destroy();
+    this.#standing.clear();
+    this.#ghost?.destroy();
+    this.#cache.destroy();
+  }
+}

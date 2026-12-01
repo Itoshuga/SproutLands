@@ -8,6 +8,7 @@
 // top of the server's field until the server's field shows it too, or until the server refuses it.
 import { gameCatalog, type Content } from '@cozy/content';
 import {
+  canPlace,
   collisionsOf,
   craft,
   type CraftRequest,
@@ -35,6 +36,7 @@ import type { GameStage } from '../stage.ts';
 import type { IslandView } from './island-view.ts';
 import type { Sounds } from '../audio/sound-board.ts';
 import { cropAnchor, type ShownCrop, type ShownSoil, tileCentre } from './farm.ts';
+import type { ShownObject } from './objects.ts';
 import { CHIPS, DIRT, LEAVES, Particles, SPARKLE, WATER, WOOD } from './particles.ts';
 import { Pickups } from './pickups.ts';
 import type { Presence } from './presence.ts';
@@ -50,13 +52,13 @@ interface Pending {
   readonly hidden?: string;
 }
 
-/** A change of the field shown before the server's field shows it. */
-interface FarmPrediction {
+/** A change shown before the server shows it (of the field, or of the placed objects). */
+interface FarmPrediction<T = ShownCrop> {
   readonly since: number;
-  /** The field with this change made. */
-  apply(soil: ShownSoil[], crops: ShownCrop[]): void;
-  /** The server's field shows it already. */
-  shown(soil: readonly ShownSoil[], crops: readonly ShownCrop[]): boolean;
+  /** The field (or the objects) with this change made. */
+  apply(soil: ShownSoil[], items: T[]): void;
+  /** The server shows it already. */
+  shown(soil: readonly ShownSoil[], items: readonly T[]): boolean;
 }
 
 /** A prediction the server has not shown after this long is dropped (lost, or refused unseen). */
@@ -64,7 +66,15 @@ const FARM_PREDICTION_MS = 4000;
 const NEVER = Number.MAX_SAFE_INTEGER;
 
 /** Refusals the player should notice (the others mean "nothing to do there"). */
-export type Refusal = 'inventory-full' | 'wrong-tool' | 'too-fast' | 'not-allowed' | 'missing-inputs' | 'out-of-reach';
+export type Refusal =
+  | 'inventory-full'
+  | 'wrong-tool'
+  | 'too-fast'
+  | 'not-allowed'
+  | 'missing-inputs'
+  | 'out-of-reach'
+  | 'occupied'
+  | 'not-empty';
 const REFUSALS: ReadonlySet<string> = new Set<Refusal>([
   'inventory-full',
   'wrong-tool',
@@ -72,6 +82,8 @@ const REFUSALS: ReadonlySet<string> = new Set<Refusal>([
   'not-allowed',
   'missing-inputs',
   'out-of-reach',
+  'occupied',
+  'not-empty',
 ]);
 
 export class ActionController {
@@ -91,6 +103,11 @@ export class ActionController {
   #confirmed: readonly Slot[] = emptySlots();
   readonly #farmPredictions = new Map<string, FarmPrediction>();
   #serverSoil: readonly ShownSoil[] = [];
+  /** Placed objects as the server shows them, and the player's changes not shown by it yet (lot 3.6). */
+  #serverObjects: readonly ShownObject[] = [];
+  readonly #objectPredictions = new Map<string, FarmPrediction<ShownObject>>();
+  #preview = { key: '', valid: false, at: 0 };
+  #previewIsland: IslandDocument | undefined;
   #serverCrops: readonly ShownCrop[] = [];
   readonly #listeners: (() => void)[] = [];
   #island: IslandDocument;
@@ -140,6 +157,7 @@ export class ActionController {
           selected: number;
           field: { soil: readonly ShownSoil[]; crops: readonly ShownCrop[] };
           crafts: number;
+          objects: readonly ShownObject[];
         };
       };
       dev.__cozyActions = () => ({
@@ -148,6 +166,7 @@ export class ActionController {
         selected: this.#selected,
         field: { soil: this.#serverSoil, crops: this.#serverCrops }, // as the server shows it
         crafts: this.#pendingCrafts.size,
+        objects: this.#serverObjects, // as the server shows them
       });
       this.#listeners.push(() => delete dev.__cozyActions);
     }
@@ -181,10 +200,18 @@ export class ActionController {
       return [{ id: c.id, def: c.def, x: c.x, y: c.y, stage: cropStage(rule, progress), ripe: isRipe(rule, progress) }];
     });
     this.#showFarm(true);
+    // Placed objects: others' placing and taking felt as it arrives; the document's until the server's.
+    world.objects.events = {
+      placed: (def, at) => this.#feelPlaced(def, at, 0.6),
+      removed: (def, at) => this.#feelRemoved(def, at, 0.6),
+    };
+    this.#serverObjects = island.objects.map(({ id, def, x, y }) => ({ id, def, x, y }));
+    this.#showObjects(true);
     const tick = (ticker: { deltaMS: number }): void => {
       this.#pickups.update(ticker.deltaMS);
       this.#particles.update(ticker.deltaMS);
       this.#expireFarmPredictions();
+      this.#updatePreview();
     };
     stage.app.ticker.add(tick);
     this.#listeners.push(() => stage.app.ticker.remove(tick));
@@ -254,15 +281,8 @@ export class ActionController {
     const tile = this.#presence.selectedTile;
     const body = this.#presence.localBody;
     if (!tile || !body || this.#presence.paused) return;
-    // A placed object (the workbench) is opened, when within reach; nothing else is done on its tiles.
-    const object = objectAt(this.#island, this.#catalog, tile.x, tile.y);
-    if (object) {
-      if (withinReachOf(body, object, this.#catalog)) this.onStation(object);
-      return;
-    }
     const held = this.#slots[this.#selected];
     const cooldown = (held && this.#catalog.tool(held.item)?.cooldownMs) || HAND_COOLDOWN_MS;
-    if (now - this.#lastActionAt < cooldown) return;
     const request: UseRequest = { id: crypto.randomUUID(), x: tile.x, y: tile.y, slot: this.#selected };
     const predicted = useOnTile(
       {
@@ -273,9 +293,17 @@ export class ActionController {
         now: Date.now(),
         random: () => 0,
         newId: () => crypto.randomUUID(),
+        occupied: (x, y) => this.#presence.isOccupied(x, y),
       },
       request,
     );
+    // A placed object nothing is done to (no tool takes it): it is opened when within reach (workbench, chest).
+    const object = objectAt(this.#island, this.#catalog, tile.x, tile.y);
+    if (object && predicted.outcome === 'nothing') {
+      if (withinReachOf(body, object, this.#catalog)) this.onStation(object);
+      return;
+    }
+    if (now - this.#lastActionAt < cooldown) return;
     // Nothing there to act on: no request at all (the server would say the same).
     if (predicted.outcome === 'nothing' || predicted.outcome === 'out-of-reach' || predicted.outcome === 'invalid') {
       return;
@@ -289,6 +317,22 @@ export class ActionController {
     if (farmChange) {
       this.#farmPredictions.set(request.id, farmChange);
       this.#showFarm(true);
+    }
+    const objectChange = this.#predictObjects(predicted.outcome, predicted.island, object);
+    if (objectChange) {
+      this.#objectPredictions.set(request.id, objectChange);
+      this.#showObjects(true);
+    }
+    if (predicted.outcome === 'placed' && predicted.target) {
+      const def = predicted.island?.objects.find((o) => o.id === predicted.target)?.def;
+      const at = this.#world.objects.position(predicted.target);
+      if (def && at) this.#feelPlaced(def, at, 1);
+      this.#world.objects.hop(predicted.target);
+    }
+    if (predicted.outcome === 'removed' && object) {
+      const at = this.#world.objects.position(object.id) ?? cropAnchor(object.x, object.y);
+      this.#feelRemoved(object.def, at, 1);
+      this.#fly(predicted.gained ?? [], at, false);
     }
     if (predicted.outcome === 'tilled') this.#feelTilled(tileCentre(tile.x, tile.y), 1);
     if (predicted.outcome === 'watered') this.#feelWatered(tileCentre(tile.x, tile.y), 1);
@@ -325,6 +369,9 @@ export class ActionController {
     // A predicted change of the field the server did not make: the field shows the server's again.
     if (pending && message.outcome !== pending.predicted && this.#farmPredictions.delete(message.id)) {
       this.#showFarm(true);
+    }
+    if (pending && message.outcome !== pending.predicted && this.#objectPredictions.delete(message.id)) {
+      this.#showObjects(true);
     }
     // A craft or a move the server did not make: the bag shows what it last confirmed (the server sends the
     // inventory only when it changes).
@@ -364,6 +411,93 @@ export class ActionController {
       if (prediction.shown(soil, crops)) this.#farmPredictions.delete(id);
     }
     this.#showFarm(false);
+  }
+
+  /** The placed objects as the server shows them now: what it shows of the predictions needs them no more. */
+  setObjects(objects: readonly ShownObject[]): void {
+    this.#serverObjects = objects;
+    for (const [id, prediction] of this.#objectPredictions) {
+      if (prediction.shown([], objects)) this.#objectPredictions.delete(id);
+    }
+    this.#showObjects(false);
+  }
+
+  /** The server's objects with the predictions not shown by it yet: drawn, walked into, predicted from. */
+  #showObjects(quiet: boolean): void {
+    const objects = [...this.#serverObjects];
+    for (const prediction of this.#objectPredictions.values()) prediction.apply([], objects);
+    this.#world.objects.sync(objects, quiet);
+    this.#island = { ...this.#island, objects: objects.map(({ id, def, x, y }) => ({ id, def, x, y })) };
+    this.#presence.setCollisionMap(collisionsOf(this.#island, this.#catalog));
+  }
+
+  /** The change an action is predicted to make to the objects, and how to recognise it in the server's. */
+  #predictObjects(
+    outcome: UseOutcome,
+    island: IslandDocument | undefined,
+    object: PlacedThing | undefined,
+  ): FarmPrediction<ShownObject> | undefined {
+    const since = performance.now();
+    const same = (a: { def: string; x: number; y: number }, b: { def: string; x: number; y: number }): boolean =>
+      a.def === b.def && a.x === b.x && a.y === b.y;
+    const placed =
+      outcome === 'placed' ? island?.objects.find((o) => !this.#island.objects.some((p) => p.id === o.id)) : undefined;
+    if (placed) {
+      const shown: ShownObject = { id: placed.id, def: placed.def, x: placed.x, y: placed.y };
+      return {
+        since,
+        apply: (_soil, objects) => {
+          if (!objects.some((o) => same(o, shown))) objects.push(shown);
+        },
+        shown: (_soil, objects) => objects.some((o) => same(o, shown)),
+      };
+    }
+    if (outcome === 'removed' && object) {
+      return {
+        since,
+        apply: (_soil, objects) => {
+          for (let i = objects.length - 1; i >= 0; i--) if (same(objects[i] ?? object, object)) objects.splice(i, 1);
+        },
+        shown: (_soil, objects) => !objects.some((o) => same(o, object)),
+      };
+    }
+    return undefined;
+  }
+
+  /** The ghost of the held object on the selected tile, solid when it can go there (lot 3.6). */
+  #updatePreview(): void {
+    const tile = this.#presence.selectedTile;
+    const held = this.#slots[this.#selected];
+    const def = held ? this.#catalog.placeable(held.item) : undefined;
+    if (!def || !tile || this.#presence.paused) {
+      this.#world.objects.preview(undefined);
+      return;
+    }
+    // Whether it fits is asked again when the tile, the object or the island change, and a few times a second
+    // for the characters walking around.
+    const now = performance.now();
+    const key = `${def}@${tile.x},${tile.y}`;
+    if (key !== this.#preview.key || now - this.#preview.at > 100 || this.#previewIsland !== this.#island) {
+      const valid = canPlace(this.#island, this.#catalog, def, tile.x, tile.y, (x, y) =>
+        this.#presence.isOccupied(x, y),
+      );
+      this.#preview = { key, valid, at: now };
+      this.#previewIsland = this.#island;
+    }
+    this.#world.objects.preview(def, tile.x, tile.y, this.#preview.valid);
+  }
+
+  /** Set down: a puff of earth and a soft knock. */
+  #feelPlaced(_def: string, at: { x: number; y: number }, volume: number): void {
+    this.#particles.burst({ x: at.x, y: at.y - 1 }, DIRT, 4, 0.8);
+    this.#sounds.playOneOf(['sfx.punch.1', 'sfx.punch.2'], { vary: 200, volume: volume * 0.35 });
+  }
+
+  /** Taken back: chips of what it was made of, and a knock. */
+  #feelRemoved(def: string, at: { x: number; y: number }, volume: number): void {
+    const stone = this.#content.objects.get(def)?.removedWith.includes('mine') ?? false;
+    this.#particles.burst({ x: at.x, y: at.y - 4 }, stone ? CHIPS : WOOD, 6, 1.2);
+    this.#sounds.playOneOf(['sfx.punch.5', 'sfx.punch.6'], { vary: 80, volume: volume * 0.6 });
   }
 
   /** The server's field, with the predictions not shown by it yet; the rules predict from it too. */
@@ -447,6 +581,13 @@ export class ActionController {
       expired = true;
     }
     if (expired) this.#showFarm(true);
+    let objectsExpired = false;
+    for (const [id, prediction] of this.#objectPredictions) {
+      if (now - prediction.since < FARM_PREDICTION_MS) continue;
+      this.#objectPredictions.delete(id);
+      objectsExpired = true;
+    }
+    if (objectsExpired) this.#showObjects(true);
   }
 
   /** Each item gained flies to the player, a little apart; the sound comes when the first arrives. */
@@ -521,5 +662,7 @@ export class ActionController {
     this.#particles.destroy();
     this.#world.resources.events = undefined;
     this.#world.farm.events = undefined;
+    this.#world.objects.events = undefined;
+    this.#world.objects.preview(undefined);
   }
 }

@@ -50,5 +50,7 @@
   "workbench.craft": "Fabriquer",
   "workbench.close": "Fermer",
   "workbench.help": "Choisis une recette, puis fabrique-la.",
-  "workbench.crafted": "Fabriqué : {item} ({qty})"
+  "workbench.crafted": "Fabriqué : {item} ({qty})",
+  "action.refused.occupied": "Il n’y a pas la place ici.",
+  "action.refused.not-empty": "Il faut d’abord le vider."
 }

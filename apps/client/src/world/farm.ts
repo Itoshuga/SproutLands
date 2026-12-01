@@ -6,10 +6,11 @@
 // can be seen and heard; the player's own predicted changes are shown quietly (their feedback is played
 // when the action is made).
 import type { Content } from '@cozy/content';
-import { MODULE_SIZE, moduleKey, parseModuleKey, TILE } from '@cozy/shared';
-import { Container, Sprite } from 'pixi.js';
+import { TILE } from '@cozy/shared';
+import { type Container, Sprite } from 'pixi.js';
 import type { GameAssets } from '../assets.ts';
-import { overlaps, type ViewRect } from './camera.ts';
+import type { ViewRect } from './camera.ts';
+import { ModuleCache, moduleOf } from './module-cache.ts';
 import { soilClods, soilFrame } from './soil-tiles.ts';
 
 export interface ShownSoil {
@@ -65,9 +66,11 @@ interface ShownPlant {
 }
 
 export class FarmLayer {
-  /** Under everything that stands: the soil, one cached container per module. */
-  readonly soil = new Container();
+  /** Under everything that stands: the soil, one cached texture per module. */
+  readonly #cache = new ModuleCache();
   events: FarmEvents | undefined;
+  /** The soil's layer, under everything that stands. */
+  readonly soil: Container = this.#cache.container;
   readonly #assets: GameAssets;
   readonly #content: Content;
   readonly #things: Container;
@@ -76,10 +79,6 @@ export class FarmLayer {
   readonly #plants = new Map<string, ShownPlant>();
   /** Soil by tile ("x,y"), wet or not. */
   #wet = new Map<string, boolean>();
-  /** The soil of each module ("mx,my"), in a container cached as a texture. */
-  readonly #modules = new Map<string, { container: Container; left: number; top: number }>();
-  /** Modules drawn again since the last cull. */
-  readonly #fresh = new Set<Container>();
 
   constructor(assets: GameAssets, content: Content, things: Container) {
     this.#assets = assets;
@@ -119,7 +118,7 @@ export class FarmLayer {
     const next = new Map(soil.map((s) => [`${s.x},${s.y}`, s.watered]));
     const dirty = new Set<string>(); // modules
     const touch = (x: number, y: number): void => {
-      dirty.add(moduleKey(Math.floor(x / MODULE_SIZE), Math.floor(y / MODULE_SIZE)));
+      dirty.add(moduleOf(x, y));
     };
     const around = (x: number, y: number): void => {
       for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) touch(x + dx, y + dy);
@@ -143,7 +142,7 @@ export class FarmLayer {
     if (dirty.size === 0) return;
     const tiles = new Map<string, ShownSoil[]>();
     for (const s of soil) {
-      const key = moduleKey(Math.floor(s.x / MODULE_SIZE), Math.floor(s.y / MODULE_SIZE));
+      const key = moduleOf(s.x, s.y);
       if (!dirty.has(key)) continue;
       const list = tiles.get(key) ?? [];
       list.push(s);
@@ -155,48 +154,23 @@ export class FarmLayer {
 
   /** The soil of one module, drawn into its cached texture. */
   #drawModule(key: string, tiles: readonly ShownSoil[], isTilled: (x: number, y: number) => boolean): void {
-    let module = this.#modules.get(key);
-    if (tiles.length === 0) {
-      module?.container.destroy({ children: true });
-      this.#modules.delete(key);
-      return;
-    }
-    const at = parseModuleKey(key);
-    if (!at) return;
-    const left = at.mx * MODULE_SIZE * TILE;
-    const top = at.my * MODULE_SIZE * TILE;
-    if (module) module.container.removeChildren().forEach((child) => child.destroy());
-    else {
-      module = { container: new Container(), left, top };
-      module.container.position.set(left, top);
-      this.soil.addChild(module.container);
-      this.#modules.set(key, module);
-    }
+    const sprites: Sprite[] = [];
     for (const tile of tiles) {
       const frame = soilFrame(isTilled, tile.x, tile.y);
       const clods = soilClods(frame, tile.x, tile.y);
       for (const layer of clods ? [frame, clods] : [frame]) {
         const sprite = new Sprite(this.#assets.texture(layer));
-        sprite.position.set(tile.x * TILE - left, tile.y * TILE - top);
+        sprite.position.set(tile.x * TILE, tile.y * TILE);
         sprite.tint = tile.watered ? WET : DRY;
-        module.container.addChild(sprite);
+        sprites.push(sprite);
       }
     }
-    if (module.container.isCachedAsTexture) module.container.updateCacheTexture();
-    else module.container.cacheAsTexture({ scaleMode: 'nearest', resolution: 1, antialias: false });
-    this.#fresh.add(module.container);
+    this.#cache.redraw(key, sprites);
   }
 
-  /**
-   * Only the modules whose soil lies in the prepared viewport are in the scene; one drawn again is shown for
-   * a frame wherever it is, so that its cached texture is ready before it comes into view.
-   */
+  /** Only the modules whose soil lies in the prepared viewport are in the scene (module-cache.ts). */
   cull(prepared: ViewRect): void {
-    const span = MODULE_SIZE * TILE;
-    for (const { container, left, top } of this.#modules.values()) {
-      container.visible = this.#fresh.has(container) || overlaps(prepared, left, top, span, span);
-    }
-    this.#fresh.clear();
+    this.#cache.cull(prepared);
   }
 
   #syncCrops(crops: readonly ShownCrop[], events: FarmEvents | undefined): void {
@@ -245,8 +219,6 @@ export class FarmLayer {
   destroy(): void {
     for (const plant of this.#plants.values()) plant.sprite.destroy();
     this.#plants.clear();
-    this.#modules.clear();
-    this.#fresh.clear();
-    this.soil.destroy({ children: true });
+    this.#cache.destroy();
   }
 }
