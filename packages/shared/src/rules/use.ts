@@ -14,6 +14,7 @@ import {
   type SoilTile,
 } from '../island/document.ts';
 import { IslandTerrain } from '../island/terrain.ts';
+import { objectAt, type RecipeRule } from './craft.ts';
 import { cropProgress, type CropRule, isRipe, settleCrop } from './farming.ts';
 import {
   addItem,
@@ -57,6 +58,7 @@ export interface GameCatalog {
   cropOfSeed(item: string): string | undefined;
   /** How long a watering keeps the soil wet (server time). */
   readonly waterLastsMs: number;
+  recipe(id: string): RecipeRule | undefined;
 }
 
 /** The tool action each harvesting tool stands for. */
@@ -135,7 +137,11 @@ export function useOnTile(context: UseContext, request: UseRequest): UseResult {
   if (!Number.isInteger(slot) || slot < 0 || slot >= HOTBAR_SLOTS) return { outcome: 'invalid' };
   if (!withinReach(body, { x, y })) return { outcome: 'out-of-reach' };
   const target = resourceAt(island, catalog, x, y);
-  if (!target) return useOnGround(context, request);
+  if (!target) {
+    // A placed object (the workbench) is opened by the client, not used: nothing to do on its tiles.
+    if (objectAt(island, catalog, x, y)) return { outcome: 'nothing' };
+    return useOnGround(context, request);
+  }
   const rule = catalog.harvest(target.def);
   if (!rule) return { outcome: 'nothing' };
 
@@ -252,10 +258,11 @@ export function terrainOf(island: IslandDocument): IslandTerrain {
   return terrain;
 }
 
-/** Grass not tilled yet, and free of any resource (standing or growing back). */
+/** Grass not tilled yet, and free of any resource (standing or growing back) and of any object. */
 export function tillable(island: IslandDocument, catalog: GameCatalog, x: number, y: number): boolean {
   if (!terrainOf(island).has('grass', x, y)) return false;
   if (island.soil.some((s) => s.x === x && s.y === y)) return false;
+  if (objectAt(island, catalog, x, y)) return false;
   return !island.resources.some((thing) => {
     const rule = catalog.placement(thing.def);
     return rule !== undefined && footprintTiles(thing, rule).some((t) => t.x === x && t.y === y);

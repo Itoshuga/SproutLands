@@ -41,6 +41,7 @@ export {
 export { type BlobTable, planTerrain, type TerrainTile, VARIANT_SHARE } from './island/terrain-plan.ts';
 export { NAME_ALPHABET, NAME_LIMITS, type NameKind, type NameProblem, nameProblem, normalizeName } from './names.ts';
 export {
+  CRAFT_MESSAGE,
   GAME_CODES,
   GAME_PATH,
   ISLAND_MESSAGE,
@@ -50,6 +51,7 @@ export {
   type InventoryMessage,
   MOVE_MESSAGE,
   type MoveMessage,
+  parseCraftRequest,
   parseMoveMessage,
   parseUseRequest,
   USE_MESSAGE,
@@ -120,4 +122,14 @@ export {
   useOnTile,
 } from './rules/use.ts';
 export { cropProgress, type CropRule, cropStage, isRipe, settleCrop } from './rules/farming.ts';
+export {
+  craft,
+  type CraftContext,
+  type CraftOutcome,
+  type CraftRequest,
+  type CraftResult,
+  objectAt,
+  type RecipeRule,
+  withinReachOf,
+} from './rules/craft.ts';
 export { provideObjects } from './island/objects.ts';

@@ -1,0 +1,90 @@
+// Crafting (lot 3.5): a recipe made at a station of the island, at once and whole. Its inputs are taken
+// and its outputs given in one step, or nothing changes: never a partial craft. The server applies it with
+// its own position of the character, and records the request with the character, saved with the island:
+// a request sent again (after a timeout, a reconnection or a crash) is never applied twice. The client asks
+// the same question to show the result at once.
+import { footprintTiles, type IslandDocument, type PlacedThing } from '../island/document.ts';
+import {
+  addItem,
+  type CharacterDocument,
+  countItem,
+  removeItem,
+  roomFor,
+  type Slot,
+  type Stack,
+} from '../inventory.ts';
+import { type Body, withinReach } from '../movement.ts';
+import type { GameCatalog } from './use.ts';
+
+export interface RecipeRule {
+  readonly station: string;
+  readonly inputs: readonly Stack[];
+  readonly outputs: readonly Stack[];
+}
+
+export type CraftOutcome =
+  | 'crafted'
+  | 'missing-inputs' // not enough of an input
+  | 'inventory-full' // the outputs would not fit, even with the inputs taken
+  | 'out-of-reach' // the station is too far from the character
+  | 'invalid'; // no such recipe or station, or the recipe is not made there
+
+export interface CraftRequest {
+  /** Unique per request, chosen by the client: a request sent again is recognised. */
+  readonly id: string;
+  /** The placed object (station) the recipe is made at. */
+  readonly station: string;
+  readonly recipe: string;
+}
+
+export interface CraftContext {
+  readonly island: IslandDocument;
+  readonly character: CharacterDocument;
+  readonly body: Body;
+  readonly catalog: GameCatalog;
+}
+
+export interface CraftResult {
+  readonly outcome: CraftOutcome;
+  readonly slots?: Slot[];
+  readonly gained?: readonly Stack[];
+  readonly spent?: readonly Stack[];
+}
+
+/** The placed object whose footprint covers a tile, if any (a station to open, for the client). */
+export function objectAt(island: IslandDocument, catalog: GameCatalog, x: number, y: number): PlacedThing | undefined {
+  return island.objects.find((thing) => {
+    const rule = catalog.placement(thing.def);
+    return rule !== undefined && footprintTiles(thing, rule).some((t) => t.x === x && t.y === y);
+  });
+}
+
+/** Whether a character stands within reach of any tile of a placed object. */
+export function withinReachOf(body: Body, thing: PlacedThing, catalog: GameCatalog): boolean {
+  const rule = catalog.placement(thing.def);
+  return rule !== undefined && footprintTiles(thing, rule).some((t) => withinReach(body, t));
+}
+
+export function craft(context: CraftContext, request: CraftRequest): CraftResult {
+  const { island, character, body, catalog } = context;
+  const recipe = catalog.recipe(request.recipe);
+  const station = island.objects.find((thing) => thing.id === request.station);
+  if (!recipe || !station || station.def !== recipe.station) return { outcome: 'invalid' };
+  if (!withinReachOf(body, station, catalog)) return { outcome: 'out-of-reach' };
+  if (recipe.inputs.some((input) => countItem(character.slots, input.item) < input.qty)) {
+    return { outcome: 'missing-inputs' };
+  }
+  // The inputs first: the room they free counts for the outputs.
+  let slots: Slot[] = [...character.slots];
+  for (const input of recipe.inputs) {
+    const next = removeItem(slots, input.item, input.qty);
+    if (!next) return { outcome: 'missing-inputs' };
+    slots = next;
+  }
+  for (const output of recipe.outputs) {
+    const size = catalog.stackSize(output.item) ?? 1;
+    if (roomFor(slots, output.item, size) < output.qty) return { outcome: 'inventory-full' };
+    slots = addItem(slots, output.item, output.qty, size).slots;
+  }
+  return { outcome: 'crafted', slots, gained: recipe.outputs, spent: recipe.inputs };
+}

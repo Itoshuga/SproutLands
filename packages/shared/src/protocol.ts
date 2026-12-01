@@ -3,6 +3,7 @@
 
 import { INVENTORY_SLOTS, type Slot } from './inventory.ts';
 import type { MoveInput } from './movement.ts';
+import type { CraftOutcome, CraftRequest } from './rules/craft.ts';
 import type { UseOutcome, UseRequest } from './rules/use.ts';
 
 /** Name of the island room type. */
@@ -62,9 +63,9 @@ export function parseMoveMessage(value: unknown): MoveMessage | null {
 
 /** Client → server: use the selected toolbar slot on a tile (lot 3.1). */
 export const USE_MESSAGE = 'use';
-/** Server → the requesting client: what became of a request (use, move items). */
+/** Server → the requesting client: what became of a request (use, craft, move items). */
 export const RESULT_MESSAGE = 'result';
-export type RequestOutcome = UseOutcome | 'moved' | 'too-fast' | 'not-allowed';
+export type RequestOutcome = UseOutcome | CraftOutcome | 'moved' | 'too-fast' | 'not-allowed';
 export interface ResultMessage {
   readonly id: string;
   readonly outcome: RequestOutcome;
@@ -101,6 +102,21 @@ export function parseMoveItems(value: unknown): MoveItemsRequest | null {
   if (qty === undefined) return { id, from, to };
   if (typeof qty !== 'number' || !Number.isInteger(qty) || qty < 1 || qty > 999) return null;
   return { id, from, to, qty };
+}
+
+/** Client → server: make a recipe at a station of the island (lot 3.5). */
+export const CRAFT_MESSAGE = 'craft';
+/** Content identifiers ("recipe.planks") and object identifiers (UUIDs), as they may come from a client. */
+const IDENTIFIER = /^[A-Za-z0-9._-]{1,64}$/;
+
+/** A craft request from the network, or null when anything about it is wrong. */
+export function parseCraftRequest(value: unknown): CraftRequest | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const { id, station, recipe } = value as Record<string, unknown>;
+  if (typeof id !== 'string' || !REQUEST_ID.test(id)) return null;
+  if (typeof station !== 'string' || !IDENTIFIER.test(station)) return null;
+  if (typeof recipe !== 'string' || !IDENTIFIER.test(recipe)) return null;
+  return { id, station, recipe };
 }
 
 /** A use request from the network, or null when anything about it is wrong. */
