@@ -7,14 +7,19 @@
 // - It never runs while nobody is there: the transport closes it after the grace period (lot 2.4).
 // - It moves the characters from their inputs, never from a position a client declares, at most one step
 //   per input and no faster than the fixed step rate (token bucket): a speed hack gains nothing (lot 2.5).
-import { type Content, placementCatalog } from '@cozy/content';
+// - It applies the characters' actions one at a time, in arrival order, with the rules of @cozy/shared, its
+//   own position of the character and its own clock (lot 3.1). Each request is applied once: its outcome
+//   is recorded in the character document, saved with the island in the same transaction, so a request
+//   sent again (reconnection, retry, even after a crash and a restart) finds it instead of acting twice.
+// - Documents are migrated to the current version when loaded (a snapshot of the island is taken first).
+import { type Content, gameCatalog } from '@cozy/content';
 import {
   acquireCharacterSession,
   acquireIslandLease,
   checkpoint,
+  createSnapshot,
   type Db,
   FencedError,
-  type Inventory,
   loadInventory,
   loadIslandState,
   releaseCharacterSession,
@@ -23,17 +28,33 @@ import {
   renewIslandLease,
 } from '@cozy/persistence';
 import {
+  CHARACTER_DOCUMENT_VERSION,
+  type CharacterDocument,
+  collides,
   type CollisionMap,
   createCollisionMap,
   type Direction,
+  footprintTiles,
+  type GameCatalog,
   type IslandDocument,
+  ISLAND_SCHEMA_VERSION,
+  migrateCharacterDocument,
+  migrateIslandDocument,
   type Motion,
   motionOf,
   MOVEMENT,
   type MoveMessage,
+  regrowResources,
+  remember,
+  type Slot,
   stepMovement,
   SUBPIXELS,
   TILE,
+  type UseOutcome,
+  type UseRequest,
+  type UseResultMessage,
+  useOnTile,
+  validateCharacterDocument,
   validateIslandDocument,
 } from '@cozy/shared';
 
@@ -48,6 +69,26 @@ export interface CoreOptions {
   readonly holderId: string;
   readonly leaseTtlMs: number;
   readonly content: Content;
+  /** Server time in milliseconds since the epoch (simulated in tests). */
+  readonly clock?: () => number;
+  /** Random numbers in [0, 1) for the quantities of drops (fixed in tests). */
+  readonly random?: () => number;
+}
+
+/** The bare hand is quick, tools take their own time (content); a short burst absorbs network jitter. */
+const HAND_COOLDOWN_MS = 250;
+const ACTION_BURST = 2;
+
+/** What became of a use request, for the acting client. */
+export type ActionOutcome = UseResultMessage['outcome'];
+
+export interface ActionReport {
+  readonly outcome: ActionOutcome;
+  readonly replayed: boolean;
+  /** The resource acted on, when its state changed (for the views of every client). */
+  readonly changed?: string;
+  /** The character's slots changed. */
+  readonly inventoryChanged: boolean;
 }
 
 export interface PresentPlayer {
@@ -73,16 +114,22 @@ interface InputBudget {
 
 interface Session {
   readonly epoch: number;
-  inventory: Inventory;
+  character: CharacterDocument;
   dirty: boolean;
+  /** Action cadence: a token bucket refilled at the pace of the tool used. */
+  actionTokens: number;
+  lastActionAt: number | undefined;
 }
 
 export class IslandCore {
   readonly islandId: string;
   readonly epoch: number;
-  readonly document: IslandDocument;
   readonly players = new Map<string, PresentPlayer>();
-  readonly collisions: CollisionMap;
+  readonly catalog: GameCatalog;
+  #document: IslandDocument;
+  #collisions: CollisionMap;
+  readonly #clock: () => number;
+  readonly #random: () => number;
   readonly #budgets = new Map<string, InputBudget>();
   readonly #db: Db;
   readonly #options: CoreOptions;
@@ -106,9 +153,27 @@ export class IslandCore {
     this.islandId = islandId;
     this.#options = options;
     this.epoch = epoch;
-    this.document = document;
+    this.#document = document;
     this.#stateVersion = stateVersion;
-    this.collisions = createCollisionMap(document, placementCatalog(options.content));
+    this.catalog = gameCatalog(options.content);
+    this.#collisions = createCollisionMap(document, this.catalog.placement);
+    this.#clock = options.clock ?? Date.now;
+    this.#random = options.random ?? Math.random;
+  }
+
+  get document(): IslandDocument {
+    return this.#document;
+  }
+
+  /** What stops a character: water and the blocking resources standing now. */
+  get collisions(): CollisionMap {
+    return this.#collisions;
+  }
+
+  #setDocument(document: IslandDocument): void {
+    this.#document = document;
+    this.#collisions = createCollisionMap(document, this.catalog.placement);
+    this.#islandDirty = true;
   }
 
   /** Takes the lease, loads and validates the island. Throws IslandUnavailableError when another room holds it. */
@@ -117,15 +182,18 @@ export class IslandCore {
     if (epoch === null) throw new IslandUnavailableError(`island ${islandId} is open in another room`);
     try {
       const state = await loadIslandState(db, islandId);
-      const document = state.document as IslandDocument;
+      const { document, from } = migrateIslandDocument(state.document);
       // A saved island that breaks the rules is never served: it would spread the damage (data model §3).
-      const problems = validateIslandDocument(document, placementCatalog(options.content));
-      if (state.schemaVersion !== 1 || problems.length > 0) {
-        throw new Error(
-          `island ${islandId} failed validation: ${problems.join('; ') || `schema ${state.schemaVersion}`}`,
-        );
+      const problems = validateIslandDocument(document, gameCatalog(options.content).placement);
+      if (problems.length > 0) throw new Error(`island ${islandId} failed validation: ${problems.join('; ')}`);
+      const core = new IslandCore(db, islandId, options, epoch, document, state.stateVersion);
+      if (from < ISLAND_SCHEMA_VERSION) {
+        await createSnapshot(db, islandId, 'before_migration'); // the stored version stays restorable
+        core.#islandDirty = true; // saved in the current version at the next checkpoint
+      } else {
+        core.#islandDirty = false;
       }
-      return new IslandCore(db, islandId, options, epoch, document, state.stateVersion);
+      return core;
     } catch (error) {
       await releaseIslandLease(db, islandId, options.holderId, epoch);
       throw error;
@@ -154,8 +222,30 @@ export class IslandCore {
       this.#options.leaseTtlMs,
     );
     if (epoch === null) throw new IslandUnavailableError(`character ${characterId} is playing elsewhere`);
-    const inventory = await loadInventory(this.#db, characterId);
-    this.#sessions.set(characterId, { epoch, inventory, dirty: false });
+    let character: CharacterDocument;
+    let migrated: boolean;
+    try {
+      const loaded = migrateCharacterDocument(
+        await loadInventory(this.#db, characterId),
+        this.#options.content.starterKit,
+        this.catalog.stackSize,
+      );
+      const problems = validateCharacterDocument(loaded.document, this.catalog.stackSize);
+      if (problems.length > 0) throw new Error(problems.join('; '));
+      character = loaded.document;
+      migrated = loaded.from < CHARACTER_DOCUMENT_VERSION;
+    } catch (error) {
+      await releaseCharacterSession(this.#db, characterId, this.#options.holderId, epoch);
+      throw new IslandUnavailableError(`character ${characterId}: invalid data (${String(error)})`);
+    }
+    // A migrated document (the starting kit of a new character) is saved at the next checkpoint.
+    this.#sessions.set(characterId, {
+      epoch,
+      character,
+      dirty: migrated,
+      actionTokens: ACTION_BURST,
+      lastActionAt: undefined,
+    });
     const player: PresentPlayer = {
       characterId,
       characterName,
@@ -206,7 +296,76 @@ export class IslandCore {
     return 'moved';
   }
 
-  /** Marks the island as changed (gameplay actions arrive in phase 3). */
+  /** The slots of a present character (toolbar then bag). */
+  slotsOf(characterId: string): readonly Slot[] | undefined {
+    return this.#sessions.get(characterId)?.character.slots;
+  }
+
+  /**
+   * Applies a use request of a present character, once. Checks, in order: a request already applied (its
+   * recorded outcome, nothing happens again), the cadence of the tool, then the rules themselves (reach
+   * from the server's position, tool, target, room in the inventory).
+   */
+  act(characterId: string, request: UseRequest, now = this.#clock()): ActionReport {
+    const session = this.#sessions.get(characterId);
+    const player = this.players.get(characterId);
+    if (this.#closed || !session || !player) return { outcome: 'invalid', replayed: false, inventoryChanged: false };
+    const known = session.character.recent.find((r) => r.id === request.id);
+    if (known) return { outcome: known.outcome as ActionOutcome, replayed: true, inventoryChanged: false };
+
+    const held = session.character.slots[request.slot];
+    const cooldown = (held && this.catalog.tool(held.item)?.cooldownMs) || HAND_COOLDOWN_MS;
+    if (session.lastActionAt !== undefined) {
+      session.actionTokens = Math.min(ACTION_BURST, session.actionTokens + (now - session.lastActionAt) / cooldown);
+    }
+    if (session.actionTokens < 1) return { outcome: 'too-fast', replayed: false, inventoryChanged: false }; // not recorded: may be sent again
+    session.actionTokens -= 1;
+    session.lastActionAt = now;
+
+    const result = useOnTile(
+      {
+        island: this.#document,
+        character: session.character,
+        body: player,
+        catalog: this.catalog,
+        now,
+        random: this.#random,
+      },
+      request,
+    );
+    if (result.island) this.#setDocument(result.island);
+    const outcome: UseOutcome = result.outcome;
+    session.character = {
+      ...session.character,
+      slots: result.slots ?? session.character.slots,
+      recent: remember(session.character.recent, request.id, outcome),
+    };
+    session.dirty = true;
+    return {
+      outcome,
+      replayed: false,
+      inventoryChanged: result.slots !== undefined,
+      ...(result.island && result.target ? { changed: result.target } : {}),
+    };
+  }
+
+  /**
+   * Resources whose time has come grow back (server time, whatever happened while the island was
+   * unloaded). A blocking one waits while a character stands where it would reappear.
+   */
+  regrow(now = this.#clock()): string[] {
+    const { island, regrown } = regrowResources(this.#document, now, (thing) => {
+      const rule = this.catalog.placement(thing.def);
+      if (!rule?.blocking) return true;
+      const tiles = footprintTiles(thing, rule);
+      const blocked: CollisionMap = { isBlocked: (tx, ty) => tiles.some((t) => t.x === tx && t.y === ty) };
+      return ![...this.players.values()].some((p) => collides(blocked, p.x, p.y));
+    });
+    if (regrown.length > 0) this.#setDocument(island);
+    return regrown;
+  }
+
+  /** Marks the island as changed. */
   markIslandDirty(): void {
     this.#islandDirty = true;
   }
@@ -224,7 +383,11 @@ export class IslandCore {
     const changed = [...this.#sessions, ...this.#departed].filter(([, s]) => s.dirty);
     if (!this.#islandDirty && changed.length === 0) return;
     const document = structuredClone(this.document); // consistent cut: no action interleaves
-    const characters = changed.map(([id, s]) => ({ id, sessionEpoch: s.epoch, inventory: { ...s.inventory } }));
+    const characters = changed.map(([id, s]) => ({
+      id,
+      sessionEpoch: s.epoch,
+      inventory: structuredClone(s.character) as unknown as Record<string, unknown>,
+    }));
     const departed = [...this.#departed.keys()];
     this.#islandDirty = false;
     for (const [, s] of changed) s.dirty = false;
@@ -233,10 +396,11 @@ export class IslandCore {
         islandId: this.islandId,
         holderId: this.#options.holderId,
         epoch: this.epoch,
-        schemaVersion: 1,
+        schemaVersion: ISLAND_SCHEMA_VERSION,
         contentVersion: this.document.contentVersion,
         document,
         characters,
+        characterSchemaVersion: CHARACTER_DOCUMENT_VERSION,
       });
       for (const id of departed) this.#departed.delete(id);
     } catch (error) {

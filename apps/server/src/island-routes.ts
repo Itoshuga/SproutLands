@@ -5,10 +5,16 @@ import { randomUUID } from 'node:crypto';
 import type { AuthService } from '@cozy/auth';
 import { type Content, placementCatalog } from '@cozy/content';
 import { AccountUnavailableError, createIsland, type Db, findPlayer } from '@cozy/persistence';
-import { createIslandDocument, type NameKind, nameProblem, normalizeName, validateIslandDocument } from '@cozy/shared';
+import {
+  createIslandDocument,
+  ISLAND_SCHEMA_VERSION,
+  type NameKind,
+  nameProblem,
+  normalizeName,
+  validateIslandDocument,
+} from '@cozy/shared';
 import { jsonResponse } from './http.ts';
 
-export const ISLAND_SCHEMA_VERSION = 1;
 export const ME_PATH = '/api/me';
 export const ISLAND_PATH = '/api/island';
 

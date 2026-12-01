@@ -6,8 +6,12 @@ import { loadContent } from '@cozy/content';
 import { createDatabase, createIsland, type Db, issueConnectionTicket, migrateToLatest } from '@cozy/persistence';
 import {
   createIslandDocument,
+  countItem,
   DIRECTIONS,
   GAME_CODES,
+  INVENTORY_MESSAGE,
+  ISLAND_SCHEMA_VERSION,
+  type InventoryMessage,
   ISLAND_MESSAGE,
   ISLAND_ROOM,
   type IslandDocument,
@@ -15,6 +19,9 @@ import {
   MOVE_MESSAGE,
   MOVEMENT,
   SUBPIXELS,
+  USE_MESSAGE,
+  USE_RESULT_MESSAGE,
+  type UseResultMessage,
 } from '@cozy/shared';
 import { createIslandRoomMetrics, type IslandRoomMetrics, MetricsRegistry } from '@cozy/telemetry';
 import { sql } from 'kysely';
@@ -55,7 +62,7 @@ describe.skipIf(!DATABASE_URL)('game server on PostgreSQL', () => {
       characterName: name,
       islandName: `Île de ${name}`,
       document: createIslandDocument(start, content.contentVersion, () => randomUUID()),
-      versions: { schemaVersion: 1, contentVersion: content.contentVersion },
+      versions: { schemaVersion: ISLAND_SCHEMA_VERSION, contentVersion: content.contentVersion },
     });
     return { accountId, islandId: created.islandId };
   }
@@ -140,6 +147,37 @@ describe.skipIf(!DATABASE_URL)('game server on PostgreSQL', () => {
       motion: MOTIONS.indexOf('walk'),
     });
     await until('the rejections', () => metrics.rejectedMessages.value >= rejected + 2);
+    await room.leave();
+  });
+
+  it('gives the inventory, applies a use request once, and shows the change to everyone', async () => {
+    const sam = await newPlayer('Sam');
+    const client = new Client(endpoint);
+    const room = await client.joinOrCreate(ISLAND_ROOM, { islandId: sam.islandId, ticket: await ticketFor(sam) });
+    const inventories: InventoryMessage[] = [];
+    const results: UseResultMessage[] = [];
+    room.onMessage(ISLAND_MESSAGE, () => undefined);
+    room.onMessage(INVENTORY_MESSAGE, (m: InventoryMessage) => inventories.push(m));
+    room.onMessage(USE_RESULT_MESSAGE, (m: UseResultMessage) => results.push(m));
+    await until('the starting inventory', () => inventories.length === 1);
+    expect(inventories[0]?.slots[0]).toEqual({ item: 'item.hoe', qty: 1 });
+
+    // The pebble lies right below the spawn: within reach on arrival.
+    const resources = () => (room.state as { resources?: Map<string, { def: string; present: boolean }> }).resources;
+    await until('the resources', () => (resources()?.size ?? 0) > 0);
+    const pebbleId = [...(resources()?.entries() ?? [])].find(([, r]) => r.def === 'resource.pebble')?.[0];
+    const id = `request-${randomUUID()}`;
+    room.send(USE_MESSAGE, { id, x: 7, y: 8, slot: 0 });
+    room.send(USE_MESSAGE, { id, x: 7, y: 8, slot: 0 }); // sent again: recognised, not applied twice
+    room.send(USE_MESSAGE, { id: 'x', x: 7, y: 8, slot: 0 }); // malformed: rejected
+    await until('both results', () => results.length === 2);
+    expect(results).toEqual([
+      { id, outcome: 'gathered', replayed: false },
+      { id, outcome: 'gathered', replayed: true },
+    ]);
+    await until('the new inventory', () => inventories.length === 2);
+    expect(countItem(inventories[1]?.slots ?? [], 'item.stone')).toBe(1);
+    await until('the pebble gone for everyone', () => pebbleId !== undefined && !resources()?.has(pebbleId));
     await room.leave();
   });
 

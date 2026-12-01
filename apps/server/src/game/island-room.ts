@@ -2,7 +2,22 @@
 // cold → loading (lease, load, validation) → active → draining (grace period after the last player) →
 // saving → cold. An empty island costs nothing once unloaded: no room, no timer, no lease.
 import { consumeConnectionTicket, type Db, findPlayer } from '@cozy/persistence';
-import { DIRECTIONS, GAME_CODES, ISLAND_MESSAGE, MOTIONS, MOVE_MESSAGE, parseMoveMessage } from '@cozy/shared';
+import {
+  DIRECTIONS,
+  GAME_CODES,
+  INVENTORY_MESSAGE,
+  type InventoryMessage,
+  ISLAND_MESSAGE,
+  isPresent,
+  MOTIONS,
+  MOVE_MESSAGE,
+  parseMoveMessage,
+  parseUseRequest,
+  type ResourceThing,
+  USE_MESSAGE,
+  USE_RESULT_MESSAGE,
+  type UseResultMessage,
+} from '@cozy/shared';
 import type { Content } from '@cozy/content';
 import type { IslandRoomMetrics } from '@cozy/telemetry';
 import { type Client, Room, ServerError } from '@colyseus/core';
@@ -74,8 +89,27 @@ function mirror(view: PlayerView, player: PresentPlayer): void {
   view.motion = MOTIONS.indexOf(player.motion);
   view.seq = player.seq;
 }
-const IslandState = schema({ players: t.map(PlayerState) }, 'IslandState');
+/** What every client sees of a natural resource: where, how damaged, and whether it stands right now. */
+const ResourceState = schema(
+  { def: t.string(), x: t.int16(), y: t.int16(), hits: t.uint8(), present: t.boolean() },
+  'ResourceState',
+);
+type ResourceView = InstanceType<typeof ResourceState>;
+
+function mirrorResource(view: ResourceView, thing: ResourceThing): void {
+  view.def = thing.def;
+  view.x = thing.x;
+  view.y = thing.y;
+  view.hits = thing.hits ?? 0;
+  view.present = isPresent(thing);
+}
+
+const IslandState = schema({ players: t.map(PlayerState), resources: t.map(ResourceState) }, 'IslandState');
 type Players = MapSchema<InstanceType<typeof PlayerState>>;
+type Resources = MapSchema<ResourceView>;
+
+/** How often resources are checked for regrowth (server time). */
+const REGROW_CHECK_MS = 1_000;
 
 const field = (value: unknown, key: string): unknown =>
   typeof value === 'object' && value !== null ? (value as Record<string, unknown>)[key] : undefined;
@@ -126,6 +160,33 @@ export function islandRoomClass(deps: IslandRoomDependencies) {
       deps.metrics.roomsActive.inc();
       this.setState(new IslandState());
       const core = this.#core;
+      const resources = (this.state as { resources: Resources }).resources;
+      const syncResource = (id: string): void => {
+        const thing = core.document.resources.find((r) => r.id === id);
+        if (!thing) {
+          resources.delete(id); // gone for good
+          return;
+        }
+        const view = resources.get(id) ?? new ResourceState();
+        mirrorResource(view, thing);
+        if (!resources.has(id)) resources.set(id, view);
+      };
+      core.regrow(); // what grew back while the island was unloaded
+      for (const thing of core.document.resources) syncResource(thing.id);
+      this.onMessage(USE_MESSAGE, (client: Client, raw: unknown) => {
+        const auth = client.auth as SeatAuth | undefined;
+        const request = parseUseRequest(raw);
+        if (!auth || !request) {
+          deps.metrics.rejectedMessages.inc();
+          return;
+        }
+        const report = core.act(auth.characterId, request);
+        if (report.outcome === 'too-fast') deps.metrics.rejectedMessages.inc();
+        if (report.changed) syncResource(report.changed);
+        const result: UseResultMessage = { id: request.id, outcome: report.outcome, replayed: report.replayed };
+        client.send(USE_RESULT_MESSAGE, result);
+        if (report.inventoryChanged) this.#sendInventory(client, core, auth.characterId);
+      });
       this.onMessage(MOVE_MESSAGE, (client: Client, raw: unknown) => {
         const auth = client.auth as SeatAuth | undefined;
         const view = (this.state as { players: Players }).players.get(client.sessionId);
@@ -141,6 +202,9 @@ export function islandRoomClass(deps: IslandRoomDependencies) {
       });
       this.#timers.push(
         setInterval(() => void this.#save(), deps.timings.checkpointMs),
+        setInterval(() => {
+          for (const id of core.regrow()) syncResource(id);
+        }, REGROW_CHECK_MS),
         setInterval(() => {
           void core.renew().then((kept) => {
             if (!kept) void this.disconnect(GAME_CODES.roomClosed); // another process owns the island now
@@ -174,6 +238,7 @@ export function islandRoomClass(deps: IslandRoomDependencies) {
       this.#cancelDrain();
       deps.metrics.players.inc();
       client.send(ISLAND_MESSAGE, core.document);
+      this.#sendInventory(client, core, auth.characterId);
     }
 
     /** A dropped connection (network blip, reloaded tab) keeps its place for a while. */
@@ -208,6 +273,12 @@ export function islandRoomClass(deps: IslandRoomDependencies) {
         await this.#core.close();
         deps.metrics.roomsActive.dec();
       }
+    }
+
+    /** A character's own inventory, to that character's client only. */
+    #sendInventory(client: Client, core: IslandCore, characterId: string): void {
+      const slots = core.slotsOf(characterId);
+      if (slots) client.send(INVENTORY_MESSAGE, { slots } satisfies InventoryMessage);
     }
 
     async #save(): Promise<void> {

@@ -2,8 +2,26 @@
 // refusal of a corrupt island, the wake time, and authoritative movement (speed hacks gain nothing).
 import { randomUUID } from 'node:crypto';
 import { loadContent } from '@cozy/content';
-import { createDatabase, createIsland, type Db, FencedError, migrateToLatest } from '@cozy/persistence';
-import { collides, createIslandDocument, MOVEMENT, type MoveMessage, SUBPIXELS } from '@cozy/shared';
+import {
+  createDatabase,
+  createIsland,
+  type Db,
+  FencedError,
+  listSnapshots,
+  loadInventory,
+  loadIslandState,
+  migrateToLatest,
+} from '@cozy/persistence';
+import {
+  collides,
+  countItem,
+  createIslandDocument,
+  migrateCharacterDocument,
+  MOVEMENT,
+  type MoveMessage,
+  SUBPIXELS,
+  totals,
+} from '@cozy/shared';
 import { summarize } from '@cozy/telemetry';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -19,8 +37,8 @@ describe.skipIf(!DATABASE_URL)('island room core on PostgreSQL', () => {
   let admin: Db;
   const options = (holderId: string, leaseTtlMs = 10_000) => ({ holderId, leaseTtlMs, content });
 
-  /** A new account with its character and its starting island. */
-  async function newPlayer(name = 'Zoé'): Promise<{ characterId: string; islandId: string }> {
+  /** A new account with its character and its starting island (in the schema version given). */
+  async function newPlayer(name = 'Zoé', schemaVersion = 2): Promise<{ characterId: string; islandId: string }> {
     const accountId = randomUUID();
     await db.insertInto('accounts').values({ id: accountId, status: 'active', deleted_at: null }).execute();
     if (!start) throw new Error('content lacks module.start');
@@ -28,8 +46,8 @@ describe.skipIf(!DATABASE_URL)('island room core on PostgreSQL', () => {
       accountId,
       characterName: name,
       islandName: `Île de ${name}`,
-      document: createIslandDocument(start, content.contentVersion, () => randomUUID()),
-      versions: { schemaVersion: 1, contentVersion: content.contentVersion },
+      document: { ...createIslandDocument(start, content.contentVersion, () => randomUUID()), schemaVersion },
+      versions: { schemaVersion, contentVersion: content.contentVersion },
     });
     return { characterId: created.characterId, islandId: created.islandId };
   }
@@ -191,5 +209,164 @@ describe.skipIf(!DATABASE_URL)('island room core on PostgreSQL', () => {
     const { p95 } = summarize(durations);
     console.log(`island wake: p95 ${p95.toFixed(1)} ms over 20 cold opens (lease, load, validation, first join)`);
     expect(p95).toBeLessThan(1500);
+  });
+  describe('actions', () => {
+    const T0 = 1_900_000_000_000;
+    /** Puts a present character with their feet on a tile (tests only: players otherwise walk). */
+    const standOn = (core: IslandCore, characterId: string, tx: number, ty: number): void => {
+      const player = core.players.get(characterId);
+      if (!player) throw new Error('not present');
+      player.x = (tx * 16 + 8) * SUBPIXELS;
+      player.y = (ty * 16 + 14) * SUBPIXELS;
+    };
+    const resourceAtTile = (core: IslandCore, def: string) => core.document.resources.find((r) => r.def === def);
+    let seq = 0;
+    const request = (x: number, y: number, slot = 0) => ({
+      id: `request-${++seq}-${randomUUID().slice(0, 8)}`,
+      x,
+      y,
+      slot,
+    });
+
+    it('gives a new character the starting kit, saved in the current version of its document', async () => {
+      const zoe = await newPlayer('Zoé');
+      const core = await IslandCore.open(db, zoe.islandId, options('room'));
+      await core.join(zoe.characterId, 'Zoé');
+      expect(
+        core
+          .slotsOf(zoe.characterId)
+          ?.slice(0, 5)
+          .map((s) => s?.item),
+      ).toEqual(content.starterKit.map((s) => s.item));
+      await core.close();
+      const saved = await loadInventory(db, zoe.characterId);
+      expect(saved['v']).toBe(2);
+      expect(migrateCharacterDocument(saved, [], () => 99).document.slots).toHaveLength(32);
+    });
+
+    it('picks a flower once; it grows back at server time, even across an unloaded island', async () => {
+      const zoe = await newPlayer('Zoé');
+      let now = T0;
+      const clock = () => now;
+      let core = await IslandCore.open(db, zoe.islandId, { ...options('room'), clock });
+      await core.join(zoe.characterId, 'Zoé');
+      const flower = resourceAtTile(core, 'resource.flower.white');
+      standOn(core, zoe.characterId, 6, 7);
+      const report = core.act(zoe.characterId, request(6, 6));
+      expect(report).toMatchObject({
+        outcome: 'gathered',
+        replayed: false,
+        changed: flower?.id,
+        inventoryChanged: true,
+      });
+      expect(countItem(core.slotsOf(zoe.characterId) ?? [], 'item.flower.white')).toBe(1);
+      expect(resourceAtTile(core, 'resource.flower.white')?.regrowAt).toBe(T0 + 600_000);
+      await core.close();
+
+      now = T0 + 600_000; // ten minutes later, the island unloaded all along
+      core = await IslandCore.open(db, zoe.islandId, { ...options('room-2'), clock });
+      expect(core.regrow()).toEqual([flower?.id]);
+      expect(resourceAtTile(core, 'resource.flower.white')).toEqual(flower);
+      await core.close();
+    });
+
+    it('applies a request sent again only once, even after the island was saved and reopened', async () => {
+      const zoe = await newPlayer('Zoé');
+      let core = await IslandCore.open(db, zoe.islandId, { ...options('room'), clock: () => T0 });
+      await core.join(zoe.characterId, 'Zoé');
+      standOn(core, zoe.characterId, 7, 7);
+      const once = request(7, 8);
+      expect(core.act(zoe.characterId, once).outcome).toBe('gathered');
+      expect(core.act(zoe.characterId, once)).toMatchObject({
+        outcome: 'gathered',
+        replayed: true,
+        inventoryChanged: false,
+      });
+      await core.close(); // saved with its recorded outcome
+
+      core = await IslandCore.open(db, zoe.islandId, { ...options('room-2'), clock: () => T0 + 1_000 });
+      await core.join(zoe.characterId, 'Zoé');
+      standOn(core, zoe.characterId, 7, 7);
+      expect(core.act(zoe.characterId, once)).toMatchObject({ outcome: 'gathered', replayed: true });
+      expect(countItem(core.slotsOf(zoe.characterId) ?? [], 'item.stone')).toBe(1);
+      await core.close();
+    });
+
+    it('gives a resource to one player only when two use it at the same moment', async () => {
+      const zoe = await newPlayer('Zoé');
+      const max = await newPlayer('Max');
+      const core = await IslandCore.open(db, zoe.islandId, { ...options('room'), clock: () => T0 });
+      await core.join(zoe.characterId, 'Zoé');
+      await core.join(max.characterId, 'Max');
+      standOn(core, zoe.characterId, 6, 8);
+      standOn(core, max.characterId, 8, 8);
+      const outcomes = [core.act(zoe.characterId, request(7, 8)), core.act(max.characterId, request(7, 8))].map(
+        (r) => r.outcome,
+      );
+      expect(outcomes).toEqual(['gathered', 'nothing']);
+      const stones = [zoe, max].map((c) => countItem(core.slotsOf(c.characterId) ?? [], 'item.stone'));
+      expect(stones).toEqual([1, 0]);
+      await core.close();
+    });
+
+    it('refuses actions faster than the tool allows, without recording them', async () => {
+      const zoe = await newPlayer('Zoé');
+      let now = T0;
+      const core = await IslandCore.open(db, zoe.islandId, { ...options('room'), clock: () => now });
+      await core.join(zoe.characterId, 'Zoé');
+      const tooFast = request(8, 6);
+      expect(core.act(zoe.characterId, request(8, 6)).outcome).toBe('nothing');
+      expect(core.act(zoe.characterId, request(8, 6)).outcome).toBe('nothing'); // a short burst is allowed
+      expect(core.act(zoe.characterId, tooFast).outcome).toBe('too-fast');
+      now += core.catalog.tool('item.hoe')?.cooldownMs ?? 0; // slot 0 holds the hoe of the starting kit
+      expect(core.act(zoe.characterId, tooFast)).toMatchObject({ outcome: 'nothing', replayed: false }); // not recorded before
+      await core.close();
+    });
+
+    it('migrates a version 1 island when it wakes, keeping a snapshot of the stored version', async () => {
+      const zoe = await newPlayer('Zoé', 1);
+      const core = await IslandCore.open(db, zoe.islandId, options('room'));
+      expect(core.document.schemaVersion).toBe(2);
+      expect((await listSnapshots(db, zoe.islandId)).map((s) => s.reason)).toEqual(['before_migration']);
+      await core.close();
+      const saved = await loadIslandState(db, zoe.islandId);
+      expect([saved.schemaVersion, (saved.document as { schemaVersion: number }).schemaVersion]).toEqual([2, 2]);
+    });
+
+    it('conserves every item over 400 random actions of two players', async () => {
+      const zoe = await newPlayer('Zoé');
+      const max = await newPlayer('Max');
+      let now = T0;
+      let state = 7;
+      const random = () => (state = (state * 48271) % 2147483647) / 2147483647;
+      const core = await IslandCore.open(db, zoe.islandId, { ...options('room'), clock: () => now, random });
+      const players = [zoe, max];
+      for (const p of players) await core.join(p.characterId, 'P');
+      const before = players.map((p) => totals(core.slotsOf(p.characterId) ?? []));
+      const gathered = new Map<string, number>();
+      for (let i = 0; i < 400; i++) {
+        now += 100 + Math.floor(random() * 400);
+        if (i % 50 === 0) core.regrow(now);
+        const actor = players[i % 2];
+        if (!actor) continue;
+        const [tx, ty] = [1 + Math.floor(random() * 8), 1 + Math.floor(random() * 8)];
+        standOn(core, actor.characterId, tx, Math.min(8, ty + 1));
+        const target = core.document.resources.find((r) => r.x === tx && r.y === ty && r.regrowAt === undefined);
+        const report = core.act(actor.characterId, request(tx, ty, Math.floor(random() * 8)));
+        if (report.outcome === 'gathered' && target) {
+          for (const drop of core.catalog.harvest(target.def)?.drops ?? [])
+            gathered.set(drop.item, (gathered.get(drop.item) ?? 0) + drop.min);
+        }
+      }
+      const after = players.map((p) => totals(core.slotsOf(p.characterId) ?? []));
+      const items = new Set([...after.flatMap((m) => [...m.keys()]), ...gathered.keys()]);
+      for (const item of items) {
+        const held = after.reduce((n, m) => n + (m.get(item) ?? 0), 0);
+        const had = before.reduce((n, m) => n + (m.get(item) ?? 0), 0);
+        expect(held - had).toBe(gathered.get(item) ?? 0);
+      }
+      expect(gathered.size).toBeGreaterThan(0);
+      await core.close();
+    });
   });
 });
