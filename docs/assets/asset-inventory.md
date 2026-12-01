@@ -237,7 +237,7 @@ Après découpe, conversion en mono, normalisation et compression (Ogg/Opus), l'
 | Météo (pluie, vent, ombres de nuages) | Flocons et icônes uniquement | Particules et superpositions originales |
 | Particules de *game feel* (poussière, feuilles, éclats, éclaboussures) | Partiel (gouttes d'arrosoir, feuilles de chute d'arbre, éclaboussures de pêche) | Petit jeu de particules original |
 | Minerais, gemmes, machines de transformation | Pierre seulement ; ruche et bocaux | Créations originales selon les besoins de la phase 7 |
-| Icône de pioche | **Absente** (les icônes d'outils se limitent à l'arrosoir, la hache et la houe) | Création originale avant que le minage n'entre dans le contenu |
+| Icône de pioche | **Absente** du pack (les icônes d'outils se limitent à l'arrosoir, la hache et la houe ; seule l'animation de minage du personnage en tient une) | **Composée au lot 3.3** : le manche de la houe du pack, et une tête de pioche dessinée par le projet dans les couleurs de la houe (`icons.tools/pickaxe`, calque de pixels originaux, ADR 0006) |
 | Sons (outils, pas, ambiance, musique, météo, animaux) | Quasi aucun | Production originale ou banques sous licence vérifiée (lacune majeure) |
 | Glyphes clavier/manette, carte, quêtes, compétences | Non | Icônes originales sur les 9-slices existants |
 | Visuels d'extension d'île (chantier, marqueurs de module) | Non | Créations originales (phase 4) |

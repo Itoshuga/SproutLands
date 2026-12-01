@@ -24,6 +24,8 @@
 
 ## Conséquences
 
+- **Calques de pixels originaux** (lot 3.3, `src/overlay.ts`). Quand le pack n'a pas une petite pièce que ses propres éléments forment presque, le projet la dessine : une grille de lettres, un pixel par lettre, chaque lettre étant une couleur prélevée dans le sprite de base. Le résultat garde ainsi exactement la palette du pack. Seule la grille, création du projet, est versionnée ; les pixels du pack sont combinés au build. Premier usage : la pioche, sur le manche de la houe.
+
 - Un identifiant de sprite renommé ou supprimé est une modification visible et revue dans le manifeste.
 - Le build complet n'est possible qu'avec les packs en local (poste de développement ou environnement privé). La CI publique teste le pipeline uniquement sur des packs synthétiques.
 - L'atlas v0 faisait 1024 × 512 px (404 images de sprites, 342 uniques) ; le contenu du lot 1.5 le porte à 1024 × 1024 (600 images). Le rognage des cellules vides du personnage pourrait le réduire environ de moitié : optimisation reportée, à décider sur mesure.
