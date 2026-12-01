@@ -7,7 +7,9 @@ export function placementCatalog(content: Content): PlacementCatalog {
   return (def) => {
     const resource = content.resources.get(def);
     if (resource) return { footprint: resource.footprint, blocking: resource.blocking, on: resource.on };
-    return content.decor.has(def) ? { footprint: { width: 1, height: 1 }, blocking: false, on: 'water' } : undefined;
+    if (content.decor.has(def)) return { footprint: { width: 1, height: 1 }, blocking: false, on: 'water' };
+    // Crops stand on tilled grass and block nothing.
+    return content.crops.has(def) ? { footprint: { width: 1, height: 1 }, blocking: false, on: 'grass' } : undefined;
   };
 }
 
@@ -16,10 +18,25 @@ export function gameCatalog(content: Content): GameCatalog {
   const toolsByItem = new Map(
     [...content.tools.values()].map((t) => [t.item, { action: t.action, cooldownMs: t.cooldownMs }]),
   );
+  const cropsBySeed = new Map([...content.crops.values()].map((c) => [c.seedItem, c.id]));
   return {
     placement: placementCatalog(content),
     stackSize: (item) => content.items.get(item)?.stackSize,
     harvest: (def) => content.resources.get(def)?.harvest,
     tool: (item) => toolsByItem.get(item),
+    crop: (def) => {
+      const crop = content.crops.get(def);
+      return (
+        crop && {
+          seedItem: crop.seedItem,
+          produce: crop.produce,
+          growthMs: crop.growthMs,
+          stages: crop.stages.map((s) => s.fromProgress),
+          needsWater: crop.needsWater,
+        }
+      );
+    },
+    cropOfSeed: (item) => cropsBySeed.get(item),
+    waterLastsMs: content.farming.waterLastsMs,
   };
 }

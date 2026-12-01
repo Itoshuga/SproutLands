@@ -120,6 +120,8 @@ export const RawContent = z.strictObject({
   resources: z.array(Resource),
   decor: z.array(Decor),
   modules: z.array(ModuleTemplate),
+  /** Farming rules (balance values, hypothesis H-08): how long a watering keeps the soil wet. */
+  farming: z.strictObject({ waterLastsMs: positiveInt }),
   /** What every new character starts with, in this order (tools first: they land in the toolbar). */
   starterKit: z.array(Stack).max(32),
 });

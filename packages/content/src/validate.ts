@@ -30,6 +30,7 @@ export interface Content {
   readonly decor: ReadonlyMap<string, Decor>;
   readonly modules: ReadonlyMap<string, ModuleTemplate>;
   readonly starterKit: readonly Stack[];
+  readonly farming: { readonly waterLastsMs: number };
 }
 
 export interface ValidationResult {
@@ -153,6 +154,7 @@ export function validateContent(raw: unknown, locale: Readonly<Record<string, st
             decor,
             modules,
             starterKit: data.starterKit,
+            farming: data.farming,
           }
         : null,
     issues,

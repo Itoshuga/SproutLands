@@ -2,6 +2,7 @@
 // fails the client build instead of producing a half-working game.
 import crops from '../data/crops.json' with { type: 'json' };
 import decor from '../data/decor.json' with { type: 'json' };
+import farming from '../data/farming.json' with { type: 'json' };
 import items from '../data/items.json' with { type: 'json' };
 import moduleStart from '../data/modules/start.json' with { type: 'json' };
 import recipes from '../data/recipes.json' with { type: 'json' };
@@ -40,6 +41,7 @@ export const RAW_CONTENT: unknown = {
   resources,
   decor,
   modules: [moduleStart],
+  farming,
   starterKit,
 };
 export const LOCALES: Readonly<Record<string, Readonly<Record<string, string>>>> = { fr };
