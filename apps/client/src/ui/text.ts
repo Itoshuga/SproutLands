@@ -64,5 +64,11 @@ export class Label extends Container {
     });
     this.textWidth = widest;
     this.textHeight = lines.length * font.lineHeight - 1;
+    // A word wider than the room it has is drawn whole, past its box (lot 3.8: no text cut or overflowing).
+    // Said once per text, and turned into a failure by the end-to-end test.
+    if (widest > this.maxWidth && !reported.has(`overflow:${text}`)) {
+      reported.add(`overflow:${text}`);
+      console.warn(`${this.fontId}: "${text}" overflows its ${this.maxWidth} px`);
+    }
   }
 }

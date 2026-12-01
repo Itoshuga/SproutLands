@@ -136,7 +136,9 @@ try {
   await vite.listen();
   const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
   page.on('pageerror', (e) => errors.push(e.message));
-  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  // Errors, and texts the game cannot draw or that overflow their box (lot 3.8: no text cut or unreadable).
+  const unreadable = (text: string): boolean => / cannot draw | overflows its /.test(text);
+  page.on('console', (m) => (m.type() === 'error' || unreadable(m.text())) && errors.push(m.text()));
 
   await page.goto(origin);
   await page.waitForSelector('input.field');
@@ -562,6 +564,7 @@ try {
   const friendContext = await browser.newContext({ viewport: { width: 1280, height: 720 }, reducedMotion: 'reduce' });
   const friend = await friendContext.newPage();
   friend.on('pageerror', (e) => errors.push(`friend: ${e.message}`));
+  friend.on('console', (m) => unreadable(m.text()) && errors.push(`friend: ${m.text()}`));
   const friendEmail = `e2e-friend-${Date.now()}@example.com`;
   await friend.goto(origin);
   await friend.fill('input.field', friendEmail);
