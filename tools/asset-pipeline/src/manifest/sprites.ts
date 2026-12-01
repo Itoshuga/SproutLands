@@ -83,6 +83,16 @@ export const ASSET_DECLARATIONS: readonly AssetDeclaration[] = [
     autotile: 'sprout-lands-blob-11x7',
   },
   {
+    kind: 'tileset',
+    id: 'terrain.tilled',
+    pack: 'sprout-lands.asset-pack',
+    // Tilled soil (lot 3.4): only the older generation of the pack has it, and not in the blob layout of
+    // the new tiles. Its "wide" sheet has a grid-aligned 3 x 3 block, strips, a single plot and inner
+    // corners: the client assembles fields from them by their four neighbours (world/soil-layer.ts).
+    image: { kind: 'png', file: 'Tilesets/ground tiles/Old tiles/Tilled_Dirt_Wide.png' },
+    tileSize: 16,
+  },
+  {
     kind: 'sheet',
     id: 'nature.tree',
     pack: 'sprout-lands.asset-pack',
