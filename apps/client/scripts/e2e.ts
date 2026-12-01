@@ -205,7 +205,7 @@ try {
   await page.waitForSelector('#a11y button:not([hidden]):text("Menu")', { timeout: 15_000 });
   const probe = (): Promise<Probe> =>
     page.evaluate(() => (window as unknown as { __cozyPresence: () => Probe }).__cozyPresence());
-  const arrived = await poll('the character', async () => ((await probe()).predicted ? probe() : undefined));
+  await poll('the character', async () => ((await probe()).predicted ? probe() : undefined));
   await page.mouse.move(4, 4); // the pointer far from the character: the faced tile is selected
   await page.waitForTimeout(500);
   await page.screenshot({ path: `${outDir}/5-on-island.png` });
@@ -242,7 +242,8 @@ try {
   });
   await page.screenshot({ path: `${outDir}/5b-picked.png` });
   // The connection drops (the network goes away): the player is told at once; it comes back, and the SDK
-  // reconnects to the same seat on its own: the panel goes and the game goes on (the later steps need it).
+  // reconnects to the same seat on its own (or, if the network came back in the middle of an attempt, a
+  // fresh ticket gives a new seat): the panel goes and the game goes on (the later steps need it).
   await page.context().setOffline(true);
   await page.waitForSelector('#a11y h2:text("Connexion perdue")', { state: 'attached', timeout: 10_000 });
   await page.screenshot({ path: `${outDir}/5b2-dropped.png` });
@@ -435,6 +436,8 @@ try {
   // Walk right (physical key D: D on AZERTY and QWERTY alike), check the picture mid-walk, then run up
   // (physical key W: Z on AZERTY).
   const worldOnly = { x0: 0, y0: 480, x1: 760, y1: 740 }; // away from the names, the buttons and the hint
+  // From where the walk starts (the dropped connection may have resumed on a new seat, elsewhere).
+  const start = await probe();
   await page.keyboard.down('KeyD');
   await page.waitForTimeout(450);
   const walking = await page.screenshot({ path: `${outDir}/6-walking.png` });
@@ -485,7 +488,7 @@ try {
   if (seen.movingFrames < 20 || seen.transparentPixels > 0 || seen.mismatchedPixels > 0) {
     throw new Error(`the world builds itself at the edges while walking: ${JSON.stringify(seen)}`);
   }
-  const [from, to] = [arrived.predicted, settled.predicted];
+  const [from, to] = [start.predicted, settled.predicted];
   if (!from || !to || to.x <= from.x || to.y >= from.y) {
     throw new Error(`the character did not walk right then up: ${JSON.stringify({ from, to })}`);
   }
@@ -641,7 +644,7 @@ try {
 
   if (errors.length > 0) throw new Error(`Browser errors:\n  - ${errors.join('\n  - ')}`);
   console.log(
-    `E2E passed: link followed, island created once (asked twice), home after reload, island entered, walked on at 150 ms and 2 % loss (pebble picked once, a dropped connection resumed on the same seat, toolbar and bag by keyboard, oak felled with the axe, a plot tilled, sown and watered, planks and a path made at the workbench, the path laid and taken back, prediction confirmed, a volume and the bag key changed in the settings and kept, a friend invited as a visitor who changed nothing and was sent home when removed after a confirmation, crisp pixels, no pop-in at the edges), left, signed out (screenshots in build/client/)`,
+    `E2E passed: link followed, island created once (asked twice), home after reload, island entered, walked on at 150 ms and 2 % loss (pebble picked once, a dropped connection resumed, toolbar and bag by keyboard, oak felled with the axe, a plot tilled, sown and watered, planks and a path made at the workbench, the path laid and taken back, prediction confirmed, a volume and the bag key changed in the settings and kept, a friend invited as a visitor who changed nothing and was sent home when removed after a confirmation, crisp pixels, no pop-in at the edges), left, signed out (screenshots in build/client/)`,
   );
 } catch (error) {
   // The page as it was, and the server's side of the story (local test accounts only; the mail key is blanked).
