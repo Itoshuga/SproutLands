@@ -5,7 +5,7 @@
 // after a reconnection with their own ids: the server recognises them and never applies one twice.
 import { gameCatalog, type Content } from '@cozy/content';
 import {
-  createCollisionMap,
+  collisionsOf,
   emptySlots,
   type MoveItemsRequest,
   moveStack,
@@ -22,6 +22,8 @@ import type { Container } from 'pixi.js';
 import type { GameAssets } from '../assets.ts';
 import type { GameStage } from '../stage.ts';
 import type { IslandView } from './island-view.ts';
+import type { Sounds } from '../audio/sound-board.ts';
+import { CHIPS, LEAVES, Particles, WOOD } from './particles.ts';
 import { Pickups } from './pickups.ts';
 import type { Presence } from './presence.ts';
 import type { ShownResource } from './resources.ts';
@@ -46,6 +48,8 @@ export class ActionController {
   readonly #presence: Presence;
   readonly #send: (request: UseRequest) => void;
   readonly #pickups: Pickups;
+  readonly #particles: Particles;
+  readonly #sounds: Sounds;
   readonly #pending = new Map<string, Pending>();
   readonly #listeners: (() => void)[] = [];
   #island: IslandDocument;
@@ -56,8 +60,6 @@ export class ActionController {
   onRefusal: (refusal: Refusal) => void = () => undefined;
   /** Called when the slots or the selected slot change (the toolbar and the bag). */
   onSlots: (slots: readonly Slot[], selected: number) => void = () => undefined;
-  /** Called when a picked item reaches the player (a sound). */
-  onGathered: () => void = () => undefined;
 
   constructor(
     assets: GameAssets,
@@ -67,8 +69,11 @@ export class ActionController {
     island: IslandDocument,
     content: Content,
     overlay: Container,
+    sounds: Sounds,
     send: (request: UseRequest) => void,
   ) {
+    this.#sounds = sounds;
+    this.#particles = new Particles(overlay);
     this.#content = content;
     this.#catalog = gameCatalog(content);
     this.#world = world;
@@ -87,7 +92,15 @@ export class ActionController {
       dev.__cozyActions = () => ({ slots: this.#slots, pending: this.#pending.size, selected: this.#selected });
       this.#listeners.push(() => delete dev.__cozyActions);
     }
-    const tick = (ticker: { deltaMS: number }): void => this.#pickups.update(ticker.deltaMS);
+    // Other players' hits and takings, as they arrive from the server.
+    world.resources.events = {
+      hit: (def, at) => this.#feelHit(def, at, 0.6),
+      taken: (def, at) => this.#feelTaken(def, at, 0.6),
+    };
+    const tick = (ticker: { deltaMS: number }): void => {
+      this.#pickups.update(ticker.deltaMS);
+      this.#particles.update(ticker.deltaMS);
+    };
     stage.app.ticker.add(tick);
     this.#listeners.push(() => stage.app.ticker.remove(tick));
   }
@@ -144,21 +157,34 @@ export class ActionController {
       return;
     }
     this.#lastActionAt = now;
+    if (predicted.action) this.#presence.act(predicted.action, tile, cooldown);
     let hidden: string | undefined;
-    if (predicted.outcome === 'gathered' && predicted.target) {
-      const from = this.#world.resources.position(predicted.target);
-      this.#world.resources.hide(predicted.target);
-      hidden = predicted.target;
-      const drop = predicted.gained?.[0];
-      const icon = drop && this.#content.items.get(drop.item)?.icon;
-      if (from && icon)
-        this.#pickups.fly(
-          icon,
-          from,
-          () => this.#presence.playerChest(),
-          () => this.onGathered(),
-        );
-      else this.onGathered();
+    const target = predicted.target;
+    const at = target ? this.#world.resources.position(target) : undefined;
+    const def = target ? this.#island.resources.find((r) => r.id === target)?.def : undefined;
+    if (predicted.outcome === 'hit' && target && at && def) {
+      this.#world.resources.struck(target);
+      this.#feelHit(def, at, 1);
+    }
+    if (predicted.outcome === 'gathered' && target && at && def) {
+      this.#world.resources.hide(target); // gone, or its stump until it grows back
+      hidden = target;
+      if (predicted.action !== 'pick') this.#feelTaken(def, at, 1);
+      // Each drop flies to the player, a little apart; the sound comes when the first arrives.
+      let first = true;
+      for (const [i, drop] of (predicted.gained ?? []).entries()) {
+        const icon = this.#content.items.get(drop.item)?.icon;
+        if (!icon) continue;
+        const from = {
+          x: at.x + (i % 2 === 0 ? -3 : 3) * Math.min(i, 1),
+          y: at.y - (predicted.action === 'pick' ? 0 : 6),
+        };
+        const arrived = first
+          ? () => this.#sounds.playOneOf(['sfx.blup.1', 'sfx.blup.2'], { vary: 80 })
+          : () => undefined;
+        first = false;
+        this.#pickups.fly(icon, from, () => this.#presence.playerChest(), arrived);
+      }
     }
     this.#pending.set(request.id, { request, predicted: predicted.outcome, ...(hidden ? { hidden } : {}) });
     this.#send(request);
@@ -197,7 +223,7 @@ export class ActionController {
       })),
     };
     this.#world.resources.sync(resources);
-    this.#presence.setCollisionMap(createCollisionMap(this.#island, this.#catalog.placement));
+    this.#presence.setCollisionMap(collisionsOf(this.#island, this.#catalog));
   }
 
   /** The player's slots as the server holds them. */
@@ -206,8 +232,31 @@ export class ActionController {
     this.onSlots(slots, this.#selected);
   }
 
+  /** A hit lands: leaves or chips fly, a knock is heard (softer when it is someone else's). */
+  #feelHit(def: string, at: { x: number; y: number }, volume: number): void {
+    const tool = this.#catalog.harvest(def)?.tool;
+    if (tool === 'axe') this.#particles.burst({ x: at.x, y: at.y - 14 }, LEAVES, 4);
+    if (tool === 'pickaxe') this.#particles.burst({ x: at.x, y: at.y - 4 }, CHIPS, 4, 0.8);
+    if (tool !== 'hand') {
+      this.#sounds.playOneOf(['sfx.punch.1', 'sfx.punch.2', 'sfx.punch.3', 'sfx.punch.4'], { vary: 120, volume });
+    }
+  }
+
+  /** It falls or breaks: a burst, and a deeper knock. Picking by hand is quiet (the item's sound says it). */
+  #feelTaken(def: string, at: { x: number; y: number }, volume: number): void {
+    const tool = this.#catalog.harvest(def)?.tool;
+    if (tool === 'axe') {
+      this.#particles.burst({ x: at.x, y: at.y - 16 }, LEAVES, 12, 1.6);
+      this.#particles.burst({ x: at.x, y: at.y - 2 }, WOOD, 5);
+    }
+    if (tool === 'pickaxe') this.#particles.burst({ x: at.x, y: at.y - 4 }, CHIPS, 10, 1.4);
+    if (tool !== 'hand') this.#sounds.playOneOf(['sfx.punch.5', 'sfx.punch.6'], { vary: 60, volume: volume * 1.2 });
+  }
+
   destroy(): void {
     for (const stop of this.#listeners) stop();
     this.#pickups.destroy();
+    this.#particles.destroy();
+    this.#world.resources.events = undefined;
   }
 }

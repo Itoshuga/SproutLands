@@ -4,6 +4,8 @@
 // messages (lot 2.5). In development, `?net=150,2` simulates latency and loss in both directions.
 import { Client, type Room } from '@colyseus/sdk';
 import {
+  type CharacterAction,
+  CHARACTER_ACTIONS,
   type Direction,
   DIRECTIONS,
   GAME_CODES,
@@ -37,6 +39,9 @@ export interface PresentCharacter {
   readonly motion: Motion;
   /** Number of the last movement input the server received from this character. */
   readonly seq: number;
+  /** The last thing the character did, and how many things so far (a change means a new action). */
+  readonly act: CharacterAction | undefined;
+  readonly acts: number;
 }
 
 export type SessionFailure = 'signed-out' | 'full' | 'unavailable' | 'ticket' | 'already-here';
@@ -100,9 +105,12 @@ interface StatePlayer {
   readonly facing: number;
   readonly motion: number;
   readonly seq: number;
+  readonly act: number;
+  readonly acts: number;
 }
 interface StateResource {
   readonly def: string;
+  readonly hits: number;
   readonly x: number;
   readonly y: number;
   readonly present: boolean;
@@ -121,6 +129,8 @@ const characterOf = (p: StatePlayer): PresentCharacter => ({
   facing: DIRECTIONS[p.facing] ?? 'down',
   motion: MOTIONS[p.motion] ?? 'idle',
   seq: p.seq,
+  act: CHARACTER_ACTIONS[p.act - 1],
+  acts: p.acts,
 });
 
 /** Joins the island; resolves once the island document has arrived. */
@@ -161,8 +171,10 @@ export async function joinIsland(
       receive(() => events.onCharacters(characters, mine));
       // Resources change rarely: tell only when one did.
       const resources: ShownResource[] = [];
-      state.resources?.forEach((r, id) => resources.push({ id, def: r.def, x: r.x, y: r.y, present: r.present }));
-      const key = resources.map((r) => `${r.id}:${r.present ? 1 : 0}`).join();
+      state.resources?.forEach((r, id) =>
+        resources.push({ id, def: r.def, x: r.x, y: r.y, hits: r.hits, present: r.present }),
+      );
+      const key = resources.map((r) => `${r.id}:${r.present ? 1 : 0}:${r.hits}`).join();
       if (key !== resourcesKey) {
         resourcesKey = key;
         receive(() => events.onResources(resources));

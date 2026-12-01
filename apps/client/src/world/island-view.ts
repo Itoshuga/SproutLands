@@ -109,7 +109,9 @@ export function mountIsland(
   // Resources (as the server shows them, from the document until then) and decor, anchored at the
   // bottom-centre of their footprint.
   const resources = new ResourceLayer(assets, content, things);
-  resources.sync(island.resources.map((r) => ({ id: r.id, def: r.def, x: r.x, y: r.y, present: isPresent(r) })));
+  resources.sync(
+    island.resources.map((r) => ({ id: r.id, def: r.def, x: r.x, y: r.y, hits: r.hits ?? 0, present: isPresent(r) })),
+  );
   for (const thing of island.decor) {
     const decor = content.decor.get(thing.def);
     if (!decor) continue;
@@ -192,6 +194,7 @@ export function mountIsland(
     cull(view);
     water.setView(view);
     water.update(ticker);
+    resources.update(ticker.deltaMS);
     arrival = false; // the render of this first frame builds every chunk's cache
     elapsed += ticker.deltaMS;
     const next = Math.floor(elapsed / oceanAnimation.animation.frameMs) % oceanAnimation.frames.length;

@@ -2,12 +2,15 @@
 // and reconciled with the server, the others interpolated in the recent past, the camera locked on the
 // player at whole pixels (the world scrolls without blur or shimmer), and the selected tile. It runs
 // before the island view applies the camera, and the world is rendered after both (stage priorities).
-import { type Content, placementCatalog } from '@cozy/content';
+import { type Content, gameCatalog } from '@cozy/content';
 import {
   type Body,
+  type CharacterAction,
   type CollisionMap,
-  createCollisionMap,
+  collisionsOf,
+  type Direction,
   facingTile,
+  feetTile,
   type IslandDocument,
   IslandTerrain,
   type MoveMessage,
@@ -29,6 +32,8 @@ import { TileSelector } from './tile-selector.ts';
 /** The camera looks at the middle of the character, not at its feet (source pixels). */
 const CAMERA_ABOVE_FEET = 8;
 const STILL = { dx: 0, dy: 0, run: false } as const;
+/** How long another player's action is shown (their tool's pace is not known here). */
+const REMOTE_ACTION_MS = 420;
 
 /** What the development probe shows (end-to-end checks, debugging). */
 export interface PresenceProbe {
@@ -53,6 +58,8 @@ export class Presence {
   readonly #selector: TileSelector;
   readonly #hint: ControlsHint;
   readonly #remotes = new Map<string, RemotePlayer>();
+  /** Actions counted for each character: a change means a new action to show. */
+  readonly #acts = new Map<string, number>();
   #local: LocalPlayer | undefined;
   #mine = '';
   #resync = false;
@@ -80,7 +87,7 @@ export class Presence {
     this.#stage = stage;
     this.#world = world;
     this.#send = send;
-    this.#map = createCollisionMap(island, placementCatalog(content));
+    this.#map = collisionsOf(island, gameCatalog(content));
     this.#terrain = new IslandTerrain(island.modules);
     this.#characters = new CharacterLayer(assets, stage, world.things);
     this.#selector = new TileSelector(assets);
@@ -112,6 +119,12 @@ export class Presence {
     }
     for (const [id, character] of characters) {
       this.#characters.add(id, character.name);
+      const acts = this.#acts.get(id);
+      this.#acts.set(id, character.acts);
+      // Another player's action (one's own was shown at once, predicted).
+      if (id !== mine && acts !== undefined && character.acts !== acts && character.act) {
+        this.#characters.act(id, character.act, character.facing, REMOTE_ACTION_MS);
+      }
       const body: Body = { x: character.x, y: character.y, facing: character.facing };
       if (id !== mine) {
         const remote = this.#remotes.get(id) ?? new RemotePlayer();
@@ -143,6 +156,26 @@ export class Presence {
   playerChest(): { x: number; y: number } {
     const at = this.#local?.renderPosition() ?? { x: 0, y: 0 };
     return { x: Math.round(at.x), y: Math.round(at.y) - 10 };
+  }
+
+  /** The player acts on a tile: the tool's animation, turned towards the tile, over the tool's pace. */
+  act(action: CharacterAction, tile: { x: number; y: number }, durationMs: number): void {
+    const body = this.#local?.body;
+    if (!body) return;
+    const feet = feetTile(body);
+    const dx = tile.x - feet.x;
+    const dy = tile.y - feet.y;
+    const facing: Direction =
+      dx === 0 && dy === 0
+        ? body.facing
+        : Math.abs(dx) >= Math.abs(dy)
+          ? dx > 0
+            ? 'right'
+            : 'left'
+          : dy > 0
+            ? 'down'
+            : 'up';
+    this.#characters.act(this.#mine, action, facing, durationMs);
   }
 
   /** A short line above the player's character (what they notice: a full bag, the wrong tool). */

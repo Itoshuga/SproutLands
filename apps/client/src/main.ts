@@ -275,6 +275,7 @@ async function enterIsland(game: Game, player: Player): Promise<void> {
     session.island,
     game.content,
     game.world.overlay,
+    game.sounds,
     (request) => session.use(request),
   );
   visit.actions = actions;
@@ -283,7 +284,6 @@ async function enterIsland(game: Game, player: Player): Promise<void> {
     presence.say(t(`action.refused.${refusal}`));
     game.sounds.play('sfx.boo.1', { volume: 0.35, vary: 50 });
   };
-  actions.onGathered = () => game.sounds.playOneOf(['sfx.blup.1', 'sfx.blup.2'], { vary: 80 });
 
   // The toolbar and the bag show the slots as the client knows them (predicted, then the server's).
   const iconOf = (item: string): string | undefined => game.content.items.get(item)?.icon;

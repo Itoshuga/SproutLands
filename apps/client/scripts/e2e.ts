@@ -224,23 +224,49 @@ try {
   await page.mouse.move(4, 4);
 
   // The toolbar and the bag, by keyboard: key 3 selects the axe; I opens the bag; Enter takes the carrot
-  // seeds (slot 4), Enter puts them in the bag's fifth slot; Escape closes. The server's inventory agrees.
+  // seeds (slot 5), Enter puts them in the bag's fifth slot; Escape closes. The server's inventory agrees.
   await page.keyboard.press('Digit3');
   if ((await actions()).selected !== 2) throw new Error('key 3 did not select the third slot');
   await page.keyboard.press('KeyI');
   await page.waitForTimeout(150);
-  for (let i = 0; i < 3; i++) await page.keyboard.press('Tab');
+  for (let i = 0; i < 4; i++) await page.keyboard.press('Tab');
   await page.keyboard.press('Enter');
-  for (let i = 0; i < 9; i++) await page.keyboard.press('Tab');
+  for (let i = 0; i < 8; i++) await page.keyboard.press('Tab');
   await page.keyboard.press('Enter');
   await page.waitForTimeout(400);
   await page.screenshot({ path: `${outDir}/5c-bag.png` });
   await page.keyboard.press('Escape');
   const moved = await poll('the seeds moved to the bag', async () => {
     const a = await actions();
-    return a.slots[3] === null && a.slots[12]?.item === 'item.carrot.seeds' ? a : undefined;
+    return a.slots[4] === null && a.slots[12]?.item === 'item.carrot.seeds' ? a : undefined;
   });
   if (moved.slots[12]?.qty !== 5) throw new Error(`seeds lost or duplicated: ${JSON.stringify(moved.slots[12])}`);
+
+  // Fell the oak beside the arrival: one step up, the axe (key 3), five hits on it, logs in the bag.
+  await page.keyboard.down('KeyW');
+  await page.waitForTimeout(300);
+  await page.keyboard.up('KeyW');
+  await poll('the step confirmed', async () => ((await probe()).pending === 0 ? true : undefined));
+  const there = await probe();
+  const oak = {
+    x: there.origin.x + (7 * 16 + 8 - there.view.left) * there.zoom,
+    y: there.origin.y + (5 * 16 + 8 - there.view.top) * there.zoom,
+  };
+  await page.mouse.move(oak.x, oak.y);
+  for (let hit = 0; hit < 5; hit++) {
+    await page.mouse.down();
+    await page.mouse.up();
+    await page.waitForTimeout(520);
+    if (hit === 1) await page.screenshot({ path: `${outDir}/5d-chopping.png` });
+  }
+  const logs = await poll('the logs of the oak', async () => {
+    const a = await actions();
+    const count = a.slots.reduce((n, slot) => n + (slot?.item === 'item.log' ? slot.qty : 0), 0);
+    return a.pending === 0 && count > 0 ? count : undefined;
+  });
+  if (logs < 2 || logs > 3) throw new Error(`the oak gave ${logs} logs`);
+  await page.screenshot({ path: `${outDir}/5e-felled.png` });
+  await page.mouse.move(4, 4);
 
   // Walk right (physical key D: D on AZERTY and QWERTY alike), check the picture mid-walk, then run up
   // (physical key W: Z on AZERTY).
@@ -317,7 +343,7 @@ try {
 
   if (errors.length > 0) throw new Error(`Browser errors:\n  - ${errors.join('\n  - ')}`);
   console.log(
-    `E2E passed: link followed, island created once (double submit), home after reload, island entered, walked on at 150 ms and 2 % loss (pebble picked once, toolbar and bag by keyboard, prediction confirmed, crisp pixels, no pop-in at the edges), left, signed out (screenshots in build/client/)`,
+    `E2E passed: link followed, island created once (double submit), home after reload, island entered, walked on at 150 ms and 2 % loss (pebble picked once, toolbar and bag by keyboard, oak felled with the axe, prediction confirmed, crisp pixels, no pop-in at the edges), left, signed out (screenshots in build/client/)`,
   );
 } finally {
   await browser.close();
