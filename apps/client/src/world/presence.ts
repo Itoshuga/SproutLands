@@ -13,6 +13,7 @@ import {
   feetTile,
   type IslandDocument,
   IslandTerrain,
+  MOVEMENT,
   type MoveMessage,
   TILE,
   withinReach,
@@ -236,8 +237,10 @@ export class Presence {
     const at = this.#local?.renderPosition() ?? { x: 0, y: 0 };
     const x = Math.round(at.x);
     const y = Math.round(at.y);
-    // The character's 48 px cell (pivot 24, 32) and the selected tile, at most one tile beyond the feet.
-    return { view, exclude: { left: x - 40, top: y - 48, right: x + 40, bottom: y + 40 } };
+    // The character's 48 px cell (pivot 24, 32) and the selected tile, at most one tile beyond the feet. The
+    // selected tile follows the simulated body, which may lead the drawn one by a step at run speed.
+    const lead = Math.ceil((MOVEMENT.runSpeed * MOVEMENT.stepMs) / 1000);
+    return { view, exclude: { left: x - 40 - lead, top: y - 48 - lead, right: x + 40 + lead, bottom: y + 40 + lead } };
   }
 
   #probe(): PresenceProbe {

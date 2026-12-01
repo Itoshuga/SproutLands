@@ -120,6 +120,9 @@ const vite = await createServer({
   server: {
     port: clientPort,
     strictPort: true,
+    // The code as it was at the start: an edit during the run must not reload the page under test.
+    hmr: false,
+    watch: null,
     proxy: {
       '/api': { target: `http://127.0.0.1:${apiPort}`, xfwd: true },
       '/game': { target: `http://127.0.0.1:${gamePort}`, ws: true, rewrite: (path) => path.replace(/^\/game/, '') },
@@ -200,6 +203,10 @@ try {
     readonly slots: readonly ({ item: string; qty: number } | null)[];
     readonly pending: number;
     readonly selected: number;
+    readonly field: {
+      soil: readonly { x: number; y: number; watered: boolean }[];
+      crops: readonly { def: string; x: number; y: number; stage: number }[];
+    };
   }
   const actions = (): Promise<Actions> =>
     page.evaluate(() => (window as unknown as { __cozyActions: () => Actions }).__cozyActions());
@@ -242,9 +249,18 @@ try {
   });
   if (moved.slots[12]?.qty !== 5) throw new Error(`seeds lost or duplicated: ${JSON.stringify(moved.slots[12])}`);
 
-  // Fell the oak beside the arrival: one step up, the axe (key 3), five hits on it, logs in the bag.
+  // Fell the oak beside the arrival: one step up, the axe (key 3), five hits on it, logs in the bag. The
+  // step lasts until the feet are well inside the next row of tiles (a fixed time would leave them a pixel
+  // short or past it, depending on the frames).
   await page.keyboard.down('KeyW');
-  await page.waitForTimeout(300);
+  await page.waitForFunction(
+    () => {
+      const p = (window as unknown as { __cozyPresence: () => Probe }).__cozyPresence();
+      return p.predicted !== undefined && p.predicted.y / 16 <= 6 * 16 + 10; // sixteenths of a pixel
+    },
+    undefined,
+    { polling: 'raf', timeout: 5_000 },
+  );
   await page.keyboard.up('KeyW');
   await poll('the step confirmed', async () => ((await probe()).pending === 0 ? true : undefined));
   const there = await probe();
@@ -263,9 +279,56 @@ try {
     const a = await actions();
     const count = a.slots.reduce((n, slot) => n + (slot?.item === 'item.log' ? slot.qty : 0), 0);
     return a.pending === 0 && count > 0 ? count : undefined;
+  }).catch(async (error: unknown) => {
+    // What the client saw: enough to tell a step that fell short from a refused hit.
+    await page.screenshot({ path: `${outDir}/5e-felled-failed.png` });
+    console.error(JSON.stringify({ actions: await actions(), presence: await probe() }));
+    throw error;
   });
   if (logs < 2 || logs > 3) throw new Error(`the oak gave ${logs} logs`);
   await page.screenshot({ path: `${outDir}/5e-felled.png` });
+
+  // A plot beside the character: the hoe (key 1) tills the grass, the wheat seeds (key 6) are sown, the
+  // watering can (key 2) waters them. Each is shown at once and confirmed by the server's field.
+  const plot = { x: 7, y: 6 }; // left of the character, in sight
+  const field = (): Promise<Actions['field']> => actions().then((a) => a.field);
+  const onPlot = (p: { x: number; y: number }) => p.x === plot.x && p.y === plot.y;
+  const useOnPlot = async (key: string): Promise<void> => {
+    await page.keyboard.press(key);
+    const now = await probe(); // the camera follows the character: the plot is where it is now
+    await page.mouse.move(
+      now.origin.x + (plot.x * 16 + 8 - now.view.left) * now.zoom,
+      now.origin.y + (plot.y * 16 + 8 - now.view.top) * now.zoom,
+    );
+    await page.mouse.down();
+    await page.mouse.up();
+  };
+  // On a timeout, what the client saw: enough to tell a refused action from a missed one.
+  const confirm = async (what: string, seen: (f: Actions['field']) => boolean): Promise<void> => {
+    try {
+      await poll(what, async () => (seen(await field()) ? true : undefined));
+    } catch (error) {
+      await page.screenshot({ path: `${outDir}/5f-field-failed.png` });
+      console.error(JSON.stringify({ actions: await actions(), presence: await probe() }));
+      throw error;
+    }
+  };
+  await useOnPlot('Digit1');
+  await confirm('the tilled soil', (f) => f.soil.some(onPlot));
+  await page.waitForTimeout(450);
+  await useOnPlot('Digit6');
+  await confirm('the wheat sown', (f) => f.crops.some((c) => onPlot(c) && c.def === 'crop.wheat'));
+  await page.waitForTimeout(300);
+  await useOnPlot('Digit2');
+  await confirm('the soil watered', (f) => f.soil.some((s) => onPlot(s) && s.watered));
+  const sown = await poll('the field confirmed', async () => {
+    const a = await actions();
+    return a.pending === 0 ? a : undefined;
+  });
+  const wheat = sown.slots.reduce((n, slot) => n + (slot?.item === 'item.wheat.seeds' ? slot.qty : 0), 0);
+  if (wheat !== 4) throw new Error(`sowing should take one seed, ${wheat} left`);
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${outDir}/5f-field.png` });
   await page.mouse.move(4, 4);
 
   // Walk right (physical key D: D on AZERTY and QWERTY alike), check the picture mid-walk, then run up
@@ -343,8 +406,15 @@ try {
 
   if (errors.length > 0) throw new Error(`Browser errors:\n  - ${errors.join('\n  - ')}`);
   console.log(
-    `E2E passed: link followed, island created once (double submit), home after reload, island entered, walked on at 150 ms and 2 % loss (pebble picked once, toolbar and bag by keyboard, oak felled with the axe, prediction confirmed, crisp pixels, no pop-in at the edges), left, signed out (screenshots in build/client/)`,
+    `E2E passed: link followed, island created once (double submit), home after reload, island entered, walked on at 150 ms and 2 % loss (pebble picked once, toolbar and bag by keyboard, oak felled with the axe, a plot tilled, sown and watered, prediction confirmed, crisp pixels, no pop-in at the edges), left, signed out (screenshots in build/client/)`,
   );
+} catch (error) {
+  // The page as it was, and the server's side of the story (local test accounts only; the mail key is blanked).
+  const [open] = browser.contexts().flatMap((context) => context.pages());
+  await open?.screenshot({ path: `${outDir}/failure.png` }).catch(() => undefined);
+  console.error(`--- end of the server output ---
+${serverOutput.slice(-4000)}`);
+  throw error;
 } finally {
   await browser.close();
   await vite.close();
