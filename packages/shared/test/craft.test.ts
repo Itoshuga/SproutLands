@@ -55,6 +55,8 @@ const catalog: GameCatalog = {
   cropOfSeed: () => undefined,
   waterLastsMs: 60_000,
   recipe: (id) => RECIPES[id],
+  placeable: () => undefined,
+  object: () => undefined,
 };
 const TEMPLATE: ModuleTemplate = {
   id: 'module.test',

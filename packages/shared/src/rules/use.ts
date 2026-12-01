@@ -9,6 +9,7 @@ import {
   footprintTiles,
   type IslandDocument,
   isPresent,
+  type ObjectThing,
   type PlacementCatalog,
   type ResourceThing,
   type SoilTile,
@@ -59,6 +60,9 @@ export interface GameCatalog {
   /** How long a watering keeps the soil wet (server time). */
   readonly waterLastsMs: number;
   recipe(id: string): RecipeRule | undefined;
+  /** The object an item places, if it places one. */
+  placeable(item: string): string | undefined;
+  object(def: string): ObjectRule | undefined;
 }
 
 /** The tool action each harvesting tool stands for. */
@@ -69,6 +73,10 @@ export type UseOutcome =
   | 'tilled'
   | 'planted'
   | 'watered'
+  | 'placed' // an object placed from the held item
+  | 'removed' // a placed object taken back with its tool
+  | 'occupied' // no room to place it there
+  | 'not-empty' // a chest is emptied before it is taken back
   | 'hit' // a hit landed; more are needed
   | 'nothing' // nothing to do there with this
   | 'wrong-tool'
@@ -95,8 +103,10 @@ export interface UseContext {
   readonly now: number;
   /** A number in [0, 1): quantities of drops. */
   readonly random: () => number;
-  /** A new stable identifier (a crop sown). */
+  /** A new stable identifier (a crop sown, an object placed). */
   readonly newId: () => string;
+  /** Whether a character stands on a tile (a blocking object is never placed on one). */
+  readonly occupied?: (x: number, y: number) => boolean;
 }
 
 export interface UseResult {
@@ -138,8 +148,17 @@ export function useOnTile(context: UseContext, request: UseRequest): UseResult {
   if (!withinReach(body, { x, y })) return { outcome: 'out-of-reach' };
   const target = resourceAt(island, catalog, x, y);
   if (!target) {
-    // A placed object (the workbench) is opened by the client, not used: nothing to do on its tiles.
-    if (objectAt(island, catalog, x, y)) return { outcome: 'nothing' };
+    const held = character.slots[slot] ?? null;
+    // A placed object is taken back with its tool; otherwise the client opens it (workbench, chest).
+    const object = objectAt(island, catalog, x, y);
+    const def = held ? catalog.placeable(held.item) : undefined;
+    if (object) {
+      const result = useOnObject(context, object, held);
+      // Holding something to place over an object: say there is no room, rather than nothing.
+      return result.outcome === 'nothing' && def ? { outcome: 'occupied' } : result;
+    }
+    // The held item places an object there, when the tile is free for it.
+    if (held && def) return place(context, request, def, held);
     return useOnGround(context, request);
   }
   const rule = catalog.harvest(target.def);
@@ -244,6 +263,88 @@ function water(context: UseContext, x: number, y: number): UseResult {
     outcome: 'watered',
     action: 'water',
     island: { ...island, crops, soil: island.soil.map((s) => (s === soil ? wet : s)) },
+  };
+}
+
+/** What a placed object needs to be taken back: the item it gives, the tool actions that take it. */
+export interface ObjectRule {
+  readonly item: string;
+  readonly removedWith: readonly ('chop' | 'mine')[];
+  readonly storage?: number;
+}
+
+/**
+ * Whether an object may stand at a tile: its whole footprint on its land, free of resources (even growing
+ * back, even a flower), other objects, tilled soil, the spawn and the dock, and, when it blocks, of any
+ * character (it would trap them).
+ */
+export function canPlace(
+  island: IslandDocument,
+  catalog: GameCatalog,
+  def: string,
+  x: number,
+  y: number,
+  occupied: (x: number, y: number) => boolean = () => false,
+): boolean {
+  const rule = catalog.placement(def);
+  if (!rule || rule.on === 'water') return false;
+  const terrain = terrainOf(island);
+  const taken = new Set<string>([`${island.spawn.x},${island.spawn.y}`, `${island.dock.x},${island.dock.y}`]);
+  for (const thing of [...island.resources, ...island.objects]) {
+    const other = catalog.placement(thing.def);
+    for (const t of other ? footprintTiles(thing, other) : []) taken.add(`${t.x},${t.y}`);
+  }
+  for (const tile of island.soil) taken.add(`${tile.x},${tile.y}`);
+  return footprintTiles({ x, y }, rule).every(
+    (t) =>
+      terrain.has(rule.on as 'ground' | 'grass', t.x, t.y) &&
+      !taken.has(`${t.x},${t.y}`) &&
+      !(rule.blocking && occupied(t.x, t.y)),
+  );
+}
+
+/** A placed object taken back with the right tool: its item returns to the bag; a chest must be empty. */
+function useOnObject(context: UseContext, thing: ObjectThing, held: Slot): UseResult {
+  const { island, character, catalog } = context;
+  const rule = catalog.object(thing.def);
+  const tool = held ? catalog.tool(held.item) : undefined;
+  // A station, or no tool that takes it: the client opens it (workbench, chest), nothing happens here.
+  if (!rule || !tool || !rule.removedWith.some((action) => action === tool.action)) return { outcome: 'nothing' };
+  const action: CharacterAction = tool.action === 'mine' ? 'mine' : 'chop';
+  if (thing.slots?.some((slot) => slot !== null)) return { outcome: 'not-empty', target: thing.id };
+  const size = catalog.stackSize(rule.item) ?? 1;
+  if (roomFor(character.slots, rule.item, size) < 1) return { outcome: 'inventory-full', target: thing.id };
+  return {
+    outcome: 'removed',
+    action,
+    target: thing.id,
+    gained: [{ item: rule.item, qty: 1 }],
+    slots: addItem(character.slots, rule.item, 1, size).slots,
+    island: { ...island, objects: island.objects.filter((o) => o.id !== thing.id) },
+  };
+}
+
+/** An object placed from the held item, when the tile is free for it. */
+function place(context: UseContext, request: UseRequest, def: string, held: Stack): UseResult {
+  const { island, character, catalog } = context;
+  const { x, y, slot } = request;
+  if (!canPlace(island, catalog, def, x, y, context.occupied)) return { outcome: 'occupied' };
+  const storage = catalog.placement(def)?.storage;
+  const placed: ObjectThing = {
+    id: context.newId(),
+    def,
+    x,
+    y,
+    ...(storage === undefined ? {} : { slots: Array.from({ length: storage }, () => null) }),
+  };
+  const slots = [...character.slots];
+  slots[slot] = held.qty > 1 ? { item: held.item, qty: held.qty - 1 } : null;
+  return {
+    outcome: 'placed',
+    action: 'pick',
+    target: placed.id,
+    slots,
+    island: { ...island, objects: [...island.objects, placed] },
   };
 }
 

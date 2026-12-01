@@ -4,6 +4,7 @@
 // placed objects (the workbench first). Older documents are brought up to date by pure migrations
 // (migrations.ts).
 // `validateIslandDocument` enforces the joining rules that keep shores coherent.
+import type { Slot } from '../inventory.ts';
 import {
   IslandTerrain,
   MAX_MODULE_RADIUS,
@@ -66,6 +67,11 @@ export interface CropThing extends PlacedThing {
   readonly progressAt: number;
 }
 
+/** A placed object; one that stores (a chest) holds its slots, shared by the island (lot 3.6). */
+export interface ObjectThing extends PlacedThing {
+  readonly slots?: readonly Slot[];
+}
+
 export const ISLAND_SCHEMA_VERSION = 4;
 
 export interface IslandDocument {
@@ -80,8 +86,8 @@ export interface IslandDocument {
   readonly decor: readonly PlacedThing[];
   readonly soil: readonly SoilTile[];
   readonly crops: readonly CropThing[];
-  /** Objects placed on the land (crafting stations; chests, fences and signs with lot 3.6). */
-  readonly objects: readonly PlacedThing[];
+  /** Objects placed on the land: crafting stations, and what players place (lot 3.6). */
+  readonly objects: readonly ObjectThing[];
 }
 
 /** What validation needs to know about a definition (from @cozy/content). */
@@ -90,6 +96,8 @@ export interface PlacementRule {
   readonly blocking: boolean;
   /** Where it may stand: any land, grass only, or open water near the island. */
   readonly on: 'ground' | 'grass' | 'water';
+  /** Slots it stores (a chest, lot 3.6). */
+  readonly storage?: number;
 }
 export type PlacementCatalog = (def: string) => PlacementRule | undefined;
 
@@ -250,6 +258,19 @@ export function validateIslandDocument(doc: IslandDocument, catalog: PlacementCa
   const objectTiles = new Set<string>();
   for (const thing of doc.objects) {
     const rule = catalog(thing.def);
+    // A storing object holds exactly its slots, each empty or a stack of a positive whole quantity.
+    const label = `object ${thing.id} (${thing.def})`;
+    if (rule?.storage !== undefined) {
+      const { slots } = thing;
+      if (!Array.isArray(slots) || slots.length !== rule.storage)
+        problems.push(`${label}: holds ${rule.storage} slots`);
+      else if (
+        slots.some((s: Slot) => s !== null && !(typeof s.item === 'string' && Number.isInteger(s.qty) && s.qty > 0))
+      )
+        problems.push(`${label}: invalid slot`);
+    } else if (thing.slots !== undefined) {
+      problems.push(`${label}: stores nothing`);
+    }
     for (const t of rule ? footprintTiles(thing, rule) : []) {
       const at = `${t.x},${t.y}`;
       if (resourceTiles.has(at)) problems.push(`object ${thing.id} (${thing.def}): over a resource at ${at}`);

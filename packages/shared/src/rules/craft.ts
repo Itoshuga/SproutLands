@@ -3,7 +3,7 @@
 // its own position of the character, and records the request with the character, saved with the island:
 // a request sent again (after a timeout, a reconnection or a crash) is never applied twice. The client asks
 // the same question to show the result at once.
-import { footprintTiles, type IslandDocument, type PlacedThing } from '../island/document.ts';
+import { footprintTiles, type IslandDocument, type ObjectThing, type PlacedThing } from '../island/document.ts';
 import {
   addItem,
   type CharacterDocument,
@@ -52,7 +52,7 @@ export interface CraftResult {
 }
 
 /** The placed object whose footprint covers a tile, if any (a station to open, for the client). */
-export function objectAt(island: IslandDocument, catalog: GameCatalog, x: number, y: number): PlacedThing | undefined {
+export function objectAt(island: IslandDocument, catalog: GameCatalog, x: number, y: number): ObjectThing | undefined {
   return island.objects.find((thing) => {
     const rule = catalog.placement(thing.def);
     return rule !== undefined && footprintTiles(thing, rule).some((t) => t.x === x && t.y === y);

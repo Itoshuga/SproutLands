@@ -69,6 +69,8 @@ const catalog: GameCatalog = {
   cropOfSeed: (item) => (item === 'item.seed' ? 'crop.test' : undefined),
   waterLastsMs: 60_000,
   recipe: () => undefined,
+  placeable: () => undefined,
+  object: () => undefined,
 };
 const TEMPLATE: ModuleTemplate = {
   id: 'module.test',
