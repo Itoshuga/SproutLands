@@ -88,6 +88,11 @@ export interface IslandRoomDependencies {
   readonly log: (message: string) => void;
   /** Admission rule; the island's members by default. */
   readonly admit?: Admission;
+  /**
+   * The server's clock (Date.now by default): growth and regrowth are counted on it. Tests move it forward
+   * to wake an island hours later.
+   */
+  readonly clock?: () => number;
 }
 
 /** The rooms of this process by island, for the access changes they must apply at once. */
@@ -226,6 +231,7 @@ export function islandRoomClass(deps: IslandRoomDependencies, registry: RoomRegi
           holderId: deps.holderId,
           leaseTtlMs: deps.timings.leaseTtlMs,
           content: deps.content,
+          ...(deps.clock ? { clock: deps.clock } : {}),
         });
       } catch (error) {
         if (!(error instanceof IslandUnavailableError)) deps.log(`island ${islandId} failed to open: ${String(error)}`);
@@ -256,7 +262,7 @@ export function islandRoomClass(deps: IslandRoomDependencies, registry: RoomRegi
        * Only what changed is written (and so sent); `farmVersion` counts the changes, so that clients look
        * at the field only when it moved.
        */
-      const syncFarm = (now = Date.now()): void => {
+      const syncFarm = (now = (deps.clock ?? Date.now)()): void => {
         const document = core.document;
         let changed = false;
         const soilAt = new Map<string, SoilTile>();
