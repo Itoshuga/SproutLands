@@ -38,15 +38,17 @@ export interface PresenceProbe {
   readonly zoom: number;
   /** Device pixel where the world's top-left source pixel lands on screen. */
   readonly origin: { x: number; y: number };
+  /** The camera's view, in world source pixels. */
+  readonly view: { left: number; top: number };
 }
 
 export class Presence {
   readonly #stage: GameStage;
   readonly #world: IslandView;
   readonly #send: (message: MoveMessage) => void;
-  readonly #map: CollisionMap;
+  #map: CollisionMap;
   readonly #terrain: IslandTerrain;
-  readonly #keyboard = new Keyboard();
+  readonly keyboard = new Keyboard();
   readonly #characters: CharacterLayer;
   readonly #selector: TileSelector;
   readonly #hint: ControlsHint;
@@ -127,6 +129,33 @@ export class Presence {
     this.#resync = false;
   }
 
+  /** The tile the player would act on now (pointer within reach, else the faced tile), if any. */
+  get selectedTile(): { x: number; y: number } | undefined {
+    return this.#selector.selected;
+  }
+
+  /** The player's predicted position, or undefined before the first state. */
+  get localBody(): Body | undefined {
+    return this.#local?.body;
+  }
+
+  /** Where picked things fly to: the middle of the player's character, in world source pixels. */
+  playerChest(): { x: number; y: number } {
+    const at = this.#local?.renderPosition() ?? { x: 0, y: 0 };
+    return { x: Math.round(at.x), y: Math.round(at.y) - 10 };
+  }
+
+  /** A short line above the player's character (what they notice: a full bag, the wrong tool). */
+  say(text: string): void {
+    this.#characters.say(this.#mine, text);
+  }
+
+  /** What stops a character changed (a resource picked or grown back). */
+  setCollisionMap(map: CollisionMap): void {
+    this.#map = map;
+    this.#local?.setMap(map);
+  }
+
   /** The connection is back: the next state replaces the prediction. */
   resynchronize(): void {
     this.#resync = true;
@@ -136,7 +165,7 @@ export class Presence {
     const now = performance.now();
     const local = this.#local;
     if (local) {
-      local.update(frameMs, this.paused ? STILL : this.#keyboard.moveInput());
+      local.update(frameMs, this.paused ? STILL : this.keyboard.moveInput());
       const at = local.renderPosition();
       this.#characters.place(this.#mine, at.x, at.y, local.body.facing, local.motion);
       this.#world.camera.x = Math.round(at.x);
@@ -148,6 +177,7 @@ export class Presence {
       if (pose) this.#characters.place(id, pose.x, pose.y, pose.facing, pose.motion);
     }
     const view = this.#world.camera.view(this.#stage.metrics);
+    this.#characters.update(frameMs);
     this.#characters.placeNames(view);
     this.#selector.select(local && !this.paused ? this.#target(local.body, view) : undefined);
     this.#selector.update(frameMs);
@@ -185,6 +215,7 @@ export class Presence {
       pending: this.#local?.pendingCount ?? 0,
       zoom: this.#stage.metrics.zoom,
       origin: this.#stage.worldToScreen(view.left, view.top, view),
+      view: { left: view.left, top: view.top },
     };
   }
 
@@ -192,7 +223,7 @@ export class Presence {
     this.#stage.app.ticker.remove(this.#tick);
     this.#stage.app.canvas.removeEventListener('pointermove', this.#pointerMove);
     this.#stage.app.canvas.removeEventListener('pointerleave', this.#pointerLeave);
-    this.#keyboard.destroy();
+    this.keyboard.destroy();
     this.#characters.destroy();
     this.#selector.destroy();
     this.#hint.destroy();

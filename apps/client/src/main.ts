@@ -14,11 +14,14 @@ import { createIsland, fetchMe, looksLikeEmail, type Player, requestMagicLink, s
 import { type GameAssets, loadAssets } from './assets.ts';
 import { type MessageKey, t } from './i18n/index.ts';
 import { joinIsland, type PresentCharacter, type SessionFailure } from './net/island-session.ts';
+import type { Slot, UseRequest } from '@cozy/shared';
 import { GameStage } from './stage.ts';
 import { Button } from './ui/kit.ts';
 import { MenuPanel } from './ui/menu-panel.ts';
 import { type IslandView, mountIsland } from './world/island-view.ts';
+import { ActionController } from './world/actions.ts';
 import { Presence } from './world/presence.ts';
+import type { ShownResource } from './world/resources.ts';
 
 interface Game {
   readonly assets: GameAssets;
@@ -169,14 +172,28 @@ async function enterIsland(game: Game, player: Player): Promise<void> {
   );
   const visit: {
     presence?: Presence;
+    actions?: ActionController;
     leaveButton?: Button;
     unsubscribe?: () => void;
-    latest: { characters: ReadonlyMap<string, PresentCharacter>; mine: string };
+    // What arrives before the island is shown (the document comes first, then the rest).
+    latest: {
+      characters: ReadonlyMap<string, PresentCharacter>;
+      mine: string;
+      resources?: readonly ShownResource[];
+      slots?: readonly Slot[];
+    };
     leave: () => Promise<void>;
+    use: (request: UseRequest) => void;
     ended: boolean;
-  } = { latest: { characters: new Map(), mine: '' }, leave: () => Promise.resolve(), ended: false };
+  } = {
+    latest: { characters: new Map(), mine: '' },
+    leave: () => Promise.resolve(),
+    use: () => undefined,
+    ended: false,
+  };
   const cleanUp = (): void => {
     visit.ended = true;
+    visit.actions?.destroy();
     visit.presence?.destroy();
     visit.leaveButton?.destroy();
     visit.unsubscribe?.();
@@ -189,8 +206,19 @@ async function enterIsland(game: Game, player: Player): Promise<void> {
 
   const session = await joinIsland(player.islandId, {
     onCharacters(characters, mine) {
-      visit.latest = { characters, mine };
+      visit.latest = { ...visit.latest, characters, mine };
       visit.presence?.sync(characters, mine);
+    },
+    onResources(resources) {
+      visit.latest = { ...visit.latest, resources };
+      visit.actions?.setResources(resources);
+    },
+    onInventory(slots) {
+      visit.latest = { ...visit.latest, slots };
+      visit.actions?.setSlots(slots);
+    },
+    onUseResult(result) {
+      visit.actions?.result(result);
     },
     onReconnecting() {
       if (visit.presence) visit.presence.paused = true;
@@ -206,6 +234,8 @@ async function enterIsland(game: Game, player: Player): Promise<void> {
       hideMenu();
       if (visit.presence) visit.presence.paused = false;
       visit.presence?.resynchronize();
+      // Requests left unanswered by the drop are sent again: the server recognises them by their id.
+      for (const request of visit.actions?.unanswered() ?? []) visit.use(request);
     },
     onLost(reason) {
       if (reason !== 'signed-out') return end(t(FAILURES[reason]));
@@ -220,12 +250,30 @@ async function enterIsland(game: Game, player: Player): Promise<void> {
   }
 
   visit.leave = () => session.leave();
+  visit.use = (request) => session.use(request);
   hideMenu();
   showIsland(game, session.island);
   visit.presence = new Presence(game.assets, game.stage, game.world, session.island, game.content, (m) =>
     session.move(m),
   );
   visit.presence.sync(visit.latest.characters, visit.latest.mine);
+  const presence = visit.presence;
+  const actions = new ActionController(
+    game.assets,
+    game.stage,
+    game.world,
+    presence,
+    session.island,
+    game.content,
+    game.world.overlay,
+    (request) => session.use(request),
+  );
+  visit.actions = actions;
+  actions.onRefusal = (refusal) => {
+    if (refusal !== 'too-fast') presence.say(t(`action.refused.${refusal}`));
+  };
+  if (visit.latest.resources) actions.setResources(visit.latest.resources);
+  if (visit.latest.slots) actions.setSlots(visit.latest.slots);
   const leaveButton = new Button(game.assets, t('island.leave'), 70, () => void session.leave().then(() => end()));
   visit.leaveButton = leaveButton;
   game.stage.ui.addChild(leaveButton);

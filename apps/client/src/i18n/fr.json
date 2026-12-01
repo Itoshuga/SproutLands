@@ -33,5 +33,8 @@
   "game.error.unavailable": "L’île n’est pas disponible pour le moment. Réessaie dans un instant.",
   "game.error.ticket": "L’accès à l’île a été refusé. Réessaie.",
   "game.error.already-here": "Tu es déjà sur ton île, dans un autre onglet.",
-  "controls.move": "{keys} ou flèches : marcher, Maj : courir"
+  "controls.move": "{keys} ou flèches : marcher, Maj : courir",
+  "action.refused.inventory-full": "Mon sac est plein.",
+  "action.refused.wrong-tool": "Il me faut le bon outil.",
+  "action.refused.not-allowed": "Je ne peux pas faire ça ici."
 }

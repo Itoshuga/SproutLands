@@ -67,6 +67,7 @@ interface Probe {
   readonly pending: number;
   readonly zoom: number;
   readonly origin: { x: number; y: number };
+  readonly view: { left: number; top: number };
 }
 
 /**
@@ -193,6 +194,34 @@ try {
   await page.waitForTimeout(500);
   await page.screenshot({ path: `${outDir}/5-on-island.png` });
 
+  // Pick up the pebble lying beside the arrival: point at it (within reach), click, and the server confirms
+  // a stone in the inventory, despite the latency.
+  interface Actions {
+    readonly slots: readonly ({ item: string; qty: number } | null)[];
+    readonly pending: number;
+  }
+  const actions = (): Promise<Actions> =>
+    page.evaluate(() => (window as unknown as { __cozyActions: () => Actions }).__cozyActions());
+  const here = await probe();
+  const tileOnScreen = (tx: number, ty: number) => ({
+    x: here.origin.x + (tx * 16 + 8 - here.view.left) * here.zoom,
+    y: here.origin.y + (ty * 16 + 8 - here.view.top) * here.zoom,
+  });
+  const pebble = tileOnScreen(7, 8);
+  await page.mouse.move(pebble.x, pebble.y);
+  await page.waitForTimeout(100);
+  await page.screenshot({ path: `${outDir}/5a-aim.png` });
+  await page.mouse.down();
+  await page.mouse.up();
+  const picked = await poll('the stone in the inventory', async () => {
+    const a = await actions();
+    return a.pending === 0 && a.slots.some((s) => s?.item === 'item.stone') ? a : undefined;
+  });
+  await page.screenshot({ path: `${outDir}/5b-picked.png` });
+  if (picked.slots.filter((s) => s?.item === 'item.stone').length !== 1)
+    throw new Error('the pebble gave more than one stone');
+  await page.mouse.move(4, 4);
+
   // Walk right (physical key D: D on AZERTY and QWERTY alike), check the picture mid-walk, then run up
   // (physical key W: Z on AZERTY).
   const worldOnly = { x0: 0, y0: 480, x1: 760, y1: 780 }; // away from the names, the buttons and the hint
@@ -268,7 +297,7 @@ try {
 
   if (errors.length > 0) throw new Error(`Browser errors:\n  - ${errors.join('\n  - ')}`);
   console.log(
-    `E2E passed: link followed, island created once (double submit), home after reload, island entered, walked on at 150 ms and 2 % loss (prediction confirmed, crisp pixels, no pop-in at the edges), left, signed out (screenshots in build/client/)`,
+    `E2E passed: link followed, island created once (double submit), home after reload, island entered, walked on at 150 ms and 2 % loss (pebble picked once, prediction confirmed, crisp pixels, no pop-in at the edges), left, signed out (screenshots in build/client/)`,
   );
 } finally {
   await browser.close();

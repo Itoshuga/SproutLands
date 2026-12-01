@@ -11,6 +11,7 @@ import {
   FACING_STEP,
   type IslandDocument,
   IslandTerrain,
+  isPresent,
   MODULE_SIZE,
   planTerrain,
   TERRAIN_LAYERS,
@@ -21,6 +22,7 @@ import { AnimatedSprite, Container, Sprite, type Texture, type Ticker } from 'pi
 import type { GameAssets } from '../assets.ts';
 import type { GameStage } from '../stage.ts';
 import { Camera, contains, expandView, overlaps, type ViewRect } from './camera.ts';
+import { anchorOf, ResourceLayer } from './resources.ts';
 import { WaterLife } from './water-life.ts';
 
 const TILESETS: Readonly<Record<TerrainLayer, string>> = {
@@ -28,8 +30,6 @@ const TILESETS: Readonly<Record<TerrainLayer, string>> = {
   grass: 'terrain.grass',
   darkGrass: 'terrain.grass-dark',
 };
-/** Things stand slightly above the bottom of their tile, where the eye reads "on the ground". */
-const BASE_INSET = 3;
 
 export interface IslandView {
   readonly camera: Camera;
@@ -37,6 +37,8 @@ export interface IslandView {
   readonly things: Container;
   /** Above everything in the world: markers such as the selected tile. */
   readonly overlay: Container;
+  /** The natural resources, as the server shows them. */
+  readonly resources: ResourceLayer;
   destroy(): void;
 }
 
@@ -104,17 +106,15 @@ export function mountIsland(
     return { chunk, left: mx * chunkSpan, top: my * chunkSpan };
   });
 
-  // Resources and decor, anchored at the bottom-centre of their footprint.
-  const place = (x: number, y: number, sprite: string, width: number): void => {
-    things.addChild(anchored(assets, sprite, x * TILE + (width * TILE) / 2, (y + 1) * TILE - BASE_INSET));
-  };
-  for (const thing of island.resources) {
-    const resource = content.resources.get(thing.def);
-    if (resource) place(thing.x, thing.y, resource.sprite, resource.footprint.width);
-  }
+  // Resources (as the server shows them, from the document until then) and decor, anchored at the
+  // bottom-centre of their footprint.
+  const resources = new ResourceLayer(assets, content, things);
+  resources.sync(island.resources.map((r) => ({ id: r.id, def: r.def, x: r.x, y: r.y, present: isPresent(r) })));
   for (const thing of island.decor) {
     const decor = content.decor.get(thing.def);
-    if (decor) place(thing.x, thing.y, decor.sprite, 1);
+    if (!decor) continue;
+    const at = anchorOf(thing.x, thing.y, 1);
+    things.addChild(anchored(assets, decor.sprite, at.x, at.y));
   }
 
   // Dock: the pier starts on the first water tile beyond the dock tile; the boat waits beside its end.
@@ -206,7 +206,9 @@ export function mountIsland(
     camera,
     things,
     overlay,
+    resources,
     destroy() {
+      resources.destroy();
       stage.app.ticker.remove(tick);
       unsubscribe();
       root.destroy({ children: true });

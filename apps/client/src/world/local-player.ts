@@ -31,7 +31,7 @@ interface Pending {
 }
 
 export class LocalPlayer {
-  readonly #map: CollisionMap;
+  #map: CollisionMap;
   readonly #send: (message: MoveMessage) => void;
   #body: Body;
   #previous: Body;
@@ -51,6 +51,11 @@ export class LocalPlayer {
     this.#body = start;
     this.#previous = start;
     this.#server = start;
+  }
+
+  /** What stops the character changed (a resource picked or grown back): predict with the new map. */
+  setMap(map: CollisionMap): void {
+    this.#map = map;
   }
 
   get body(): Body {

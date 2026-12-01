@@ -13,9 +13,17 @@ import {
   type IslandDocument,
   type Motion,
   MOTIONS,
+  INVENTORY_MESSAGE,
+  type InventoryMessage,
   MOVE_MESSAGE,
   type MoveMessage,
+  type Slot,
+  USE_MESSAGE,
+  USE_RESULT_MESSAGE,
+  type UseRequest,
+  type UseResultMessage,
 } from '@cozy/shared';
+import type { ShownResource } from '../world/resources.ts';
 import { DelayLine, netConditionsFromUrl } from './net-conditions.ts';
 
 export interface PresentCharacter {
@@ -34,6 +42,12 @@ export type SessionFailure = 'signed-out' | 'full' | 'unavailable' | 'ticket' | 
 export interface IslandSessionEvents {
   /** Called on every state patch with the characters on the island, keyed by session. */
   onCharacters(characters: ReadonlyMap<string, PresentCharacter>, mine: string): void;
+  /** The natural resources as the server shows them, each time one changes. */
+  onResources(resources: readonly ShownResource[]): void;
+  /** The player's own slots, after joining and after each change. */
+  onInventory(slots: readonly Slot[]): void;
+  /** The answer to a use request. */
+  onUseResult(result: UseResultMessage): void;
   /** The connection dropped: a reconnection is under way. */
   onReconnecting(): void;
   /** The connection is back. */
@@ -46,6 +60,8 @@ export interface IslandSession {
   readonly island: IslandDocument;
   /** Sends one movement input (dropped while the connection is down: the prediction is reset after). */
   move(message: MoveMessage): void;
+  /** Sends a use request (sent again by the caller after a reconnection, with the same id). */
+  use(request: UseRequest): void;
   leave(): Promise<void>;
 }
 
@@ -81,6 +97,15 @@ interface StatePlayer {
   readonly motion: number;
   readonly seq: number;
 }
+interface StateResource {
+  readonly def: string;
+  readonly x: number;
+  readonly y: number;
+  readonly present: boolean;
+}
+interface StateResources {
+  forEach(callback: (value: StateResource, key: string) => void): void;
+}
 interface StatePlayers {
   forEach(callback: (value: StatePlayer, key: string) => void): void;
 }
@@ -110,24 +135,39 @@ export async function joinIsland(
   let leaving = false;
   let connected = false;
   const conditions = netConditionsFromUrl();
-  const deliverState = (update: { characters: Map<string, PresentCharacter>; mine: string }): void =>
-    events.onCharacters(update.characters, update.mine);
-  const incoming = conditions ? new DelayLine(conditions, deliverState) : undefined;
-  const sendNow = (message: MoveMessage): void => {
-    if (connected) room.send(MOVE_MESSAGE, message);
+  // Everything that arrives goes through one ordered line (delayed when network conditions are simulated).
+  const run = (deliver: () => void): void => deliver();
+  const incoming = conditions ? new DelayLine<() => void>(conditions, run) : undefined;
+  const receive = (deliver: () => void): void => (incoming ? incoming.push(deliver) : deliver());
+  const sendNow = (send: () => void): void => {
+    if (connected) send();
   };
-  const outgoing = conditions ? new DelayLine(conditions, sendNow) : undefined;
+  const outgoing = conditions ? new DelayLine<() => void>(conditions, sendNow) : undefined;
+  const transmit = (send: () => void): void => (outgoing ? outgoing.push(send) : sendNow(send));
+  let resourcesKey = '';
 
   const watch = (current: Room): Promise<IslandDocument> => {
     room = current;
     connected = true;
-    current.onStateChange((state: { players?: StatePlayers }) => {
+    resourcesKey = '';
+    current.onStateChange((state: { players?: StatePlayers; resources?: StateResources }) => {
       const characters = new Map<string, PresentCharacter>();
       state.players?.forEach((value, key) => characters.set(key, characterOf(value)));
-      const update = { characters, mine: current.sessionId };
-      if (incoming) incoming.push(update);
-      else deliverState(update);
+      const mine = current.sessionId;
+      receive(() => events.onCharacters(characters, mine));
+      // Resources change rarely: tell only when one did.
+      const resources: ShownResource[] = [];
+      state.resources?.forEach((r, id) => resources.push({ id, def: r.def, x: r.x, y: r.y, present: r.present }));
+      const key = resources.map((r) => `${r.id}:${r.present ? 1 : 0}`).join();
+      if (key !== resourcesKey) {
+        resourcesKey = key;
+        receive(() => events.onResources(resources));
+      }
     });
+    current.onMessage(INVENTORY_MESSAGE, (message: InventoryMessage) =>
+      receive(() => events.onInventory(message.slots)),
+    );
+    current.onMessage(USE_RESULT_MESSAGE, (message: UseResultMessage) => receive(() => events.onUseResult(message)));
     current.onLeave((code: number) => {
       connected = false;
       if (!leaving && code !== CONSENTED) void resume(current.reconnectionToken);
@@ -159,8 +199,10 @@ export async function joinIsland(
   return {
     island,
     move(message) {
-      if (outgoing) outgoing.push(message);
-      else sendNow(message);
+      transmit(() => room.send(MOVE_MESSAGE, message));
+    },
+    use(request) {
+      transmit(() => room.send(USE_MESSAGE, request));
     },
     async leave() {
       leaving = true;

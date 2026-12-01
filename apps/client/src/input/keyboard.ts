@@ -3,7 +3,7 @@
 // QWERTY, and the arrows everywhere. Bindings are data, ready for remapping and for a gamepad source.
 import type { MoveInput } from '@cozy/shared';
 
-export type Action = 'up' | 'down' | 'left' | 'right' | 'run';
+export type Action = 'up' | 'down' | 'left' | 'right' | 'run' | 'use';
 
 export type Bindings = Readonly<Record<Action, readonly string[]>>;
 
@@ -13,6 +13,7 @@ export const DEFAULT_BINDINGS: Bindings = {
   left: ['KeyA', 'ArrowLeft'],
   right: ['KeyD', 'ArrowRight'],
   run: ['ShiftLeft', 'ShiftRight'],
+  use: ['KeyE', 'Space'],
 };
 
 /** Whether keys typed in this element belong to it (a name field) rather than to the game. */
@@ -21,13 +22,20 @@ const isTyping = (target: EventTarget | null): boolean =>
 
 export class Keyboard {
   readonly #held = new Set<string>();
+  readonly #presses = new Map<Action, Set<() => void>>();
   readonly #bindings: Bindings;
   readonly #codes: ReadonlySet<string>;
   readonly #down = (event: KeyboardEvent): void => {
     if (isTyping(event.target) || event.ctrlKey || event.metaKey || event.altKey) return;
+    // A focused interface button keeps Space and Enter: they activate it (keyboard accessibility).
+    if (event.target instanceof HTMLButtonElement && (event.code === 'Space' || event.code === 'Enter')) return;
     if (!this.#codes.has(event.code)) return;
     this.#held.add(event.code);
-    event.preventDefault(); // the arrows must not scroll the page
+    event.preventDefault(); // the arrows and Space must not scroll the page
+    if (event.repeat) return;
+    for (const [action, listeners] of this.#presses) {
+      if (this.#bindings[action].includes(event.code)) for (const listener of listeners) listener();
+    }
   };
   readonly #up = (event: KeyboardEvent): void => {
     this.#held.delete(event.code);
@@ -42,6 +50,14 @@ export class Keyboard {
     window.addEventListener('keyup', this.#up);
     window.addEventListener('blur', this.#release);
     document.addEventListener('visibilitychange', this.#release);
+  }
+
+  /** Calls `listener` each time a key bound to `action` goes down (not on key repeat). */
+  onPress(action: Action, listener: () => void): () => void {
+    const listeners = this.#presses.get(action) ?? new Set();
+    listeners.add(listener);
+    this.#presses.set(action, listeners);
+    return () => listeners.delete(listener);
   }
 
   pressed(action: Action): boolean {

@@ -12,6 +12,10 @@ import type { ViewRect } from './camera.ts';
 /** Height of the name above the feet, in source pixels (just over the head of the 48 px cell). */
 const NAME_ABOVE = 20;
 
+/** How long a bubble stays, then fades (ms). */
+const BUBBLE_MS = 1600;
+const BUBBLE_FADE_MS = 300;
+
 interface Clip {
   readonly frames: Texture[];
   readonly speed: number;
@@ -22,6 +26,7 @@ class CharacterSprite {
   readonly sprite: AnimatedSprite;
   readonly name: Label;
   readonly shadow: Label;
+  bubble: { label: Label; shadow: Label; age: number } | undefined;
   x = 0;
   y = 0;
   #clip = '';
@@ -46,6 +51,8 @@ class CharacterSprite {
     this.sprite.destroy();
     this.name.destroy();
     this.shadow.destroy();
+    this.bubble?.label.destroy();
+    this.bubble?.shadow.destroy();
   }
 }
 
@@ -101,6 +108,35 @@ export class CharacterLayer {
     shown.play(`${motion}.${facing}`, this.#clip(motion, facing), !this.#reducedMotion || motion !== 'idle');
   }
 
+  /** A short line above a character's name, for a moment (what the character notices). */
+  say(id: string, text: string): void {
+    const shown = this.#shown.get(id);
+    if (!shown) return;
+    shown.bubble?.label.destroy();
+    shown.bubble?.shadow.destroy();
+    const shadow = new Label(this.#assets, text, 'font.sprout.5x5', COLOURS.ink);
+    const label = new Label(this.#assets, text, 'font.sprout.5x5', COLOURS.light);
+    this.#stage.ui.addChild(shadow, label);
+    shown.bubble = { label, shadow, age: 0 };
+  }
+
+  /** Bubbles age and fade. */
+  update(frameMs: number): void {
+    for (const shown of this.#shown.values()) {
+      const bubble = shown.bubble;
+      if (!bubble) continue;
+      bubble.age += frameMs;
+      const alpha = Math.max(0, Math.min(1, (BUBBLE_MS + BUBBLE_FADE_MS - bubble.age) / BUBBLE_FADE_MS));
+      bubble.label.alpha = alpha;
+      bubble.shadow.alpha = alpha;
+      if (alpha === 0) {
+        bubble.label.destroy();
+        bubble.shadow.destroy();
+        shown.bubble = undefined;
+      }
+    }
+  }
+
   /** Puts every name above its character's head, for the camera view drawn this frame. */
   placeNames(view: ViewRect): void {
     const scale = this.#stage.metrics.uiScale;
@@ -112,6 +148,14 @@ export class CharacterLayer {
       shown.shadow.scale.set(scale);
       shown.name.position.set(x, y);
       shown.shadow.position.set(x, y + scale);
+      if (shown.bubble) {
+        const { label, shadow } = shown.bubble;
+        const bx = Math.round(head.x - (label.textWidth * scale) / 2);
+        const by = y - (label.textHeight + 3) * scale;
+        for (const l of [label, shadow]) l.scale.set(scale);
+        label.position.set(bx, by);
+        shadow.position.set(bx, by + scale);
+      }
     }
   }
 
