@@ -100,6 +100,11 @@ export interface IslandSession {
 
 const CONSENTED = 4000; // Colyseus: the client left on purpose
 const RECONNECT_WINDOW_MS = 30_000;
+/**
+ * The SDK's own reconnection (lot 3.8): same session and seat, retried with a growing delay (200 ms, 400 ms…
+ * up to 5 s), 10 attempts ≈ 31 s, the time the server keeps a dropped player's place.
+ */
+const SDK_RETRIES = 10;
 
 async function requestTicket(islandId: string): Promise<{ ticket: string } | { failure: SessionFailure }> {
   const response = await fetch('/api/game/ticket', {
@@ -204,6 +209,18 @@ export async function joinIsland(
   const watch = (current: Room): Promise<IslandDocument> => {
     room = current;
     connected = true;
+    current.reconnection.maxRetries = SDK_RETRIES;
+    // A drop: the SDK reconnects on its own, to the same seat. The player is told at once, and nothing is
+    // sent meanwhile (the SDK would buffer 10 messages, dropping the oldest: inputs would push out actions,
+    // which stay pending here and are sent again once back).
+    current.onDrop(() => {
+      connected = false;
+      if (!leaving) events.onReconnecting();
+    });
+    current.onReconnect(() => {
+      connected = true;
+      events.onReconnected();
+    });
     resourcesKey = '';
     farmVersion = -1;
     objectsKey = '';
@@ -269,19 +286,19 @@ export async function joinIsland(
         events.onLost('revoked');
         return;
       }
-      if (!leaving && code !== CONSENTED) void resume(current.reconnectionToken);
+      // The SDK gave up (the server restarted, the seat is gone): a fresh ticket, while there is time.
+      if (!leaving && code !== CONSENTED) void rejoin();
     });
     return new Promise((resolve) => current.onMessage(ISLAND_MESSAGE, (doc: IslandDocument) => resolve(doc)));
   };
 
-  /** Reconnection token first (the place is kept), then a fresh ticket, for at most 30 s. */
-  const resume = async (token: string): Promise<void> => {
+  /** After the SDK gave up: a fresh ticket and a new seat, for at most 30 s more. */
+  const rejoin = async (): Promise<void> => {
     events.onReconnecting();
     const deadline = Date.now() + RECONNECT_WINDOW_MS;
     for (let attempt = 0; Date.now() < deadline && !leaving; attempt++) {
       await new Promise((resolve) => setTimeout(resolve, Math.min(4000, 500 * 2 ** attempt)));
-      const back = await client.reconnect(token).catch(() => null);
-      const next = back ?? (await enter());
+      const next = await enter();
       if (typeof next !== 'string') {
         void watch(next);
         events.onReconnected();
