@@ -20,7 +20,7 @@ import {
 import { AnimatedSprite, Container, Sprite, type Texture, type Ticker } from 'pixi.js';
 import type { GameAssets } from '../assets.ts';
 import type { GameStage } from '../stage.ts';
-import { Camera, type ViewRect } from './camera.ts';
+import { Camera, contains, expandView, overlaps, type ViewRect } from './camera.ts';
 import { WaterLife } from './water-life.ts';
 
 const TILESETS: Readonly<Record<TerrainLayer, string>> = {
@@ -141,14 +141,17 @@ export function mountIsland(
   let elapsed = 0;
   let covered = '';
   const coverOcean = (view: ViewRect): void => {
-    const left = Math.floor(view.left / TILE) * TILE;
-    const top = Math.floor(view.top / TILE) * TILE;
+    // The drawn viewport: one tile beyond the view on every side, aligned on the grid.
+    const left = Math.floor(view.left / TILE) * TILE - TILE;
+    const top = Math.floor(view.top / TILE) * TILE - TILE;
     const key = `${left},${top},${view.width},${view.height}`;
     if (key === covered) return;
     covered = key;
-    // The tiles covering the view, reused: only their number changes, on a resize.
-    const columns = Math.ceil((view.left + view.width - left) / TILE);
-    const rows = Math.ceil((view.top + view.height - top) / TILE);
+    // How many tiles from the size of the view alone, never from its offset within a tile: the cover stays
+    // whole wherever the camera stands until the next tile (one partial tile and one margin on each side).
+    const columns = Math.ceil(view.width / TILE) + 3;
+    const rows = Math.ceil(view.height / TILE) + 3;
+    // The tiles are reused: only their number changes, on a resize.
     while (ocean.children.length < columns * rows) ocean.addChild(new Sprite(oceanAnimation.frames[oceanFrame]));
     while (ocean.children.length > columns * rows) ocean.removeChildAt(ocean.children.length - 1).destroy();
     ocean.children.forEach((child, i) =>
@@ -156,24 +159,20 @@ export function mountIsland(
     );
   };
 
-  /** Only what the view shows is drawn: terrain chunks and things beyond it are skipped. */
+  /**
+   * What lies in the prepared viewport (one screen around the view) is in the scene, ready; what lies beyond
+   * is skipped. Every chunk's cached texture is built in the first frame, on arrival (an island has at most
+   * 49 modules): none is ever built while walking, which would cost a frame. Things reach at most 48 px
+   * around their anchor, hence the extra margin.
+   */
+  let arrival = true;
   const cull = (view: ViewRect): void => {
+    const prepared = expandView(view, view.width, view.height);
     for (const { chunk, left, top } of chunkList) {
-      chunk.visible =
-        left < view.left + view.width &&
-        left + chunkSpan > view.left &&
-        top < view.top + view.height &&
-        top + chunkSpan > view.top;
+      chunk.visible = arrival || overlaps(prepared, left, top, chunkSpan, chunkSpan);
     }
-    // Things reach at most 48 px around their anchor (the largest sprites): a margin keeps them whole.
-    const margin = 48;
-    for (const thing of things.children) {
-      thing.visible =
-        thing.x > view.left - margin &&
-        thing.x < view.left + view.width + margin &&
-        thing.y > view.top - margin &&
-        thing.y < view.top + view.height + margin;
-    }
+    const reach = expandView(prepared, 48);
+    for (const thing of things.children) thing.visible = contains(reach, thing.x, thing.y);
   };
 
   // The camera rests on the centre of the land.
@@ -193,6 +192,7 @@ export function mountIsland(
     cull(view);
     water.setView(view);
     water.update(ticker);
+    arrival = false; // the render of this first frame builds every chunk's cache
     elapsed += ticker.deltaMS;
     const next = Math.floor(elapsed / oceanAnimation.animation.frameMs) % oceanAnimation.frames.length;
     if (next !== oceanFrame && !reducedMotion) {

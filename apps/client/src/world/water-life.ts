@@ -3,7 +3,7 @@
 // the player asks for reduced motion.
 import { Container, Graphics, type Ticker } from 'pixi.js';
 import { type IslandTerrain, TILE } from '@cozy/shared';
-import type { ViewRect } from './camera.ts';
+import { expandView, type ViewRect } from './camera.ts';
 
 const FOAM = 0xeaf7f2;
 const GLINT = 0xfdfdf5;
@@ -112,9 +112,10 @@ export class WaterLife {
    */
   #drawFoam(): void {
     this.#foam.clear();
-    const { left: viewLeft, top: viewTop, width, height } = this.#view;
+    // The drawn viewport: one tile beyond the view, so that no foam appears at an edge as the camera moves.
+    const { left: viewLeft, top: viewTop, width, height } = expandView(this.#view, TILE);
     for (const { x, y, dx, dy, start, length, phase } of this.#edges) {
-      // Only the shore in view: the cost follows the screen, not the length of the coast.
+      // Only the shore near the view: the cost follows the screen, not the length of the coast.
       if (
         x * TILE + TILE < viewLeft ||
         x * TILE > viewLeft + width ||

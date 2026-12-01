@@ -10,6 +10,30 @@ export interface ViewRect {
   readonly height: number;
 }
 
+/**
+ * The three viewports of the world (lot 2.6 follow-up: nothing may appear at the edges while moving).
+ * - visible: the camera's view, exactly what the world target holds each frame;
+ * - drawn: visible plus one tile, covered whatever the camera's offset within a tile (ocean tiles, foam):
+ *   anything that can touch a visible pixel is in the scene before the frame is rendered;
+ * - prepared: visible plus one screen on every side, where terrain chunks (and their cached textures)
+ *   and things are made ready long before they can come into view, whatever the camera's speed.
+ * Only the visible pixels are rendered: the margins cost scene preparation, not fill rate.
+ */
+export function expandView(view: ViewRect, marginX: number, marginY: number = marginX): ViewRect {
+  return {
+    left: view.left - marginX,
+    top: view.top - marginY,
+    width: view.width + 2 * marginX,
+    height: view.height + 2 * marginY,
+  };
+}
+
+export const overlaps = (view: ViewRect, left: number, top: number, width: number, height: number): boolean =>
+  left < view.left + view.width && left + width > view.left && top < view.top + view.height && top + height > view.top;
+
+export const contains = (view: ViewRect, x: number, y: number): boolean =>
+  x >= view.left && x < view.left + view.width && y >= view.top && y < view.top + view.height;
+
 export class Camera {
   x = 0;
   y = 0;
