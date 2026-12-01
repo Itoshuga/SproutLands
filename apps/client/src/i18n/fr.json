@@ -146,7 +146,7 @@
   "title.credits": "Crédits",
   "title.build": "Version de développement",
   "credits.title": "Crédits",
-  "credits.body": "Graphismes, polices et bruitages : Sprout Lands, par Cup Nooble (cupnooble.itch.io).\nMoteur : PixiJS et Colyseus, logiciels libres sous licence MIT.",
+  "credits.body": "Graphismes, polices et bruitages : Sprout Lands, par Cup Nooble (cupnooble.itch.io).\nMoteur : PixiJS et Colyseus, logiciels libres sous licence MIT ; leurs licences et celles des autres bibliothèques du jeu : /licenses.md.",
   "credits.back": "Retour",
   "loading": "Chargement du jeu"
 }

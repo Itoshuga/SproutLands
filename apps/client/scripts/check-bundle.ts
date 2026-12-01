@@ -6,7 +6,9 @@ import { extname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const dist = fileURLToPath(new URL('../dist', import.meta.url));
-const TEXT = new Set(['.js', '.mjs', '.css', '.html', '.json', '.map', '.txt', '.svg']);
+const TEXT = new Set(['.js', '.mjs', '.css', '.html', '.json', '.map', '.txt', '.svg', '.md']);
+/** Libraries the players' bundle is known to hold: their licence notices must ship with it (D-19). */
+const NOTICES = ['pixi.js', '@colyseus/sdk', 'zod'];
 
 const files = (dir: string): string[] =>
   readdirSync(dir).flatMap((name) => {
@@ -52,6 +54,14 @@ for (const file of checked) {
   for (const [label, value] of secrets) if (text.includes(value)) problems.push(`${relative(dist, file)}: ${label}`);
 }
 if (checked.length === 0) problems.push('no text file in the bundle: the build produced nothing to check');
+// The licence notices of the bundled libraries (decision D-19): present, and naming the main ones.
+try {
+  const notices = readFileSync(join(dist, 'licenses.md'), 'utf8');
+  for (const library of NOTICES)
+    if (!notices.includes(library)) problems.push(`licenses.md: no licence notice for ${library}`);
+} catch {
+  problems.push('licenses.md is missing: the build must emit the licences of the bundled libraries');
+}
 if (problems.length > 0) {
   console.error(`Client bundle check failed:\n  - ${problems.join('\n  - ')}`);
   process.exitCode = 1;

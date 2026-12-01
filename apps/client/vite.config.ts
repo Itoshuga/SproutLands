@@ -15,5 +15,12 @@ export default defineConfig({
       '/game': { target: 'http://127.0.0.1:2568', ws: true, rewrite: (path) => path.replace(/^\/game/, '') },
     },
   },
-  build: { outDir: 'dist', emptyOutDir: true, target: 'es2023' },
+  build: {
+    outDir: 'dist',
+    emptyOutDir: true,
+    target: 'es2023',
+    // The licences of every library bundled for the players, served beside the game at /licenses.md: the
+    // MIT licence asks that its notice go with copies of the software (decision D-19, question L7).
+    license: { fileName: 'licenses.md' },
+  },
 });
