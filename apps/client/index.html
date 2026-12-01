@@ -17,9 +17,13 @@
         display: block;
         image-rendering: pixelated;
       }
-      /* Semantic layer (ADR 0008): real, focusable controls mirrored by the canvas, visually hidden. */
+      /* Semantic layer (ADR 0008): real, focusable controls mirrored by the canvas, visually hidden. Fixed at
+         the top-left corner: focusing one of its controls (Tab) must never scroll the page, which would shift
+         the whole game by a pixel. */
       #a11y {
-        position: absolute;
+        position: fixed;
+        top: 0;
+        left: 0;
         width: 1px;
         height: 1px;
         overflow: hidden;
