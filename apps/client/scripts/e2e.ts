@@ -270,7 +270,7 @@ try {
 
   // Walk right (physical key D: D on AZERTY and QWERTY alike), check the picture mid-walk, then run up
   // (physical key W: Z on AZERTY).
-  const worldOnly = { x0: 0, y0: 480, x1: 760, y1: 780 }; // away from the names, the buttons and the hint
+  const worldOnly = { x0: 0, y0: 480, x1: 760, y1: 740 }; // away from the names, the buttons and the hint
   await page.keyboard.down('KeyD');
   await page.waitForTimeout(450);
   const walking = await page.screenshot({ path: `${outDir}/6-walking.png` });

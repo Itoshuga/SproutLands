@@ -60,7 +60,9 @@ export class ControlsHint {
   #layout(): void {
     const { width, height, uiScale } = this.#stage.metrics;
     const x = Math.round((width - this.#label.textWidth * uiScale) / 2);
-    const y = Math.round(height - (this.#label.textHeight + 6 + TOOLBAR_HEIGHT) * uiScale); // above the toolbar
+    // Above the toolbar and the name of its selected slot (same font, shown just above the slots).
+    const nameSpace = this.#label.textHeight + 4;
+    const y = Math.round(height - (this.#label.textHeight + 6 + nameSpace + TOOLBAR_HEIGHT) * uiScale);
     for (const label of [this.#label, this.#shadow]) label.scale.set(uiScale);
     this.#label.position.set(x, y);
     this.#shadow.position.set(x, y + uiScale);
