@@ -6,7 +6,8 @@ import type { GameAssets } from '../assets.ts';
 import type { Sounds } from '../audio/sound-board.ts';
 import type { SettingsStore } from '../settings.ts';
 import type { GameStage } from '../stage.ts';
-import type { MenuPanel } from '../ui/menu-panel.ts';
+import { t } from '../i18n/index.ts';
+import { MenuPanel } from '../ui/menu-panel.ts';
 import { SettingsPanel } from '../ui/settings-panel.ts';
 import { type IslandView, mountIsland } from '../world/island-view.ts';
 
@@ -43,6 +44,26 @@ export function openSettings(game: Game, back: () => void): SettingsPanel {
   });
   panel.open();
   return panel;
+}
+
+/**
+ * A question before an action that cannot be undone (lot 3.8): what will happen, then "Annuler" first, so
+ * that the focus and Enter land on the harmless answer.
+ */
+export function confirmMenu(
+  game: Game,
+  spec: { readonly title: string; readonly body: string; readonly confirm: string },
+  onConfirm: () => void,
+  onCancel: () => void,
+): MenuPanel {
+  return new MenuPanel(game.assets, game.stage, {
+    title: spec.title,
+    body: spec.body,
+    buttons: [
+      { label: t('confirm.cancel'), action: onCancel },
+      { label: spec.confirm, action: onConfirm },
+    ],
+  });
 }
 
 export function showIsland(game: Game, island: IslandDocument): void {

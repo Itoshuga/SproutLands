@@ -540,7 +540,7 @@ try {
 
   // A friend, in a browser of their own: the owner makes a visitor code (Accès, in the game menu), the
   // friend signs up, joins with it and visits; as a visitor, they change nothing; the owner takes the
-  // access back, and the friend is sent home at once, told why.
+  // access back (after a confirmation), and the friend is sent home at once, told why.
   await page.focus('#a11y button:not([hidden]):text("Accès")');
   await page.keyboard.press('Enter');
   await page.focus('#a11y button:not([hidden]):text("Code pour un visiteur")');
@@ -600,13 +600,20 @@ try {
     throw new Error('a visitor changed the island');
   await friend.screenshot({ path: `${outDir}/9-visitor.png` });
 
-  // The owner takes the access back: the friend is sent home at once, told why.
+  // The owner takes the access back: asked to confirm (Annuler first, and first focused), then the friend
+  // is sent home at once, told why.
   await page.keyboard.press('Escape');
   await page.focus('#a11y button:not([hidden]):text("Accès")');
   await page.keyboard.press('Enter');
   await page.focus('#a11y button:not([hidden]):text("Membres")');
   await page.keyboard.press('Enter');
   await page.focus('#a11y button:not([hidden]):text("Retirer Lou")');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('#a11y h2:text("Retirer Lou ?")');
+  const focused = await page.evaluate(() => document.activeElement?.textContent ?? '');
+  if (focused !== 'Annuler') throw new Error(`the confirmation should focus Annuler, not ${focused}`);
+  await page.screenshot({ path: `${outDir}/9b-confirm.png` });
+  await page.focus('#a11y button:not([hidden]):text-is("Retirer")');
   await page.keyboard.press('Enter');
   await friend.waitForSelector('#a11y section p:text("Ton accès à cette île a été retiré.")', { timeout: 10_000 });
   await friend.screenshot({ path: `${outDir}/10-revoked.png` });
@@ -631,7 +638,7 @@ try {
 
   if (errors.length > 0) throw new Error(`Browser errors:\n  - ${errors.join('\n  - ')}`);
   console.log(
-    `E2E passed: link followed, island created once (asked twice), home after reload, island entered, walked on at 150 ms and 2 % loss (pebble picked once, a dropped connection resumed on the same seat, toolbar and bag by keyboard, oak felled with the axe, a plot tilled, sown and watered, planks and a path made at the workbench, the path laid and taken back, prediction confirmed, a volume and the bag key changed in the settings and kept, a friend invited as a visitor who changed nothing and was sent home when removed, crisp pixels, no pop-in at the edges), left, signed out (screenshots in build/client/)`,
+    `E2E passed: link followed, island created once (asked twice), home after reload, island entered, walked on at 150 ms and 2 % loss (pebble picked once, a dropped connection resumed on the same seat, toolbar and bag by keyboard, oak felled with the axe, a plot tilled, sown and watered, planks and a path made at the workbench, the path laid and taken back, prediction confirmed, a volume and the bag key changed in the settings and kept, a friend invited as a visitor who changed nothing and was sent home when removed after a confirmation, crisp pixels, no pop-in at the edges), left, signed out (screenshots in build/client/)`,
   );
 } catch (error) {
   // The page as it was, and the server's side of the story (local test accounts only; the mail key is blanked).

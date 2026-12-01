@@ -10,7 +10,7 @@ import {
 } from '../api.ts';
 import { t } from '../i18n/index.ts';
 import { MenuPanel } from '../ui/menu-panel.ts';
-import { type Game, show } from './screen.ts';
+import { confirmMenu, type Game, show } from './screen.ts';
 
 /** The access screens of an island (lot 3.7): invitation codes and members, as the player's permissions allow. */
 export function accessMenu(game: Game, islandId: string, permissions: number, close: () => void): MenuPanel {
@@ -50,7 +50,19 @@ export function accessMenu(game: Game, islandId: string, permissions: number, cl
                 role: t(`role.${code.role}`),
                 uses: String(code.uses),
               }),
-              action: () => void revokeInviteCode(islandId, code.id).then(codes),
+              action: () =>
+                show(
+                  confirmMenu(
+                    game,
+                    {
+                      title: t('access.codes.revoke.title'),
+                      body: t('access.codes.revoke.body'),
+                      confirm: t('access.codes.revoke.confirm'),
+                    },
+                    () => void revokeInviteCode(islandId, code.id).then(codes),
+                    codes,
+                  ),
+                ),
             })),
             { label: t('access.back'), action: back },
           ],
@@ -83,7 +95,19 @@ export function accessMenu(game: Game, islandId: string, permissions: number, cl
                   },
                   {
                     label: t('access.members.remove', { name: m.characterName }),
-                    action: () => void removeIslandMember(islandId, m.accountId).then(members),
+                    action: () =>
+                      show(
+                        confirmMenu(
+                          game,
+                          {
+                            title: t('access.members.remove.title', { name: m.characterName }),
+                            body: t('access.members.remove.body', { name: m.characterName }),
+                            confirm: t('access.members.remove.confirm'),
+                          },
+                          () => void removeIslandMember(islandId, m.accountId).then(members),
+                          members,
+                        ),
+                      ),
                   },
                 ])
               : []),

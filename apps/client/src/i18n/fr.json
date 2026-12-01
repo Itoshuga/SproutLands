@@ -129,8 +129,15 @@
   "settings.action.run": "Courir",
   "settings.action.use": "Utiliser",
   "settings.action.bag": "Sac",
+  "confirm.cancel": "Annuler",
   "menu.button": "Menu",
   "menu.body": "Ta progression est sauvegardée automatiquement.",
   "menu.resume": "Reprendre",
-  "menu.leave": "Quitter l’île"
+  "menu.leave": "Quitter l’île",
+  "access.members.remove.title": "Retirer {name} ?",
+  "access.members.remove.body": "{name} n’aura plus accès à l’île. Une nouvelle invitation sera nécessaire pour revenir.",
+  "access.members.remove.confirm": "Retirer",
+  "access.codes.revoke.title": "Retirer ce code ?",
+  "access.codes.revoke.body": "Le code ne servira plus. Les personnes qui l’ont déjà utilisé gardent leur accès.",
+  "access.codes.revoke.confirm": "Retirer le code"
 }
