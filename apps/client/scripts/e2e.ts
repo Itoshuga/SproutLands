@@ -203,6 +203,7 @@ try {
     readonly slots: readonly ({ item: string; qty: number } | null)[];
     readonly pending: number;
     readonly selected: number;
+    readonly crafts: number;
     readonly field: {
       soil: readonly { x: number; y: number; watered: boolean }[];
       crops: readonly { def: string; x: number; y: number; stage: number }[];
@@ -331,6 +332,47 @@ try {
   await page.screenshot({ path: `${outDir}/5f-field.png` });
   await page.mouse.move(4, 4);
 
+  // The workbench, at the bottom of the island: down to the bottom row, left beside it, open it by pointing
+  // at it, make planks from a log with the keyboard (the first recipe is chosen), close it with Escape.
+  /** Walks with a key until the feet pass a line (in source pixels): above it, or beyond it. */
+  const walkUntil = async (key: string, axis: 'x' | 'y', past: '<=' | '>=', line: number): Promise<void> => {
+    await page.keyboard.down(key);
+    await page.waitForFunction(
+      ({ axis, past, line }) => {
+        const p = (window as unknown as { __cozyPresence: () => Probe }).__cozyPresence().predicted;
+        const at = p ? p[axis] / 16 : Number.NaN;
+        return past === '<=' ? at <= line : at >= line;
+      },
+      { axis, past, line },
+      { polling: 'raf', timeout: 5_000 },
+    );
+    await page.keyboard.up(key);
+  };
+  await walkUntil('KeyS', 'y', '>=', 8 * 16 + 8); // feet well inside the bottom row
+  await walkUntil('KeyA', 'x', '<=', 5 * 16 + 8); // beside the workbench's right tile (4, 8)
+  await poll('the walk confirmed', async () => ((await probe()).pending === 0 ? true : undefined));
+  const count = (a: Actions, item: string) => a.slots.reduce((n, s) => n + (s?.item === item ? s.qty : 0), 0);
+  const before = await actions();
+  const bench = await probe();
+  await page.mouse.move(
+    bench.origin.x + (4 * 16 + 8 - bench.view.left) * bench.zoom,
+    bench.origin.y + (8 * 16 + 8 - bench.view.top) * bench.zoom,
+  );
+  await page.mouse.down();
+  await page.mouse.up();
+  await page.waitForSelector('#a11y button:text("Fabriquer")', { timeout: 5_000 }); // shown: the workbench opened
+  await page.keyboard.press('Enter'); // the planks, focused on opening
+  const made = await poll('the planks confirmed', async () => {
+    const a = await actions();
+    return a.crafts === 0 && count(a, 'item.plank') === 2 ? a : undefined;
+  });
+  if (count(made, 'item.log') !== count(before, 'item.log') - 1)
+    throw new Error(`a craft should take one log: ${count(before, 'item.log')} → ${count(made, 'item.log')}`);
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${outDir}/5g-workbench.png` });
+  await page.keyboard.press('Escape');
+  await page.mouse.move(4, 4);
+
   // Walk right (physical key D: D on AZERTY and QWERTY alike), check the picture mid-walk, then run up
   // (physical key W: Z on AZERTY).
   const worldOnly = { x0: 0, y0: 480, x1: 760, y1: 740 }; // away from the names, the buttons and the hint
@@ -406,7 +448,7 @@ try {
 
   if (errors.length > 0) throw new Error(`Browser errors:\n  - ${errors.join('\n  - ')}`);
   console.log(
-    `E2E passed: link followed, island created once (double submit), home after reload, island entered, walked on at 150 ms and 2 % loss (pebble picked once, toolbar and bag by keyboard, oak felled with the axe, a plot tilled, sown and watered, prediction confirmed, crisp pixels, no pop-in at the edges), left, signed out (screenshots in build/client/)`,
+    `E2E passed: link followed, island created once (double submit), home after reload, island entered, walked on at 150 ms and 2 % loss (pebble picked once, toolbar and bag by keyboard, oak felled with the axe, a plot tilled, sown and watered, planks made at the workbench, prediction confirmed, crisp pixels, no pop-in at the edges), left, signed out (screenshots in build/client/)`,
   );
 } catch (error) {
   // The page as it was, and the server's side of the story (local test accounts only; the mail key is blanked).
