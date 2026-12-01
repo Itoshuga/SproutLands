@@ -29,6 +29,18 @@ export const NATURE_DECLARATIONS: readonly AssetDeclaration[] = [
   },
   {
     kind: 'sprites',
+    id: 'nature.stumps',
+    pack: 'sprout-lands.asset-pack',
+    image: { kind: 'png', file: 'Objects/Trees, stumps and bushes.png' },
+    // What a felled tree leaves until it grows back (lot 3.3): measured connected regions of the bottom row.
+    sprites: {
+      small: base(4, 99, 8, 10),
+      medium: base(19, 100, 10, 10),
+      roots: base(38, 99, 18, 12),
+    },
+  },
+  {
+    kind: 'sprites',
     id: 'nature.bushes',
     pack: 'sprout-lands.asset-pack',
     image: { kind: 'png', file: 'Objects/Trees, stumps and bushes.png' },

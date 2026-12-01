@@ -19,7 +19,7 @@ describe('declaredIds', () => {
     expect(ids.frames.has('terrain.grass#12')).toBe(false);
   });
 
-  it('declares no pickaxe icon: the pack has none', () => {
-    expect([...ids.frames].some((id) => id.includes('pickaxe'))).toBe(false);
+  it('declares the pickaxe icon as a composition: the pack has none of its own', () => {
+    expect([...ids.frames].filter((id) => id.includes('pickaxe'))).toEqual(['icons.tools/pickaxe']);
   });
 });

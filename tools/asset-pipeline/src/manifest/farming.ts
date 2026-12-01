@@ -77,7 +77,46 @@ function materialIcons(): Record<string, Sprite> {
   );
 }
 
+/**
+ * The pickaxe the pack lacks as an item (lot 3.3; only the character's mining animation holds one): the
+ * hoe's handle, and a pick head drawn by the project, in the hoe's own colours. The rows below are the
+ * project's original pixels (overlay.ts); the handle stays the pack's.
+ */
+const PICKAXE_OVERLAY = {
+  // Outline, metal (mid, light, dark, lit), wood: sampled on the hoe icon.
+  palette: {
+    A: { x: 7, y: 0 },
+    B: { x: 7, y: 1 },
+    C: { x: 7, y: 2 },
+    D: { x: 7, y: 3 },
+    E: { x: 10, y: 4 },
+    F: { x: 10, y: 5 },
+    G: { x: 10, y: 6 },
+    H: { x: 11, y: 6 },
+  },
+  rows: [
+    '..AAA...........',
+    '.ACEBAA.........',
+    '.ADEECBAA.......',
+    '..ADDEECBAA.....',
+    '...AADDEECBAA...',
+    '.....AADDEEEBA..',
+    '.......AFADDEBA.',
+    '......AFGHAADDA.',
+    '......AFGHA.AAA.',
+  ],
+};
+
 export const FARMING_DECLARATIONS: readonly AssetDeclaration[] = [
+  {
+    kind: 'sprites',
+    id: 'icons.tools',
+    pack: 'sprout-lands.asset-pack',
+    image: { kind: 'png', file: 'Objects/Items/tools and meterials.png' },
+    sprites: {
+      pickaxe: { x: 2 * TILE, y: 0, width: TILE, height: TILE, pivot: { x: 0, y: 0 }, overlay: PICKAXE_OVERLAY },
+    },
+  },
   {
     kind: 'sprites',
     id: 'crops',

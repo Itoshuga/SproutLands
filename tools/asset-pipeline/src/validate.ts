@@ -1,6 +1,7 @@
 // Validation rules of the asset manifest. Pure functions: they receive declarations, licence data
 // and decoded images, and return every problem found instead of stopping at the first one.
 import { containsRect, isTransparent, type Rect, type RgbaImage } from '@cozy/image-io';
+import { overlayProblems } from './overlay.ts';
 import type { AssetDeclaration, BuildMode, Point, SourcePack } from './manifest/types.ts';
 
 export interface ValidationIssue {
@@ -86,6 +87,10 @@ export function validateDeclarations(
           const sprite = decl.sprites[name];
           if (!sprite) continue;
           if (!NAME_PATTERN.test(name)) report(`sprite "${name}" must be lowercase dot-separated words`);
+          if (sprite.overlay) {
+            for (const problem of overlayProblems(sprite.overlay, sprite.width, sprite.height))
+              report(`sprite "${name}": ${problem}`);
+          }
           if (
             !isNonNegativeInteger(sprite.x) ||
             !isNonNegativeInteger(sprite.y) ||

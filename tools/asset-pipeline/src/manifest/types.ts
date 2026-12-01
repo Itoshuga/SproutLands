@@ -70,13 +70,22 @@ export interface TilesetDeclaration {
   readonly autotile?: 'sprout-lands-blob-11x7';
 }
 
+/**
+ * Original pixels drawn over a sprite (overlay.ts): one letter per pixel, each letter a colour sampled
+ * from the sprite itself at `palette[letter]`; "." clears the pixel, " " keeps it. Rows start at the top.
+ */
+export interface Overlay {
+  readonly palette: Readonly<Record<string, Point>>;
+  readonly rows: readonly string[];
+}
+
 /** Individually placed sprites of a sheet. */
 export interface SpriteSetDeclaration {
   readonly kind: 'sprites';
   readonly id: string;
   readonly pack: string;
   readonly image: SourceImage;
-  readonly sprites: Readonly<Record<string, Region & { readonly pivot: Point }>>;
+  readonly sprites: Readonly<Record<string, Region & { readonly pivot: Point; readonly overlay?: Overlay }>>;
 }
 
 /**

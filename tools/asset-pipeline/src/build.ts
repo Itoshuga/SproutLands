@@ -10,6 +10,7 @@ import { blobLookupFromLayout, SPROUT_LANDS_BLOB_LAYOUT } from './autotile.ts';
 import type { AtlasDescription, AtlasFont, AtlasFrame, AtlasProvenance, AtlasTileset } from './atlas-format.ts';
 import { composeBitmapFont } from './fonts/bitmap-font.ts';
 import type { AssetDeclaration, BuildMode, Point, SourcePack } from './manifest/types.ts';
+import { applyOverlay } from './overlay.ts';
 import { packShelves } from './pack.ts';
 import { tilesetTiles, validateAgainstImage, validateDeclarations, type ValidationIssue } from './validate.ts';
 
@@ -175,8 +176,19 @@ export function buildAtlas(options: BuildOptions): BuildResult {
         for (const name of Object.keys(decl.sprites).sort()) {
           const sprite = decl.sprites[name];
           if (!sprite) continue;
-          const { pivot, ...rect } = sprite;
-          pending.push({ id: `${decl.id}/${name}`, image, rect, pivot });
+          const { pivot, overlay, ...rect } = sprite;
+          if (overlay) {
+            // Original pixels over the pack's (overlay.ts): the sprite is cut first, then drawn over.
+            const drawn = applyOverlay(cropImage(image, rect), overlay);
+            pending.push({
+              id: `${decl.id}/${name}`,
+              image: drawn,
+              rect: { x: 0, y: 0, width: rect.width, height: rect.height },
+              pivot,
+            });
+          } else {
+            pending.push({ id: `${decl.id}/${name}`, image, rect, pivot });
+          }
         }
         break;
       case 'font': {
