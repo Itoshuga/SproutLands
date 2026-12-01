@@ -241,10 +241,15 @@ Le poste de développement est très puissant ; ses mesures ne valent pas valida
 | Chargement initial | ≤ 10 Mo compressés avant l'écran titre interactif ; ≤ 5 s sur une connexion de 50 Mbit/s |
 | Mémoire client | ≤ 300 Mo (tas JS et textures) |
 | Réseau | ≤ 5 Ko/s descendant par joueur, île pleine |
-| Serveur | Coût d'une île vide : nul (déchargée) ; réveil d'île ≤ 1,5 s (p95) ; coût d'une île active à 8 joueurs à mesurer en phase 2 |
+| Serveur | Coût d'une île vide : nul (déchargée) ; réveil d'île ≤ 1,5 s (p95) ; coût d'une île active à 8 joueurs **mesuré au lot 2.6** : 0,56 % d'un cœur et 0,9 Mo de tas (poste de développement), sans budget fixé avant le chiffrage de l'hébergement (D-07) |
 | Checkpoint | ≤ 50 ms (p95) pour une île de taille maximale prévue (hypothèse H-09 : 49 modules, ≈ 470 Ko) |
 
-**Mesure automatique** : `pnpm perf` mesure ces budgets avec trois sondes (client, serveur, réseau), écrit `build/perf/report.md` et échoue si un budget est dépassé. Un budget qu'aucune sonde ne mesure est déclaré « non mesuré », jamais « respecté ». Les budgets sont définis comme données dans `packages/telemetry`. Mesure de référence : [2026-11-30](../performance/2026-11-30-budget-baseline.md).
+**Mesure automatique** : `pnpm perf` mesure ces budgets avec trois sondes, qui portent depuis le lot 2.6 sur le **vrai client** et le **vrai serveur de jeu**, sous des îles de taille maximale occupées par 8 joueurs :
+- `client` : temps de frame, mémoire et téléchargement ;
+- `server` : sauvegarde sur le code de persistance ;
+- `game` : réseau, réveil et île vide.
+
+Elle écrit `build/perf/report.md` et échoue si un budget est dépassé. Un budget qu'aucune sonde ne mesure est déclaré « non mesuré », jamais « respecté ». Les budgets sont définis comme données dans `packages/telemetry`. Mesures de référence : [2026-11-30](../performance/2026-11-30-budget-baseline.md) sur les essais, [2026-12-01](../performance/2026-12-01-real-client-and-server.md) sur le vrai jeu. Le terrain est dessiné une fois par module, puis seule la vue est dessinée : le coût d'une image suit la taille de l'écran, pas celle de l'île.
 
 ## 16. Questions techniques ouvertes
 

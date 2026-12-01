@@ -57,7 +57,7 @@ Le serveur refuse de démarrer si des migrations sont en attente, ou en producti
 | `pnpm mail:check` | Vérifie la configuration d'envoi des e-mails (Brevo) en lecture seule |
 | `pnpm client:verify` | Construit le client et vérifie qu'aucun secret ni code serveur n'est dans le bundle (inclus dans `pnpm check`) |
 | `pnpm devtools` | Visualiseur de sprites et d'animations sur http://127.0.0.1:5190 ; nécessite l'atlas construit |
-| `pnpm perf [--only client,server,network]` | Mesure les budgets de performance et écrit `build/perf/report.md` ; nécessite l'atlas et PostgreSQL |
+| `pnpm perf [--only client,server,game]` | Mesure les budgets de performance sur le vrai client et le vrai serveur, et écrit `build/perf/report.md` ; nécessite l'atlas et PostgreSQL |
 | `pnpm db:migrate` / `pnpm db:drill` | Applique les migrations ; exécute l'exercice de reprise ([procédures](operations/backup-and-restore.md)) |
 
 ### Voir l'essai de rendu (phase 1)
@@ -118,16 +118,23 @@ Le pivot est la croix rouge, le cadre doré est le rectangle de l'image ; `+`/`�
 
 ```sh
 docker compose up -d --wait && pnpm assets:build
-pnpm perf                      # les trois sondes, environ 1 minute
+pnpm perf                      # les trois sondes, environ 3 minutes
 pnpm perf --only server        # une seule sonde
 ```
 
 `pnpm perf` mesure les budgets de l'[architecture §15](architecture/target-architecture.md#15-budgets-de-performance) :
-- **client** : temps de frame et mémoire dans Chromium à CPU ralenti ×4 ;
-- **serveur** : sauvegarde et réveil d'une île de taille maximale, sur le vrai code de persistance ;
-- **réseau** : débit descendant par joueur, île pleine.
+- **client** : le vrai client dans Chromium en 1920 × 1080, sur une île de taille maximale où marchent 7 bots, le joueur en mouvement :
+  - temps de frame et calcul par image, à CPU ralenti ×4 puis en rendu GPU logiciel ;
+  - mémoire ;
+  - téléchargement du build de production jusqu'à l'écran de connexion ;
+- **server** : sauvegarde d'une île de taille maximale (document H-09 complet), sur le vrai code de persistance ;
+- **game** : le vrai serveur de jeu dans un processus à part, sous 8 îles maximales de 8 bots qui marchent :
+  - débit par joueur ;
+  - réveil d'une île ;
+  - îles vides déchargées ;
+  - CPU et mémoire par île active.
 
-Il écrit `build/perf/report.md` (tableau et détails), `report.json` et `metrics.prom` (format Prometheus), puis échoue si un budget est dépassé. Comparer avec la [mesure de référence](performance/2026-11-30-budget-baseline.md). Avant la phase 2, les sondes client et réseau mesurent les essais ; elles passeront sur le vrai client et le vrai serveur dès qu'ils existeront.
+Il écrit `build/perf/report.md` (tableau et détails), `report.json` et `metrics.prom` (format Prometheus), puis échoue si un budget est dépassé. Comparer avec la [mesure de référence](performance/2026-12-01-real-client-and-server.md). En développement, la console du navigateur expose aussi `__cozyFrames.measure(ms)` et `__cozyApp`, l'application PixiJS, pour les expériences.
 
 ### Commandes du jeu et conditions réseau
 

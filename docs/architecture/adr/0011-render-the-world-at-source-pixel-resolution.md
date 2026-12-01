@@ -27,6 +27,9 @@ En rendu logiciel, le JavaScript ne pèse presque rien : le coût vient du **rem
 
 ## Conséquences
 
+- **Mesure sur le vrai client (lot 2.6)** :
+  - Le jeu agrandit le monde **dans WebGL**, et non en CSS comme l'essai, pour garder l'interface à sa propre échelle (ADR 0008). Cette passe plein écran coûte environ 10 ms à SwiftShader en 1080p : le rendu logiciel tombe à 30 images par seconde, alors que le calcul ne prend que 1,7 ms par image.
+  - Un GPU intégré fait cette passe en une fraction de milliseconde, mais aucune machine ne permet de le vérifier. La suite est soumise à la décision **D-15** ([mesure](../../performance/2026-12-01-real-client-and-server.md)).
 - **Régression trouvée au lot 2.5** : dans le jeu, la cible du monde était créée avant que les assets ne règlent l'échantillonnage par défaut sur le plus proche voisin. L'agrandissement était donc lissé, et 44 % des pixels sources couvraient un bloc non uniforme. La cible demande désormais elle-même l'échantillonnage au plus proche. Le scénario de bout en bout compte les blocs non uniformes en pleine marche et doit en trouver 0.
 
 - L'image est identique à celle du rendu pleine résolution : 0 bloc 4 × 4 non uniforme dans les deux cas, puisque la caméra et les sprites sont déjà calés sur les pixels sources (ADR 0005).
