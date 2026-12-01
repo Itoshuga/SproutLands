@@ -63,6 +63,11 @@ export class SlotView extends Container {
     return this.#hover || this.#focused;
   }
 
+  /** Under the pointer (not merely focused): where a dragged stack is dropped. */
+  get pointed(): boolean {
+    return this.#hover;
+  }
+
   show(slot: Slot, selected = this.#selected): void {
     this.#slot = slot;
     this.#selected = selected;

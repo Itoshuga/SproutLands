@@ -1,10 +1,11 @@
 // A chest (lot 3.6): what it holds above, the bag below (the toolbar row first), in the game's design system.
 // A click on a stack sends it to the other side, onto a stack of the same item with room or the first empty
-// slot (half of it with the right button or Shift); the keyboard goes from slot to slot with Tab, Enter
-// sends the focused stack across (half with Shift). Escape or the close button closes it. What happens is
-// shown at once (prediction) and corrected by the server, which may have seen another player move first.
+// slot (half of it with the right button or Shift); dragging it puts it on the slot it is dropped on, on
+// either side (lot 3.8). The keyboard goes from slot to slot with Tab, Enter sends the focused stack across
+// (half with Shift). Escape or the close button closes it. What happens is shown at once (prediction) and
+// corrected by the server, which may have seen another player move first.
 import { HOTBAR_SLOTS, INVENTORY_SLOTS, type Slot } from '@cozy/shared';
-import { Container } from 'pixi.js';
+import { Container, type FederatedPointerEvent, Sprite } from 'pixi.js';
 import type { GameAssets } from '../assets.ts';
 import type { Sounds } from '../audio/sound-board.ts';
 import { t } from '../i18n/index.ts';
@@ -22,6 +23,8 @@ const SECTION_GAP = 6;
 const GRID_WIDTH = COLUMNS * SLOT_WIDTH + (COLUMNS - 1) * GAP;
 const PANEL_WIDTH = GRID_WIDTH + 2 * PADDING;
 const CLOSE_WIDTH = 60;
+/** How far the pointer goes, in screen pixels, before a press on a stack becomes a drag. */
+const DRAG_START = 4;
 
 const rowsOf = (slots: number): number => Math.ceil(slots / COLUMNS);
 
@@ -40,6 +43,13 @@ export class ChestPanel {
   #bag: readonly Slot[] = [];
   #chest: readonly Slot[] | undefined;
   #chestId: string | undefined;
+  readonly #assets: GameAssets;
+  readonly #iconOf: (item: string) => string | undefined;
+  /** The stack's icon following the pointer while dragged. */
+  readonly #ghost = new Sprite();
+  /** A press on a stack: a click (sent across) unless the pointer moves away with it (a drag). */
+  #press: { from: number; half: boolean; x: number; y: number } | undefined;
+  #dragging = false;
 
   constructor(
     assets: GameAssets,
@@ -52,6 +62,8 @@ export class ChestPanel {
     onClose: () => void,
   ) {
     this.#stage = stage;
+    this.#assets = assets;
+    this.#iconOf = iconOf;
     this.#sounds = sounds;
     this.#move = move;
     this.#onClose = onClose;
@@ -88,9 +100,10 @@ export class ChestPanel {
         PADDING + (local % COLUMNS) * (SLOT_WIDTH + GAP),
         (inChest ? chestTop : bagTop) + row * (SLOT_HEIGHT + GAP),
       );
-      view.on('pointerdown', (event: { button: number; shiftKey: boolean }) =>
-        this.#send(i, event.button === 2 || event.shiftKey),
-      );
+      view.on('pointerdown', (event: FederatedPointerEvent) => {
+        if (this.#slotAt(i) && this.#chest)
+          this.#press = { from: i, half: event.button === 2 || event.shiftKey, x: event.clientX, y: event.clientY };
+      });
       view.on('pointerover', () => this.#describe());
       view.on('pointerout', () => this.#describe());
       view.element.addEventListener('click', (event) => {
@@ -110,8 +123,18 @@ export class ChestPanel {
 
     this.container.visible = false;
     this.#setElementsVisible(false);
-    stage.ui.addChild(this.container);
+    this.#ghost.anchor.set(0.5);
+    this.#ghost.visible = false;
+    stage.ui.addChild(this.container, this.#ghost);
     this.#listeners.push(stage.onResize(() => this.#layout()));
+    const pointerMove = (event: PointerEvent): void => this.#pointerMove(event);
+    const pointerUp = (): void => this.#pointerUp();
+    stage.app.canvas.addEventListener('pointermove', pointerMove);
+    window.addEventListener('pointerup', pointerUp);
+    this.#listeners.push(
+      () => stage.app.canvas.removeEventListener('pointermove', pointerMove),
+      () => window.removeEventListener('pointerup', pointerUp),
+    );
     const noMenu = (event: Event): void => {
       if (this.isOpen) event.preventDefault(); // the right button sends half
     };
@@ -148,6 +171,7 @@ export class ChestPanel {
 
   close(): void {
     if (!this.isOpen) return;
+    this.#endPress();
     this.container.visible = false;
     this.#setElementsVisible(false);
     for (const view of this.#views) view.element.blur();
@@ -164,6 +188,15 @@ export class ChestPanel {
       this.#footer.setText(t('chest.help'));
     }
     if (this.isOpen) this.#render();
+  }
+
+  /** Where a slot is on screen, in CSS pixels (the development sandbox drives the panel with the mouse). */
+  slotCentre(i: number): { x: number; y: number } | undefined {
+    const view = this.#views[i];
+    if (!view) return undefined;
+    const bounds = view.getBounds();
+    const dpr = this.#stage.metrics.dpr;
+    return { x: (bounds.x + bounds.width / 2) / dpr, y: (bounds.y + bounds.height / 2) / dpr };
   }
 
   /** Something went wrong: said in the panel, in the colour of errors. */
@@ -191,6 +224,52 @@ export class ChestPanel {
     }
     this.#move(from, to, half ? Math.ceil(stack.qty / 2) : stack.qty);
     this.#sounds.play('sfx.squick.2', { bus: 'ui', vary: 60 });
+  }
+
+  /** Past a few pixels, the press becomes a drag: the stack's icon follows the pointer. */
+  #pointerMove(event: PointerEvent): void {
+    const press = this.#press;
+    if (!press) return;
+    if (!this.#dragging) {
+      if (Math.hypot(event.clientX - press.x, event.clientY - press.y) < DRAG_START) return;
+      const icon = this.#slotAt(press.from) && this.#iconOf(this.#slotAt(press.from)?.item ?? '');
+      this.#dragging = true;
+      if (icon) {
+        this.#ghost.texture = this.#assets.texture(icon);
+        this.#ghost.scale.set(this.#stage.metrics.uiScale);
+        this.#ghost.visible = true;
+      }
+      this.#views[press.from]?.show(this.#slotAt(press.from), true);
+      this.#sounds.play('sfx.squick.1', { bus: 'ui', vary: 60 });
+    }
+    const dpr = this.#stage.metrics.dpr;
+    this.#ghost.position.set(Math.round(event.clientX * dpr), Math.round(event.clientY * dpr));
+  }
+
+  /** A click sends the stack across; a drag puts it on the slot under the pointer (or nowhere: it stays). */
+  #pointerUp(): void {
+    const press = this.#press;
+    const dragging = this.#dragging;
+    this.#endPress();
+    if (!press || !this.isOpen) return;
+    const stack = this.#slotAt(press.from);
+    if (!stack) return;
+    if (!dragging) {
+      this.#send(press.from, press.half);
+      return;
+    }
+    const target = this.#views.findIndex((view) => view.pointed);
+    if (target < 0 || target === press.from) return;
+    this.#move(press.from, target, press.half ? Math.ceil(stack.qty / 2) : stack.qty);
+    this.#sounds.play('sfx.squick.2', { bus: 'ui', vary: 60 });
+  }
+
+  #endPress(): void {
+    const from = this.#press?.from;
+    this.#press = undefined;
+    this.#dragging = false;
+    this.#ghost.visible = false;
+    if (from !== undefined) this.#views[from]?.show(this.#slotAt(from), false);
   }
 
   #slotAt(i: number): Slot {

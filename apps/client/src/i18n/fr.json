@@ -55,7 +55,7 @@
   "action.refused.not-empty": "Il faut d’abord le vider.",
   "chest.slot": "Coffre {n}",
   "chest.opening": "Ouverture…",
-  "chest.help": "Clic pour passer une pile de l’autre côté, clic droit pour la moitié.",
+  "chest.help": "Clic : la pile de l’autre côté (clic droit : la moitié). Glisser : sur la case choisie.",
   "chest.full": "Le coffre est plein.",
   "chest.gone": "Ce coffre n’est plus là.",
   "bag.toolbar-slot": "Barre {n}",

@@ -44,6 +44,12 @@ async function main(): Promise<void> {
     );
   const game: Game = { assets, stage, content, sounds, settings, world: mountIsland(assets, content, stage, island) };
   document.title = t('game.name');
+  const sandbox = import.meta.env.DEV ? new URLSearchParams(location.search).get('sandbox') : null;
+  if (sandbox) {
+    // A development sandbox: one interface panel alone (dev/sandbox.ts, never in the production bundle).
+    void import('./dev/sandbox.ts').then((dev) => dev.mountSandbox(game, sandbox));
+    return;
+  }
   showTitle(game, () => void showHome(game));
 }
 
