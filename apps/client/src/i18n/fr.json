@@ -42,5 +42,13 @@
   "bag.slot": "Sac {n}",
   "bag.holding": "En main : {item} ({qty})",
   "bag.help": "Glisser pour ranger, clic droit pour partager une pile.",
-  "slot.empty": "vide"
+  "slot.empty": "vide",
+  "action.refused.missing-inputs": "Il me manque des matériaux.",
+  "action.refused.out-of-reach": "Je suis trop loin.",
+  "workbench.recipe": "{item} ({qty}), il faut : {needs}",
+  "workbench.need": "{qty} {item} (j’en ai {have})",
+  "workbench.craft": "Fabriquer",
+  "workbench.close": "Fermer",
+  "workbench.help": "Choisis une recette, puis fabrique-la.",
+  "workbench.crafted": "Fabriqué : {item} ({qty})"
 }

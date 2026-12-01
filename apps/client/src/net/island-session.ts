@@ -18,6 +18,8 @@ import {
   INVENTORY_MESSAGE,
   type InventoryMessage,
   MOVE_ITEMS_MESSAGE,
+  CRAFT_MESSAGE,
+  type CraftRequest,
   MOVE_MESSAGE,
   type MoveItemsRequest,
   type MoveMessage,
@@ -74,6 +76,7 @@ export interface IslandSession {
   use(request: UseRequest): void;
   /** Moves items between two slots of the player's inventory. */
   moveItems(request: MoveItemsRequest): void;
+  craft(request: CraftRequest): void;
   leave(): Promise<void>;
 }
 
@@ -263,6 +266,9 @@ export async function joinIsland(
     },
     moveItems(request) {
       transmit(() => room.send(MOVE_ITEMS_MESSAGE, request));
+    },
+    craft(request) {
+      transmit(() => room.send(CRAFT_MESSAGE, request));
     },
     async leave() {
       leaving = true;

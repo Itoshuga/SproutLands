@@ -16,16 +16,26 @@ export class Label extends Container {
 
   readonly #assets: GameAssets;
   readonly fontId: string;
-  readonly colour: number;
+  #colour: number;
   readonly maxWidth: number;
 
   constructor(assets: GameAssets, text: string, fontId: string, colour: number, maxWidth = Infinity) {
     super();
     this.#assets = assets;
     this.fontId = fontId;
-    this.colour = colour;
+    this.#colour = colour;
     this.maxWidth = maxWidth;
     this.setText(text);
+  }
+
+  get colour(): number {
+    return this.#colour;
+  }
+
+  /** Draws the same text in another colour (a tint of the glyphs: nothing is drawn again). */
+  setColour(colour: number): void {
+    this.#colour = colour;
+    for (const child of this.children) (child as Sprite).tint = colour;
   }
 
   setText(text: string): void {
@@ -42,7 +52,7 @@ export class Label extends Container {
         if (ch !== ' ' && glyph) {
           const sprite = new Sprite(this.#assets.texture(glyph.frame));
           sprite.position.set(x, row * font.lineHeight);
-          sprite.tint = this.colour;
+          sprite.tint = this.#colour;
           this.addChild(sprite);
         } else if (ch !== ' ' && !reported.has(`${this.fontId}:${ch}`)) {
           reported.add(`${this.fontId}:${ch}`);

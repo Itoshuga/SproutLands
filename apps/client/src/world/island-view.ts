@@ -123,6 +123,14 @@ export function mountIsland(
     things.addChild(anchored(assets, decor.sprite, at.x, at.y));
   }
 
+  // Placed objects (the workbench), anchored at the bottom-centre of their footprint like the resources.
+  for (const thing of island.objects) {
+    const station = content.stations.get(thing.def);
+    if (!station) continue;
+    const at = anchorOf(thing.x, thing.y, station.footprint.width);
+    things.addChild(anchored(assets, station.sprite, at.x, at.y));
+  }
+
   // Dock: the pier starts on the first water tile beyond the dock tile; the boat waits beside its end.
   const [fx] = FACING_STEP[island.dock.facing];
   if (fx !== 0) {

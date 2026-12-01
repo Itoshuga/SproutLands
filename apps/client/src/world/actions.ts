@@ -3,11 +3,17 @@
 // (prediction: a picked flower leaves the ground and flies to the player before the server has answered),
 // and sends the request; the server's answer confirms or undoes. Requests not answered yet are sent again
 // after a reconnection with their own ids: the server recognises them and never applies one twice.
-// The field (lot 3.4) works the same way: a predicted change (tilled, sown, watered, harvested) is shown on
+// Crafting (lot 3.5) too: the bag shows the recipe made at once, and goes back to what the server last
+// confirmed if it refuses (as for moves in the bag). The field (lot 3.4) works the same way: a predicted change (tilled, sown, watered, harvested) is shown on
 // top of the server's field until the server's field shows it too, or until the server refuses it.
 import { gameCatalog, type Content } from '@cozy/content';
 import {
   collisionsOf,
+  craft,
+  type CraftRequest,
+  objectAt,
+  type PlacedThing,
+  withinReachOf,
   cropProgress,
   cropStage,
   isRipe,
@@ -58,7 +64,15 @@ const FARM_PREDICTION_MS = 4000;
 const NEVER = Number.MAX_SAFE_INTEGER;
 
 /** Refusals the player should notice (the others mean "nothing to do there"). */
-export type Refusal = 'inventory-full' | 'wrong-tool' | 'too-fast' | 'not-allowed';
+export type Refusal = 'inventory-full' | 'wrong-tool' | 'too-fast' | 'not-allowed' | 'missing-inputs' | 'out-of-reach';
+const REFUSALS: ReadonlySet<string> = new Set<Refusal>([
+  'inventory-full',
+  'wrong-tool',
+  'too-fast',
+  'not-allowed',
+  'missing-inputs',
+  'out-of-reach',
+]);
 
 export class ActionController {
   readonly #content: Content;
@@ -70,6 +84,11 @@ export class ActionController {
   readonly #particles: Particles;
   readonly #sounds: Sounds;
   readonly #pending = new Map<string, Pending>();
+  /** Craft requests not answered yet (sent again after a reconnection), and moves: both change the bag at once. */
+  readonly #pendingCrafts = new Map<string, CraftRequest>();
+  readonly #pendingMoves = new Set<string>();
+  /** The slots as the server last confirmed them, under the predictions. */
+  #confirmed: readonly Slot[] = emptySlots();
   readonly #farmPredictions = new Map<string, FarmPrediction>();
   #serverSoil: readonly ShownSoil[] = [];
   #serverCrops: readonly ShownCrop[] = [];
@@ -80,6 +99,10 @@ export class ActionController {
   #lastActionAt = -Infinity;
   /** Called when the server refuses something the player should notice. */
   onRefusal: (refusal: Refusal) => void = () => undefined;
+  /** Called when the player uses a placed object within reach (the workbench is opened). */
+  onStation: (object: PlacedThing) => void = () => undefined;
+  /** Called when a recipe is made (predicted). */
+  onCrafted: (recipe: string) => void = () => undefined;
   /** Called when the slots or the selected slot change (the toolbar and the bag). */
   onSlots: (slots: readonly Slot[], selected: number) => void = () => undefined;
 
@@ -116,6 +139,7 @@ export class ActionController {
           pending: number;
           selected: number;
           field: { soil: readonly ShownSoil[]; crops: readonly ShownCrop[] };
+          crafts: number;
         };
       };
       dev.__cozyActions = () => ({
@@ -123,6 +147,7 @@ export class ActionController {
         pending: this.#pending.size,
         selected: this.#selected,
         field: { soil: this.#serverSoil, crops: this.#serverCrops }, // as the server shows it
+        crafts: this.#pendingCrafts.size,
       });
       this.#listeners.push(() => delete dev.__cozyActions);
     }
@@ -188,8 +213,40 @@ export class ActionController {
   moveItems(from: number, to: number, qty: number, sendMove: (request: MoveItemsRequest) => void): void {
     const predicted = moveStack(this.#slots, from, to, qty, this.#catalog.stackSize);
     if (!predicted) return;
-    this.setSlots(predicted);
-    sendMove({ id: crypto.randomUUID(), from, to, qty });
+    this.#show(predicted);
+    const id = crypto.randomUUID();
+    this.#pendingMoves.add(id);
+    sendMove({ id, from, to, qty });
+  }
+
+  /**
+   * Makes a recipe at a placed station: shown at once in the bag when the rules say it can be made, refused
+   * on the spot otherwise (the server would say the same), at the pace the server allows.
+   */
+  craft(station: string, recipe: string, send: (request: CraftRequest) => void, now = performance.now()): void {
+    const body = this.#presence.localBody;
+    if (!body || now - this.#lastActionAt < HAND_COOLDOWN_MS) return;
+    const request: CraftRequest = { id: crypto.randomUUID(), station, recipe };
+    const predicted = craft(
+      { island: this.#island, character: { v: 2, slots: this.#slots, recent: [] }, body, catalog: this.#catalog },
+      request,
+    );
+    if (predicted.outcome !== 'crafted' || !predicted.slots) {
+      if (REFUSALS.has(predicted.outcome)) this.onRefusal(predicted.outcome as Refusal);
+      return;
+    }
+    this.#lastActionAt = now;
+    this.#show(predicted.slots);
+    this.#pendingCrafts.set(request.id, request);
+    this.#sounds.playOneOf(['sfx.punch.1', 'sfx.punch.3'], { vary: 120, volume: 0.35 });
+    this.#sounds.play('sfx.bing.1', { bus: 'ui', vary: 80, volume: 0.5 });
+    this.onCrafted(recipe);
+    send(request);
+  }
+
+  /** Craft requests the server has not answered yet (sent again after a reconnection). */
+  unansweredCrafts(): CraftRequest[] {
+    return [...this.#pendingCrafts.values()];
   }
 
   /** Uses the selected slot on the selected tile. */
@@ -197,6 +254,12 @@ export class ActionController {
     const tile = this.#presence.selectedTile;
     const body = this.#presence.localBody;
     if (!tile || !body || this.#presence.paused) return;
+    // A placed object (the workbench) is opened, when within reach; nothing else is done on its tiles.
+    const object = objectAt(this.#island, this.#catalog, tile.x, tile.y);
+    if (object) {
+      if (withinReachOf(body, object, this.#catalog)) this.onStation(object);
+      return;
+    }
     const held = this.#slots[this.#selected];
     const cooldown = (held && this.#catalog.tool(held.item)?.cooldownMs) || HAND_COOLDOWN_MS;
     if (now - this.#lastActionAt < cooldown) return;
@@ -263,14 +326,13 @@ export class ActionController {
     if (pending && message.outcome !== pending.predicted && this.#farmPredictions.delete(message.id)) {
       this.#showFarm(true);
     }
-    if (
-      message.outcome === 'inventory-full' ||
-      message.outcome === 'wrong-tool' ||
-      message.outcome === 'too-fast' ||
-      message.outcome === 'not-allowed'
-    ) {
-      this.onRefusal(message.outcome);
-    }
+    // A craft or a move the server did not make: the bag shows what it last confirmed (the server sends the
+    // inventory only when it changes).
+    const crafted = this.#pendingCrafts.delete(message.id);
+    const moved = this.#pendingMoves.delete(message.id);
+    const refused = (crafted && message.outcome !== 'crafted') || (moved && message.outcome !== 'moved');
+    if (refused && !message.replayed) this.#show(this.#confirmed);
+    if (REFUSALS.has(message.outcome)) this.onRefusal(message.outcome as Refusal);
   }
 
   /** Requests the server has not answered yet (sent again after a reconnection). */
@@ -422,6 +484,12 @@ export class ActionController {
 
   /** The player's slots as the server holds them. */
   setSlots(slots: readonly Slot[]): void {
+    this.#confirmed = slots;
+    this.#show(slots);
+  }
+
+  /** The slots shown: the server's, or a prediction on top of them. */
+  #show(slots: readonly Slot[]): void {
     this.#slots = slots;
     this.onSlots(slots, this.#selected);
   }
