@@ -66,6 +66,11 @@ export class GameStage {
     return new GameStage(app);
   }
 
+  /** The low-resolution world image of the frame (read back by development checks). */
+  get worldTarget(): RenderTexture {
+    return this.#target;
+  }
+
   get metrics(): StageMetrics {
     return this.#metrics;
   }

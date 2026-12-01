@@ -178,6 +178,9 @@ try {
 
   // Enter the island through the game server, under simulated network conditions (150 ms of round trip,
   // 2 % of packets lost and retransmitted), walk around, then leave it.
+  // Reduced motion: still water and selector, so that the world image depends on the camera only (the
+  // continuity check below compares consecutive frames).
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto(`${origin}/?net=150,2`);
   await page.waitForSelector('#a11y button:text("Entrer sur l’île")');
   await page.focus('#a11y button:text("Entrer sur l’île")'); // keyboard: the semantic buttons are hidden
@@ -211,6 +214,38 @@ try {
     return p.pending === 0 && same ? p : undefined;
   });
   await page.screenshot({ path: `${outDir}/7-after-walk.png` });
+
+  // While walking in every direction, the world never builds itself at the edges: every pixel of every
+  // frame is drawn, and what was on screen stays identical once shifted by the camera's movement.
+  interface Continuity {
+    frames: number;
+    movingFrames: number;
+    comparedPixels: number;
+    transparentPixels: number;
+    mismatchedPixels: number;
+    examples: unknown[];
+  }
+  const continuity = page.evaluate(
+    (ms) => (window as unknown as { __cozyContinuity: (ms: number) => Promise<Continuity> }).__cozyContinuity(ms),
+    3_600,
+  );
+  for (const [key, ms, run] of [
+    ['KeyA', 900, false],
+    ['KeyS', 600, false],
+    ['KeyD', 900, true],
+    ['KeyW', 700, false],
+  ] as const) {
+    if (run) await page.keyboard.down('ShiftLeft');
+    await page.keyboard.down(key);
+    await page.waitForTimeout(ms);
+    await page.keyboard.up(key);
+    if (run) await page.keyboard.up('ShiftLeft');
+  }
+  const seen = await continuity;
+  console.log(`Continuity: ${JSON.stringify(seen)}`);
+  if (seen.movingFrames < 20 || seen.transparentPixels > 0 || seen.mismatchedPixels > 0) {
+    throw new Error(`the world builds itself at the edges while walking: ${JSON.stringify(seen)}`);
+  }
   const [from, to] = [arrived.predicted, settled.predicted];
   if (!from || !to || to.x <= from.x || to.y >= from.y) {
     throw new Error(`the character did not walk right then up: ${JSON.stringify({ from, to })}`);
@@ -233,7 +268,7 @@ try {
 
   if (errors.length > 0) throw new Error(`Browser errors:\n  - ${errors.join('\n  - ')}`);
   console.log(
-    `E2E passed: link followed, island created once (double submit), home after reload, island entered, walked on at 150 ms and 2 % loss (prediction confirmed, crisp pixels), left, signed out (screenshots in build/client/)`,
+    `E2E passed: link followed, island created once (double submit), home after reload, island entered, walked on at 150 ms and 2 % loss (prediction confirmed, crisp pixels, no pop-in at the edges), left, signed out (screenshots in build/client/)`,
   );
 } finally {
   await browser.close();

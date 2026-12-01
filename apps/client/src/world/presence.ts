@@ -87,7 +87,17 @@ export class Presence {
     stage.app.ticker.add(this.#tick, undefined, UPDATE_PRIORITY.HIGH);
     stage.app.canvas.addEventListener('pointermove', this.#pointerMove);
     stage.app.canvas.addEventListener('pointerleave', this.#pointerLeave);
-    if (import.meta.env.DEV) (window as { __cozyPresence?: () => PresenceProbe }).__cozyPresence = () => this.#probe();
+    if (import.meta.env.DEV) {
+      const dev = window as {
+        __cozyPresence?: () => PresenceProbe;
+        __cozyContinuity?: (ms: number) => Promise<unknown>;
+      };
+      dev.__cozyPresence = () => this.#probe();
+      dev.__cozyContinuity = (ms) =>
+        import('../dev/continuity-probe.ts').then((probe) =>
+          probe.measureContinuity(stage.app, stage.worldTarget, () => this.#continuityFrame(), ms),
+        );
+    }
   }
 
   /** The characters on the island, from a state patch; `mine` is the player's own session. */
@@ -154,6 +164,19 @@ export class Presence {
     return this.#terrain.isLand(tile.x, tile.y) ? tile : undefined;
   }
 
+  /** The view of the frame, and the player with the selected tile around it (development checks). */
+  #continuityFrame(): {
+    view: { left: number; top: number };
+    exclude: { left: number; top: number; right: number; bottom: number };
+  } {
+    const view = this.#world.camera.view(this.#stage.metrics);
+    const at = this.#local?.renderPosition() ?? { x: 0, y: 0 };
+    const x = Math.round(at.x);
+    const y = Math.round(at.y);
+    // The character's 48 px cell (pivot 24, 32) and the selected tile, at most one tile beyond the feet.
+    return { view, exclude: { left: x - 40, top: y - 48, right: x + 40, bottom: y + 40 } };
+  }
+
   #probe(): PresenceProbe {
     const view = this.#world.camera.view(this.#stage.metrics);
     return {
@@ -173,6 +196,9 @@ export class Presence {
     this.#characters.destroy();
     this.#selector.destroy();
     this.#hint.destroy();
-    if (import.meta.env.DEV) delete (window as { __cozyPresence?: unknown }).__cozyPresence;
+    if (import.meta.env.DEV) {
+      delete (window as { __cozyPresence?: unknown }).__cozyPresence;
+      delete (window as { __cozyContinuity?: unknown }).__cozyContinuity;
+    }
   }
 }
