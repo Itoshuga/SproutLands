@@ -1,0 +1,25 @@
+# Validation du *vertical slice* (phase 3, lot 3.9)
+
+> État au 2026-12-01. Chaque critère du [GDD §5.3](../design/game-design-document.md#53-critères-dacceptation-du-slice) est relié à ce qui le prouve. On distingue ce qui a été **vérifié par un test exécuté**, ce qui a été **mesuré**, et ce qui **reste à faire** (avec qui le fait).
+
+| # | Critère | État | Preuves |
+|---|---|---|---|
+| 1 | Un nouveau joueur fait seul toute la boucle en moins de 15 minutes | **Règles et équilibrage vérifiés ; temps humain à mesurer au *playtest*** | Test « complete the loop of the slice » (`apps/server/test/island-core.test.ts`) : depuis une île neuve et le kit de départ, tirages au minimum, labour, semis, arrosage, abattage des deux chênes, caillou, 4 × planches, coffre, pose, rangement, récolte de la carotte (2 min) : 22 actions. Test de bout en bout du client : champ, établi, chemin posé puis repris, sac et barre au clavier |
+| 2 | Un ami invité par code rejoint l'île et aide ; un visiteur ne peut rien modifier | **Vérifié** | Bout en bout : ami invité comme visiteur, qui ne change rien, puis retiré après confirmation et renvoyé, prévenu. Serveur : membre admis avec son rôle, changement de rôle à chaud, visiteur refusé (`game-server.test.ts`, `island-core.test.ts`) ; membre qui laboure et sème en l'absence du propriétaire (`robustness.test.ts`) |
+| 3 | Après déconnexion, fermeture d'onglet, redémarrage du serveur ou réveil d'une île froide, tout est retrouvé ; les cultures ont poussé selon l'heure serveur | **Vérifié** | Bout en bout : rechargement de la page, coupure réseau reprise. `robustness.test.ts` : arrêt du serveur, île déchargée, réveil par un nouveau processus dont l'horloge avance : terrain, ressources, objets, sac et terre identiques, carotte mûre et récoltée ; propriétaire coupé puis absent, retrouvant le travail du membre. `island-core.test.ts` : croissance et repousse à l'heure serveur à travers une île déchargée |
+| 4 | Récolte concurrente, réémission de requêtes, crash pendant un checkpoint : aucune duplication | **Vérifié** | `island-core.test.ts` : une ressource donnée à un seul de deux joueurs simultanés, une pile de coffre prise une fois, requêtes renvoyées reconnues (même après sauvegarde et réouverture), 800 actions aléatoires de deux joueurs sans création ni perte d'objet. `persistence.test.ts` : transaction annulée en entier quand elle échoue à mi-chemin. `robustness.test.ts` : **processus tué pendant sa transaction de sauvegarde** (île déjà écrite, inventaire en attente) : rien de cette sauvegarde ne reste, ce qui était sauvé avant reste, la requête renvoyée au nouveau processus est appliquée une fois puis reconnue |
+| 5 | 60 images par seconde sur la configuration de référence, avec 8 joueurs | **Mesuré avant les objets et l'audio ; nouvelle mesure en attente d'une machine au repos** | 14 budgets sur 14 avec 8 joueurs sur l'île maximale ([2026-12-01](../performance/2026-12-01-real-client-and-server.md)), puis avec 1 500 cultures ([île cultivée](../performance/2026-12-01-farmed-island.md)). Les mesures avec 600 objets (lot 3.6) ont été faussées par une application 3D ouverte (R23) ; le 2026-12-01 au soir, un jeu tournait encore : la mesure finale du *slice* (cultures, objets, sons, interface du lot 3.8) attend une machine au repos. Aucun PC bureautique disponible (D-11, R21) |
+| 6 | Retour visuel **et** sonore à chaque action ; aucun *placeholder* ; textes français corrects | **Vérifié, avec deux réserves** | Lot 3.8 : sons de chaque action, des boutons et des menus ; police française complète (test de couverture des glyphes) ; aucun texte qui déborde, en largeur ou en lignes (test de bout en bout et outil `screens` à quatre tailles d'écran). Réserves : les pas, le ressac et le clic sont **synthétisés et provisoires** (H-14, D-17) ; la **musique est absente** (D-17). La mention « Version de développement » sur l'écran titre est volontaire |
+| 7 | *Playtest* d'au moins 5 personnes extérieures, compte rendu à l'appui, qui juge la boucle agréable à répéter | **À faire par le porteur du projet** | [Protocole de *playtest*](playtest-protocol.md) prêt : seuils de réussite, déroulé de 45 minutes, grille d'observation des 10 étapes, questionnaire, modèle de compte rendu |
+
+## Ce qui reste avant de clore la phase 3
+
+1. **Mesure finale des performances** (critère 5) : `pnpm perf` sur une machine au repos (jeux et applications 3D fermés), puis compte rendu dans `docs/performance/`.
+2. **Playtest** (critères 1 et 7) selon le protocole, en présentiel tant que l'hébergement (D-07) et les e-mails de connexion (D-14) ne sont pas prêts.
+3. **Corrections issues du playtest**, classées par gravité, avant la phase 4.
+
+## Robustesse : ce que les tests ne couvrent pas encore
+
+- La reprise de connexion du SDK peut se perdre quand le réseau revient pendant une tentative (R24) : le repli par nouveau ticket couvre ce cas, sans le supprimer.
+- Les tests de charge à plusieurs îles de 8 joueurs passent par `pnpm perf` (8 îles × 8 robots), pas par la suite de tests.
+- Navigateurs autres que Chromium : non testés automatiquement (Playwright ne lance que Chromium ici).
