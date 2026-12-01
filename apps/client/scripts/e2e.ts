@@ -483,6 +483,81 @@ try {
   for (const { checked, blurred } of sharp) {
     if (checked < 1000 || blurred > 0) throw new Error(`blurred world pixels mid-walk: ${blurred} of ${checked}`);
   }
+  // A friend, in a browser of their own: the owner makes a visitor code (Accès), the friend signs up, joins
+  // with it and visits; as a visitor, they change nothing; the owner takes the access back, and the friend
+  // is sent home at once, told why.
+  await page.focus('#a11y button:text("Accès")');
+  await page.keyboard.press('Enter');
+  await page.focus('#a11y button:text("Code pour un visiteur")');
+  await page.keyboard.press('Enter');
+  const codeText = await page
+    .locator('#a11y section p', { hasText: 'Donne ce code' })
+    .first()
+    .textContent({ timeout: 10_000 });
+  const code = /([A-Z0-9]{5}-[A-Z0-9]{5})/.exec(codeText ?? '')?.[1];
+  if (!code) throw new Error(`no invitation code shown: ${codeText}`);
+  await page.screenshot({ path: `${outDir}/8-invite-code.png` });
+  await page.focus('#a11y button:text("Retour")');
+  await page.keyboard.press('Enter');
+  await page.focus('#a11y button:text("Fermer")');
+  await page.keyboard.press('Enter');
+
+  const friendContext = await browser.newContext({ viewport: { width: 1280, height: 720 }, reducedMotion: 'reduce' });
+  const friend = await friendContext.newPage();
+  friend.on('pageerror', (e) => errors.push(`friend: ${e.message}`));
+  const friendEmail = `e2e-friend-${Date.now()}@example.com`;
+  await friend.goto(origin);
+  await friend.fill('input.field', friendEmail);
+  await friend.press('input.field', 'Enter');
+  await friend.waitForSelector('#a11y button:text("Changer d’adresse")');
+  const friendLink = await until('the friend’s magic link', () => {
+    const after = serverOutput.slice(serverOutput.lastIndexOf(friendEmail));
+    return /https?:\/\/\S+\/api\/auth\/magic-link\/verify\?\S+/.exec(after)?.[0];
+  });
+  await friend.goto(friendLink);
+  await friend.waitForSelector('#a11y button:text("Créer mon île")');
+  await friend.locator('input.field').nth(0).fill('Lou');
+  await friend.locator('input.field').nth(1).fill('Île de Lou');
+  await friend.locator('input.field').nth(1).press('Enter');
+  await friend.waitForSelector('#a11y button:text("Rejoindre avec un code")');
+  await friend.focus('#a11y button:text("Rejoindre avec un code")');
+  await friend.keyboard.press('Enter');
+  await friend.locator('input.field').first().fill(code.toLowerCase());
+  await friend.locator('input.field').first().press('Enter');
+  const visitButton = `#a11y button:text("Visiter L'Île aux Pins (Zoé)")`; // the name as the server normalised it
+  await friend.waitForSelector(visitButton);
+  await friend.focus(visitButton);
+  await friend.keyboard.press('Enter');
+  await friend.waitForSelector('#a11y button:text("Quitter")', { timeout: 15_000 });
+  await poll('the friend on the island, for the owner', async () =>
+    (await page.evaluate(() => document.querySelectorAll('#a11y *').length)) > 0 ? true : undefined,
+  );
+  // As a visitor: the flower beside the arrival stays (refused at once, nothing sent).
+  const friendActions = (): Promise<Actions> =>
+    friend.evaluate(() => (window as unknown as { __cozyActions: () => Actions }).__cozyActions());
+  await friend.waitForTimeout(800);
+  await friend.keyboard.press('KeyE');
+  await friend.waitForTimeout(500);
+  const visited = await friendActions();
+  if (visited.pending !== 0 || visited.slots.some((s) => s && s.item.startsWith('item.flower')))
+    throw new Error('a visitor changed the island');
+  await friend.screenshot({ path: `${outDir}/9-visitor.png` });
+
+  // The owner takes the access back: the friend is sent home at once, told why.
+  await page.focus('#a11y button:text("Accès")');
+  await page.keyboard.press('Enter');
+  await page.focus('#a11y button:text("Membres")');
+  await page.keyboard.press('Enter');
+  await page.focus('#a11y button:text("Retirer Lou")');
+  await page.keyboard.press('Enter');
+  await friend.waitForSelector('#a11y section p:text("Ton accès à cette île a été retiré.")', { timeout: 10_000 });
+  await friend.screenshot({ path: `${outDir}/10-revoked.png` });
+  await friendContext.close();
+  await page.focus('#a11y button:text("Retour")');
+  await page.keyboard.press('Enter');
+  await page.focus('#a11y button:text("Fermer")');
+  await page.keyboard.press('Enter');
+
   await page.focus('#a11y button:text("Quitter")');
   await page.keyboard.press('Enter');
   await page.waitForSelector('#a11y button:text("Entrer sur l’île")');
@@ -498,7 +573,7 @@ try {
 
   if (errors.length > 0) throw new Error(`Browser errors:\n  - ${errors.join('\n  - ')}`);
   console.log(
-    `E2E passed: link followed, island created once (asked twice), home after reload, island entered, walked on at 150 ms and 2 % loss (pebble picked once, toolbar and bag by keyboard, oak felled with the axe, a plot tilled, sown and watered, planks and a path made at the workbench, the path laid and taken back, prediction confirmed, crisp pixels, no pop-in at the edges), left, signed out (screenshots in build/client/)`,
+    `E2E passed: link followed, island created once (asked twice), home after reload, island entered, walked on at 150 ms and 2 % loss (pebble picked once, toolbar and bag by keyboard, oak felled with the axe, a plot tilled, sown and watered, planks and a path made at the workbench, the path laid and taken back, prediction confirmed, a friend invited as a visitor who changed nothing and was sent home when removed, crisp pixels, no pop-in at the edges), left, signed out (screenshots in build/client/)`,
   );
 } catch (error) {
   // The page as it was, and the server's side of the story (local test accounts only; the mail key is blanked).
