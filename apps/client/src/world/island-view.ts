@@ -1,5 +1,5 @@
 // Draws an island in the world target: animated ocean, living water, terrain layers (blob-47 autotile
-// over the whole island), then resources, sea decor, the dock and the moored boat, depth-sorted by their
+// over the whole island), then the tilled soil, then resources, sea decor, the dock and the moored boat, depth-sorted by their
 // base. A projection of the island document only: it never changes the game state.
 // Cost bounded by the view, not by the island (lot 2.6, measured on the largest planned island): the
 // terrain of each module is drawn once into a cached texture and only the modules in view are drawn; things
@@ -22,6 +22,7 @@ import { AnimatedSprite, Container, Sprite, type Texture, type Ticker } from 'pi
 import type { GameAssets } from '../assets.ts';
 import type { GameStage } from '../stage.ts';
 import { Camera, contains, expandView, overlaps, type ViewRect } from './camera.ts';
+import { FarmLayer } from './farm.ts';
 import { anchorOf, ResourceLayer } from './resources.ts';
 import { WaterLife } from './water-life.ts';
 
@@ -39,6 +40,8 @@ export interface IslandView {
   readonly overlay: Container;
   /** The natural resources, as the server shows them. */
   readonly resources: ResourceLayer;
+  /** Tilled soil and crops, as the server shows them. */
+  readonly farm: FarmLayer;
   destroy(): void;
 }
 
@@ -74,7 +77,8 @@ export function mountIsland(
   const things = new Container();
   things.sortableChildren = true;
   const overlay = new Container();
-  root.addChild(ocean, water.container, ground, things, overlay);
+  const farm = new FarmLayer(assets, content, things);
+  root.addChild(ocean, water.container, ground, farm.soil, things, overlay);
   stage.world.addChild(root);
 
   // Terrain, bottom layer first.
@@ -175,6 +179,7 @@ export function mountIsland(
     }
     const reach = expandView(prepared, 48);
     for (const thing of things.children) thing.visible = contains(reach, thing.x, thing.y);
+    farm.cull(prepared);
   };
 
   // The camera rests on the centre of the land.
@@ -195,6 +200,7 @@ export function mountIsland(
     water.setView(view);
     water.update(ticker);
     resources.update(ticker.deltaMS);
+    farm.update(ticker.deltaMS);
     arrival = false; // the render of this first frame builds every chunk's cache
     elapsed += ticker.deltaMS;
     const next = Math.floor(elapsed / oceanAnimation.animation.frameMs) % oceanAnimation.frames.length;
@@ -210,8 +216,10 @@ export function mountIsland(
     things,
     overlay,
     resources,
+    farm,
     destroy() {
       resources.destroy();
+      farm.destroy();
       stage.app.ticker.remove(tick);
       unsubscribe();
       root.destroy({ children: true });

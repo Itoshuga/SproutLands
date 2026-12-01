@@ -1,4 +1,5 @@
-// Small pixel particles (lot 3.3): leaves from a struck tree, chips from a rock, a burst when it falls.
+// Small pixel particles (lot 3.3): leaves from a struck tree, chips from a rock, a burst when it falls;
+// clods of earth and droplets in the field (lot 3.4).
 // One source pixel each, on whole pixels (crisp), a little gravity and a quick fade; a few at a time, never
 // enough to hide the game. None at all when the player asked for reduced motion.
 import { type Container, Sprite, Texture } from 'pixi.js';
@@ -76,3 +77,7 @@ export class Particles {
 export const LEAVES = [0x8fb76b, 0x6f9f5a, 0xa8c97e] as const;
 export const CHIPS = [0x9aa39a, 0x7c857f, 0xc1c8b9] as const;
 export const WOOD = [0xb6896a, 0x90625d] as const;
+/** Tilled earth and water (sampled from the tilled soil and the water tiles), a glint for a ripe crop. */
+export const DIRT = [0xdcb98a, 0xe1c397, 0xc9a070] as const;
+export const WATER = [0x9bd4c3, 0xb1e0be, 0xe4f5ec] as const;
+export const SPARKLE = [0xfff6c8, 0xffffff] as const;

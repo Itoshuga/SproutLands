@@ -27,6 +27,7 @@ import {
   type UseRequest,
   type ResultMessage,
 } from '@cozy/shared';
+import type { ShownCrop, ShownSoil } from '../world/farm.ts';
 import type { ShownResource } from '../world/resources.ts';
 import { DelayLine, netConditionsFromUrl } from './net-conditions.ts';
 
@@ -51,6 +52,8 @@ export interface IslandSessionEvents {
   onCharacters(characters: ReadonlyMap<string, PresentCharacter>, mine: string): void;
   /** The natural resources as the server shows them, each time one changes. */
   onResources(resources: readonly ShownResource[]): void;
+  /** The tilled soil and the crops as the server shows them, each time something there changes. */
+  onFarm(soil: readonly ShownSoil[], crops: readonly ShownCrop[]): void;
   /** The player's own slots, after joining and after each change. */
   onInventory(slots: readonly Slot[]): void;
   /** The answer to a use request. */
@@ -118,8 +121,23 @@ interface StateResource {
 interface StateResources {
   forEach(callback: (value: StateResource, key: string) => void): void;
 }
+/** The field is keyed by tile ("x,y"): a tilled tile is whether it is wet. */
+interface StateCrop {
+  readonly def: string;
+  readonly stage: number;
+  readonly ripe: boolean;
+}
+interface StateMap<T> {
+  forEach(callback: (value: T, key: string) => void): void;
+}
 interface StatePlayers {
   forEach(callback: (value: StatePlayer, key: string) => void): void;
+}
+
+/** A tile from its key in the state ("x,y"). */
+function tileOf(key: string): { x: number; y: number } {
+  const comma = key.indexOf(',');
+  return { x: Number(key.slice(0, comma)), y: Number(key.slice(comma + 1)) };
 }
 
 const characterOf = (p: StatePlayer): PresentCharacter => ({
@@ -159,27 +177,50 @@ export async function joinIsland(
   const outgoing = conditions ? new DelayLine<() => void>(conditions, sendNow) : undefined;
   const transmit = (send: () => void): void => (outgoing ? outgoing.push(send) : sendNow(send));
   let resourcesKey = '';
+  let farmVersion = -1;
 
   const watch = (current: Room): Promise<IslandDocument> => {
     room = current;
     connected = true;
     resourcesKey = '';
-    current.onStateChange((state: { players?: StatePlayers; resources?: StateResources }) => {
-      const characters = new Map<string, PresentCharacter>();
-      state.players?.forEach((value, key) => characters.set(key, characterOf(value)));
-      const mine = current.sessionId;
-      receive(() => events.onCharacters(characters, mine));
-      // Resources change rarely: tell only when one did.
-      const resources: ShownResource[] = [];
-      state.resources?.forEach((r, id) =>
-        resources.push({ id, def: r.def, x: r.x, y: r.y, hits: r.hits, present: r.present }),
-      );
-      const key = resources.map((r) => `${r.id}:${r.present ? 1 : 0}:${r.hits}`).join();
-      if (key !== resourcesKey) {
-        resourcesKey = key;
-        receive(() => events.onResources(resources));
-      }
-    });
+    farmVersion = -1;
+    current.onStateChange(
+      (state: {
+        players?: StatePlayers;
+        resources?: StateResources;
+        soil?: StateMap<boolean>;
+        crops?: StateMap<StateCrop>;
+        farmVersion?: number;
+      }) => {
+        const characters = new Map<string, PresentCharacter>();
+        state.players?.forEach((value, key) => characters.set(key, characterOf(value)));
+        const mine = current.sessionId;
+        receive(() => events.onCharacters(characters, mine));
+        // Resources change rarely: tell only when one did.
+        const resources: ShownResource[] = [];
+        state.resources?.forEach((r, id) =>
+          resources.push({ id, def: r.def, x: r.x, y: r.y, hits: r.hits, present: r.present }),
+        );
+        const key = resources.map((r) => `${r.id}:${r.present ? 1 : 0}:${r.hits}`).join();
+        if (key !== resourcesKey) {
+          resourcesKey = key;
+          receive(() => events.onResources(resources));
+        }
+        // The field too (soil wet or dry, crops at their stage), only when the server says it moved: a large
+        // field is thousands of entries, not to be looked through at every patch.
+        if (state.farmVersion !== undefined && state.farmVersion !== farmVersion) {
+          farmVersion = state.farmVersion;
+          const soil: ShownSoil[] = [];
+          state.soil?.forEach((watered, key) => soil.push({ ...tileOf(key), watered }));
+          const crops: ShownCrop[] = [];
+          // A crop is known by its tile: one per tile, and the client needs no other identity.
+          state.crops?.forEach((c, key) =>
+            crops.push({ id: key, def: c.def, ...tileOf(key), stage: c.stage, ripe: c.ripe }),
+          );
+          receive(() => events.onFarm(soil, crops));
+        }
+      },
+    );
     current.onMessage(INVENTORY_MESSAGE, (message: InventoryMessage) =>
       receive(() => events.onInventory(message.slots)),
     );
