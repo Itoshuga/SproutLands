@@ -2,7 +2,7 @@
 import { hostname } from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { loadContent } from '@cozy/content';
-import { createDatabase, migrator } from '@cozy/persistence';
+import { createDatabase, listenAccessChanges, migrator } from '@cozy/persistence';
 import { createIslandRoomMetrics, MetricsRegistry } from '@cozy/telemetry';
 import { createApp } from './app.ts';
 import { ConfigError, readConfig } from './config.ts';
@@ -77,6 +77,8 @@ const game = await startGameServer(config.host, config.gamePort, {
   metrics: createIslandRoomMetrics(registry),
   timings: DEFAULT_TIMINGS,
   log: (message) => console.error(`[game] ${message}`),
+  // Members removed or changed through the API: the room applies it at once (lot 3.7).
+  listenAccess: (onChange) => listenAccessChanges(config.databaseUrl, onChange),
 });
 console.log(`Game server on ws://${config.host}:${game.port} (players reach it through ${config.publicOrigin}/game)`);
 const metricsServer = config.metricsPort === null ? null : await startMetricsServer(config.metricsPort, registry);

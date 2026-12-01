@@ -1,8 +1,12 @@
 // Colyseus transport around the island room core (ADR 0009). Lifecycle (target architecture §6.2):
 // cold → loading (lease, load, validation) → active → draining (grace period after the last player) →
 // saving → cold. An empty island costs nothing once unloaded: no room, no timer, no lease.
-import { consumeConnectionTicket, type Db, findPlayer } from '@cozy/persistence';
+import { consumeConnectionTicket, type Db, findMembership, findPlayer } from '@cozy/persistence';
 import {
+  can,
+  type IslandRole,
+  ROLE_MESSAGE,
+  type RoleMessage,
   CHARACTER_ACTIONS,
   CHEST_CLOSE_MESSAGE,
   CHEST_CONTENTS_MESSAGE,
@@ -61,11 +65,18 @@ export const DEFAULT_TIMINGS: RoomTimings = {
 /** Who may take a seat on an island: the account a valid ticket was issued to, or null to refuse. */
 export type Admission = (db: Db, accountId: string, islandId: string) => Promise<SeatAuth | null>;
 
-/** Until roles and invitations exist (phase 4), only the owner enters their island. */
-export const ownerOnly: Admission = async (db, accountId, islandId) => {
-  const player = await findPlayer(db, accountId);
-  if (!player || player.islandId !== islandId) return null;
-  return { islandId, characterId: player.characterId, characterName: player.characterName };
+/** Its members enter an island (lot 3.7): the owner, members and visitors, each with their permissions. */
+export const membersOnly: Admission = async (db, accountId, islandId) => {
+  const [player, membership] = await Promise.all([findPlayer(db, accountId), findMembership(db, islandId, accountId)]);
+  if (!player || !membership) return null;
+  return {
+    islandId,
+    accountId,
+    characterId: player.characterId,
+    characterName: player.characterName,
+    role: membership.role,
+    permissions: membership.permissions,
+  };
 };
 
 export interface IslandRoomDependencies {
@@ -75,15 +86,22 @@ export interface IslandRoomDependencies {
   readonly metrics: IslandRoomMetrics;
   readonly timings: RoomTimings;
   readonly log: (message: string) => void;
-  /** Admission rule; the owner only by default (phase 4 brings members and visitors). */
+  /** Admission rule; the island's members by default. */
   readonly admit?: Admission;
 }
+
+/** The rooms of this process by island, for the access changes they must apply at once. */
+export type RoomRegistry = Map<string, { refreshAccess(): Promise<void> }>;
 
 /** What the static onAuth returns: bound to the seat reservation, so nobody can take another's seat. */
 export interface SeatAuth {
   readonly islandId: string;
+  readonly accountId: string;
   readonly characterId: string;
   readonly characterName: string;
+  /** What this player may do here (lot 3.7); updated in place when their membership changes. */
+  role: IslandRole;
+  permissions: number;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -170,7 +188,7 @@ const field = (value: unknown, key: string): unknown =>
   typeof value === 'object' && value !== null ? (value as Record<string, unknown>)[key] : undefined;
 
 /** The room class, closed over the server's dependencies (never taken from client options). */
-export function islandRoomClass(deps: IslandRoomDependencies) {
+export function islandRoomClass(deps: IslandRoomDependencies, registry: RoomRegistry = new Map()) {
   return class IslandRoom extends Room {
     override maxClients = MAX_PLAYERS;
     override autoDispose = false; // the grace period decides when an empty room unloads
@@ -193,7 +211,7 @@ export function islandRoomClass(deps: IslandRoomDependencies) {
         throw new ServerError(GAME_CODES.ticketRefused, 'ticket refused');
       }
       const consumed = await consumeConnectionTicket(deps.db, ticket, islandId);
-      const seat = consumed ? await (deps.admit ?? ownerOnly)(deps.db, consumed.accountId, islandId) : null;
+      const seat = consumed ? await (deps.admit ?? membersOnly)(deps.db, consumed.accountId, islandId) : null;
       if (!seat) throw new ServerError(GAME_CODES.ticketRefused, 'ticket refused');
       return seat;
     }
@@ -216,6 +234,7 @@ export function islandRoomClass(deps: IslandRoomDependencies) {
       deps.metrics.wakeSeconds.observe((performance.now() - started) / 1000);
       deps.metrics.roomsActive.inc();
       this.setState(new IslandState());
+      registry.set(islandId, this);
       (this.state as { farmVersion: number }).farmVersion = 0; // a schema number starts undefined
       const core = this.#core;
       const resources = (this.state as { resources: Resources }).resources;
@@ -369,7 +388,8 @@ export function islandRoomClass(deps: IslandRoomDependencies) {
           deps.metrics.rejectedMessages.inc();
           return;
         }
-        if (!withinReachOf(player, thing, core.catalog)) {
+        // The chests are the island's: only those allowed to use them see inside.
+        if (!auth || !can(auth.permissions, 'chests') || !withinReachOf(player, thing, core.catalog)) {
           client.send(CHEST_CONTENTS_MESSAGE, { chest, slots: null } satisfies ChestContentsMessage);
           return;
         }
@@ -452,7 +472,7 @@ export function islandRoomClass(deps: IslandRoomDependencies) {
       // One presence per character: a second tab is refused rather than shown twice.
       if (core.players.has(auth.characterId)) throw new ServerError(GAME_CODES.alreadyHere, 'already on the island');
       try {
-        const player = await core.join(auth.characterId, auth.characterName);
+        const player = await core.join(auth.characterId, auth.characterName, auth.permissions);
         const view = new PlayerState();
         view.name = player.characterName;
         mirror(view, player);
@@ -470,6 +490,30 @@ export function islandRoomClass(deps: IslandRoomDependencies) {
       // The field travels in the state (it changes, and may be thousands of tiles): not twice on arrival.
       client.send(ISLAND_MESSAGE, { ...core.document, soil: [], crops: [] });
       this.#sendInventory(client, core, auth.characterId);
+      client.send(ROLE_MESSAGE, { role: auth.role, permissions: auth.permissions } satisfies RoleMessage);
+    }
+
+    /**
+     * Applies the island's memberships as they are now to the players present: a removed member is sent
+     * away at once, a changed one gets their new permissions (and is told).
+     */
+    async refreshAccess(): Promise<void> {
+      const core = this.#core;
+      if (!core) return;
+      for (const client of [...this.clients]) {
+        const auth = client.auth as SeatAuth | undefined;
+        if (!auth) continue;
+        const membership = await findMembership(deps.db, core.islandId, auth.accountId);
+        if (!membership) {
+          client.leave(GAME_CODES.accessRevoked, 'access withdrawn');
+          continue;
+        }
+        if (membership.role === auth.role && membership.permissions === auth.permissions) continue;
+        auth.role = membership.role;
+        auth.permissions = membership.permissions;
+        core.setPermissions(auth.characterId, membership.permissions);
+        client.send(ROLE_MESSAGE, { role: auth.role, permissions: auth.permissions } satisfies RoleMessage);
+      }
     }
 
     /** A dropped connection (network blip, reloaded tab) keeps its place for a while. */
@@ -499,6 +543,7 @@ export function islandRoomClass(deps: IslandRoomDependencies) {
     }
 
     override async onDispose(): Promise<void> {
+      if (this.#core && registry.get(this.#core.islandId) === this) registry.delete(this.#core.islandId);
       for (const timer of this.#timers) clearInterval(timer);
       this.#cancelDrain();
       if (this.#core) {

@@ -3,7 +3,18 @@
 import { randomUUID } from 'node:crypto';
 import { Client, type Room } from '@colyseus/sdk';
 import { loadContent } from '@cozy/content';
-import { createDatabase, createIsland, type Db, issueConnectionTicket, migrateToLatest } from '@cozy/persistence';
+import {
+  createDatabase,
+  createInvite,
+  createIsland,
+  type Db,
+  issueConnectionTicket,
+  listenAccessChanges,
+  migrateToLatest,
+  redeemInvite,
+  removeMember,
+  setMemberRole,
+} from '@cozy/persistence';
 import {
   CHARACTER_DOCUMENT_VERSION,
   CHEST_CLOSE_MESSAGE,
@@ -29,6 +40,9 @@ import {
   USE_MESSAGE,
   RESULT_MESSAGE,
   type ResultMessage,
+  ROLE_MESSAGE,
+  ROLE_PERMISSIONS,
+  type RoleMessage,
 } from '@cozy/shared';
 import { createIslandRoomMetrics, type IslandRoomMetrics, MetricsRegistry } from '@cozy/telemetry';
 import { sql } from 'kysely';
@@ -108,6 +122,11 @@ describe.skipIf(!DATABASE_URL)('game server on PostgreSQL', () => {
       metrics,
       timings: { checkpointMs: 200, leaseTtlMs: 3000, graceMs: 400, reconnectSeconds: 2 },
       log: () => undefined,
+      listenAccess: (onChange) => {
+        const url = new URL(DATABASE_URL ?? '');
+        url.searchParams.set('options', `-c search_path=${schema}`);
+        return listenAccessChanges(url.toString(), onChange);
+      },
     });
     endpoint = `http://127.0.0.1:${game.port}`;
   });
@@ -294,6 +313,47 @@ describe.skipIf(!DATABASE_URL)('game server on PostgreSQL', () => {
     await until('the lid down', () => objects()?.get(chest)?.open === false);
     expect(results.map((r) => r.outcome)).toEqual(['placed', 'moved']);
     await room.leave();
+  });
+
+  it('admits an invited member with their role, applies a new role at once, and sends a removed one away', async () => {
+    const ana = await newPlayer('Ana');
+    const ben = await newPlayer('Ben');
+    const { code } = await createInvite(db, {
+      islandId: ana.islandId,
+      createdBy: ana.accountId,
+      role: 'member',
+      permissions: ROLE_PERMISSIONS.member,
+      expiresAt: new Date(Date.now() + 60_000),
+    });
+    expect(await redeemInvite(db, code, ben.accountId)).toEqual({ islandId: ana.islandId, role: 'member' });
+    const client = new Client(endpoint);
+    const ticket = (await issueConnectionTicket(db, { accountId: ben.accountId, islandId: ana.islandId })).token;
+    const room = await client.joinOrCreate(ISLAND_ROOM, { islandId: ana.islandId, ticket });
+    const roles: RoleMessage[] = [];
+    const results: ResultMessage[] = [];
+    let left: number | undefined;
+    room.onMessage(ISLAND_MESSAGE, () => undefined);
+    room.onMessage(INVENTORY_MESSAGE, () => undefined);
+    room.onMessage(ROLE_MESSAGE, (m: RoleMessage) => roles.push(m));
+    room.onMessage(RESULT_MESSAGE, (m: ResultMessage) => results.push(m));
+    room.onLeave((code: number) => (left = code));
+    await until('the role', () => roles.length === 1);
+    expect(roles[0]).toEqual({ role: 'member', permissions: ROLE_PERMISSIONS.member });
+    await setMemberRole(db, {
+      islandId: ana.islandId,
+      accountId: ben.accountId,
+      role: 'visitor',
+      permissions: ROLE_PERMISSIONS.visitor,
+      actor: ana.accountId,
+    });
+    await until('the new role', () => roles.length === 2);
+    expect(roles[1]).toEqual({ role: 'visitor', permissions: 0 });
+    room.send(USE_MESSAGE, { id: `request-${randomUUID()}`, x: 7, y: 8, slot: 0 }); // the pebble
+    await until('the refusal', () => results.length === 1);
+    expect(results[0]?.outcome).toBe('not-allowed');
+    await removeMember(db, ana.islandId, ben.accountId, ana.accountId);
+    await until('sent away', () => left !== undefined);
+    expect(left).toBe(GAME_CODES.accessRevoked);
   });
 
   it('refuses bad, replayed and foreign tickets without loading the island', async () => {

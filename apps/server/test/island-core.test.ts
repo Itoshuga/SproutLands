@@ -21,6 +21,7 @@ import {
   INVENTORY_SLOTS,
   ISLAND_SCHEMA_VERSION,
   migrateCharacterDocument,
+  ROLE_PERMISSIONS,
   MOVEMENT,
   type MoveMessage,
   type Slot,
@@ -456,6 +457,31 @@ describe.skipIf(!DATABASE_URL)('island room core on PostgreSQL', () => {
       expect(fences(zoe.characterId)).toBe(5);
       await core.close();
       expect(await listChestTransfers(db, zoe.islandId)).toHaveLength(2);
+    });
+
+    it('lets a visitor change nothing of the island, and applies a new permission at once', async () => {
+      const zoe = await newPlayer('Zoé');
+      const max = await newPlayer('Max');
+      await giveSlots(max.characterId, { item: 'item.hoe', qty: 1 }, { item: 'item.fence', qty: 2 });
+      let now = T0;
+      const core = await IslandCore.open(db, zoe.islandId, { ...options('room'), clock: () => now });
+      await core.join(zoe.characterId, 'Zoé');
+      await core.join(max.characterId, 'Max', ROLE_PERMISSIONS.visitor);
+      standOn(core, max.characterId, 7, 7);
+      const act = (x: number, y: number, slot: number) => {
+        now += 500;
+        return core.act(max.characterId, request(x, y, slot)).outcome;
+      };
+      const before = JSON.stringify(core.document);
+      expect(act(7, 8, 0)).toBe('not-allowed'); // the pebble stays
+      expect(act(7, 6, 0)).toBe('not-allowed'); // no tilling
+      expect(act(6, 6, 1)).toBe('not-allowed'); // the flower at 6,6 stays (picking it is harvesting)
+      expect(JSON.stringify(core.document)).toBe(before);
+      expect(countItem(core.slotsOf(max.characterId) ?? [], 'item.stone')).toBe(0);
+      core.setPermissions(max.characterId, ROLE_PERMISSIONS.member);
+      expect(act(7, 8, 0)).toBe('gathered');
+      expect(act(7, 6, 0)).toBe('tilled');
+      await core.close();
     });
 
     it('gives a resource to one player only when two use it at the same moment', async () => {

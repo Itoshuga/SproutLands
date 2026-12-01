@@ -36,8 +36,11 @@ import {
   collisionsOf,
   chestOf,
   type ChestMoveRequest,
+  can,
   collides,
   type CollisionMap,
+  permissionFor,
+  ROLE_PERMISSIONS,
   craft,
   type CraftRequest,
   type Direction,
@@ -93,6 +96,8 @@ const ACTION_BURST = 2;
 /** Moving items in one's bag is quick, but bounded: 20 per second, a burst of 10. */
 const MOVES_PER_SECOND = 20;
 const MOVE_BURST = 10;
+/** Every permission: what the owner may do, and the default in tests and tools. */
+const ALL_PERMISSIONS = ROLE_PERMISSIONS.owner;
 
 /** What became of a use request, for the acting client. */
 export type ActionOutcome = ResultMessage['outcome'];
@@ -158,6 +163,8 @@ export class IslandCore {
   readonly #options: CoreOptions;
   readonly #sessions = new Map<string, Session>();
   /** Characters that left since the last checkpoint: their final state must still be written. */
+  /** What each present character may do (lot 3.7). */
+  readonly #permissions = new Map<string, number>();
   /** Chest transfers not saved yet (journal, written with the island). */
   readonly #transfers: ChestTransfer[] = [];
   readonly #departed = new Map<string, Session>();
@@ -244,7 +251,11 @@ export class IslandCore {
   }
 
   /** Takes the character's session and places it at the spawn. Throws when full or playing elsewhere. */
-  async join(characterId: string, characterName: string): Promise<PresentPlayer> {
+  async join(
+    characterId: string,
+    characterName: string,
+    permissions: number = ALL_PERMISSIONS,
+  ): Promise<PresentPlayer> {
     if (this.#closed) throw new IslandUnavailableError('room closed');
     const present = this.players.get(characterId);
     if (present) return present; // the same character again (another tab): one presence
@@ -274,6 +285,7 @@ export class IslandCore {
       throw new IslandUnavailableError(`character ${characterId}: invalid data (${String(error)})`);
     }
     // A migrated document (the starting kit of a new character) is saved at the next checkpoint.
+    this.#permissions.set(characterId, permissions);
     this.#sessions.set(characterId, {
       epoch,
       character,
@@ -304,6 +316,7 @@ export class IslandCore {
     const session = this.#sessions.get(characterId);
     if (!session || this.#closed) return; // closed: every session was saved and released already
     this.#sessions.delete(characterId);
+    this.#permissions.delete(characterId);
     this.players.delete(characterId);
     this.#budgets.delete(characterId);
     this.#departed.set(characterId, session);
@@ -361,6 +374,7 @@ export class IslandCore {
     session.actionTokens -= 1;
     session.lastActionAt = now;
 
+    const permissions = this.#permissions.get(characterId) ?? 0;
     const result = useOnTile(
       {
         island: this.#document,
@@ -378,6 +392,16 @@ export class IslandCore {
       },
       request,
     );
+    // What the action would change needs the member's permission (lot 3.7): refused whole otherwise.
+    const needed = permissionFor(result.outcome);
+    if (needed && !can(permissions, needed)) {
+      session.character = {
+        ...session.character,
+        recent: remember(session.character.recent, request.id, 'not-allowed'),
+      };
+      session.dirty = true;
+      return { outcome: 'not-allowed', replayed: false, inventoryChanged: false };
+    }
     if (result.island) this.#setDocument(result.island);
     if (result.action) {
       player.act = result.action;
@@ -490,6 +514,9 @@ export class IslandCore {
     session.lastMoveAt = now;
     if (session.moveTokens < 1) return { outcome: 'too-fast', replayed: false, inventoryChanged: false };
     session.moveTokens -= 1;
+    if (!can(this.#permissions.get(characterId) ?? 0, 'chests')) {
+      return { outcome: 'not-allowed', replayed: false, inventoryChanged: false };
+    }
     const result = moveWithChest(
       { island: this.#document, character: session.character, body: player, catalog: this.catalog },
       request,
@@ -517,6 +544,11 @@ export class IslandCore {
       inventoryChanged: result.slots !== undefined,
       ...(result.island ? { changed: request.chest } : {}),
     };
+  }
+
+  /** A present member's permissions changed (lot 3.7): applied to their next actions. */
+  setPermissions(characterId: string, permissions: number): void {
+    if (this.#sessions.has(characterId)) this.#permissions.set(characterId, permissions);
   }
 
   /** What a chest holds now (null: no such chest). */

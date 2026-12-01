@@ -6,13 +6,13 @@ import type { AddressInfo } from 'node:net';
 import { matchMaker, Server } from '@colyseus/core';
 import { WebSocketTransport } from '@colyseus/ws-transport';
 import { ISLAND_ROOM } from '@cozy/shared';
-import { type IslandRoomDependencies, islandRoomClass } from './island-room.ts';
+import { type IslandRoomDependencies, islandRoomClass, type RoomRegistry } from './island-room.ts';
 
 export {
   type Admission,
   DEFAULT_TIMINGS,
   type IslandRoomDependencies,
-  ownerOnly,
+  membersOnly,
   type RoomTimings,
   type SeatAuth,
 } from './island-room.ts';
@@ -25,18 +25,38 @@ export interface GameServer {
   close(): Promise<void>;
 }
 
-export async function startGameServer(host: string, port: number, deps: IslandRoomDependencies): Promise<GameServer> {
+/**
+ * `listenAccess` tells the game server when an island's members change (PostgreSQL notifications, lot
+ * 3.7): its room, if loaded here, applies the change at once.
+ */
+export async function startGameServer(
+  host: string,
+  port: number,
+  deps: IslandRoomDependencies & {
+    readonly listenAccess?: (onChange: (islandId: string) => void) => Promise<() => Promise<void>>;
+  },
+): Promise<GameServer> {
   const http = createServer();
   const server = new Server({
     transport: new WebSocketTransport({ server: http, maxPayload: 4 * 1024 }),
     gracefullyShutdown: false, // the process entry point owns the signals and the shutdown order
     logger: { info: () => undefined, warn: deps.log, error: deps.log, debug: () => undefined },
   });
-  server.define(ISLAND_ROOM, islandRoomClass(deps)).filterBy(['islandId']);
+  const rooms: RoomRegistry = new Map();
+  server.define(ISLAND_ROOM, islandRoomClass(deps, rooms)).filterBy(['islandId']);
   await server.listen(port, host);
+  const stopListening = await deps.listenAccess?.((islandId) => {
+    void rooms
+      .get(islandId)
+      ?.refreshAccess()
+      .catch((error: unknown) => deps.log(`island ${islandId}: access not refreshed: ${String(error)}`));
+  });
   return {
     port: (http.address() as AddressInfo).port,
     roomCount: async () => (await matchMaker.query({ name: ISLAND_ROOM })).length,
-    close: () => server.gracefullyShutdown(false),
+    close: async () => {
+      await stopListening?.();
+      await server.gracefullyShutdown(false);
+    },
   };
 }
