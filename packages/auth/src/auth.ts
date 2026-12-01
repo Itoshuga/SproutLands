@@ -1,7 +1,7 @@
 // Identity domain (decision D-08): self-hosted Better Auth, sign-in by e-mail magic link only, sessions
 // in an HttpOnly cookie, and the route that turns a session into a one-time game connection ticket.
 // Server only: the secret and the database never reach the client.
-import { type Db, issueConnectionTicket } from '@cozy/persistence';
+import { type Db, findMembership, issueConnectionTicket } from '@cozy/persistence';
 import { betterAuth } from 'better-auth';
 import { magicLink } from 'better-auth/plugins/magic-link';
 import { sql } from 'kysely';
@@ -159,14 +159,8 @@ export function createAuthService(config: AuthConfig): AuthService {
     }
     const { accountId } = account;
     await ensureAccount(config.db, accountId);
-    // Until roles and invitations exist (phase 4), only the owner may enter an island.
-    const island = await config.db
-      .selectFrom('islands')
-      .select('id')
-      .where('id', '=', islandId)
-      .where('owner_account_id', '=', accountId)
-      .executeTakeFirst();
-    if (!island) return json(403, { error: 'island_forbidden' });
+    // Its members may enter an island: the owner, and those invited (lot 3.7).
+    if (!(await findMembership(config.db, islandId, accountId))) return json(403, { error: 'island_forbidden' });
     const { token, expiresAt } = await issueConnectionTicket(config.db, { accountId, islandId });
     return json(200, { ticket: token, expiresAt: expiresAt.toISOString() });
   }

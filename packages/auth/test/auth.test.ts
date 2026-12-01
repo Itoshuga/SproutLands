@@ -115,12 +115,14 @@ describe.skipIf(!DATABASE_URL)('authentication on PostgreSQL', () => {
     expect(cookiesOf(replay)).not.toContain('cozy.session_token=');
   });
 
-  it('turns a session into a game ticket for the own island only, then signs out', async () => {
+  it('turns a session into a game ticket for an island it is a member of only, then signs out', async () => {
     const { cookie } = await signIn('carol@example.com', '203.0.113.3');
     const me = (await (await call('/api/auth/get-session', { cookie })).json()) as { user: { id: string } };
     const islandId = randomUUID();
     await sql`INSERT INTO islands (id, owner_account_id, name, seed, status)
       VALUES (${islandId}, ${me.user.id}, 'Île de Carol', 1, 'active')`.execute(db);
+    await sql`INSERT INTO island_members (island_id, account_id, role, permissions)
+      VALUES (${islandId}, ${me.user.id}, 'owner', 31)`.execute(db);
 
     const issued = await call('/api/game/ticket', { body: { islandId }, cookie });
     expect(issued.status).toBe(200);
