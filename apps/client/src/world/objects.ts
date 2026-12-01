@@ -17,6 +17,8 @@ export interface ShownObject {
   readonly def: string;
   readonly x: number;
   readonly y: number;
+  /** Someone has it open (a chest): its lid is up for everyone. */
+  readonly open?: boolean;
 }
 
 type Point = { readonly x: number; readonly y: number };
@@ -37,8 +39,11 @@ interface Standing {
   readonly sprite: Sprite;
   readonly at: Point;
   hop: number;
+  open: boolean;
 }
 
+/** A chest's lid: the timing of its animation in the atlas (objects.chest/open). */
+const CHEST_FRAME_MS = 60;
 /** A placed object hops when it appears: two pixels up and back, whole pixels only. */
 const HOP_MS = 200;
 const GHOST_VALID = { alpha: 0.7, tint: 0xffffff } as const;
@@ -80,6 +85,7 @@ export class ObjectLayer {
     this.#all = next;
     const added = [...next.values()].filter((o) => !before.has(keyOf(o)));
     const gone = [...before.values()].filter((o) => !next.has(keyOf(o)));
+    this.#lids(next);
     if (added.length === 0 && gone.length === 0) return;
     // Paths: the modules around every path added or gone are drawn again.
     const dirtyModules = new Set<string>();
@@ -112,7 +118,7 @@ export class ObjectLayer {
       }
       const sprite = this.#sprite(object, kind);
       this.#things.addChild(sprite);
-      this.#standing.set(keyOf(object), { object, sprite, at: { x: sprite.x, y: sprite.y }, hop: 0 });
+      this.#standing.set(keyOf(object), { object, sprite, at: { x: sprite.x, y: sprite.y }, hop: 0, open: false });
       if (events) {
         events.placed(object.def, this.#anchor(object));
         this.hop(object.id);
@@ -126,6 +132,26 @@ export class ObjectLayer {
       }
     }
     for (const key of dirtyModules) this.#drawModule(key);
+    this.#lids(next);
+  }
+
+  /** Chests open or close as someone opens or closes them: the lid plays forward, or back. */
+  #lids(objects: ReadonlyMap<string, ShownObject>): void {
+    for (const [key, object] of objects) {
+      const shown = this.#standing.get(key);
+      const open = object.open ?? false;
+      if (!shown || !(shown.sprite instanceof AnimatedSprite) || shown.open === open) continue;
+      shown.open = open;
+      const lid = shown.sprite;
+      const last = lid.totalFrames - 1;
+      if (this.#reducedMotion) {
+        lid.gotoAndStop(open ? last : 0);
+        continue;
+      }
+      lid.loop = false;
+      lid.animationSpeed = (open ? 1 : -1) * (1000 / 60 / CHEST_FRAME_MS);
+      lid.gotoAndPlay(open ? Math.max(0, lid.currentFrame) : Math.min(last, lid.currentFrame));
+    }
   }
 
   /** Where an object stands (its anchor), for effects. */

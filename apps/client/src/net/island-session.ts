@@ -20,6 +20,12 @@ import {
   MOVE_ITEMS_MESSAGE,
   CRAFT_MESSAGE,
   type CraftRequest,
+  CHEST_CLOSE_MESSAGE,
+  CHEST_CONTENTS_MESSAGE,
+  CHEST_MOVE_MESSAGE,
+  CHEST_OPEN_MESSAGE,
+  type ChestContentsMessage,
+  type ChestMoveRequest,
   MOVE_MESSAGE,
   type MoveItemsRequest,
   type MoveMessage,
@@ -59,6 +65,8 @@ export interface IslandSessionEvents {
   onFarm(soil: readonly ShownSoil[], crops: readonly ShownCrop[]): void;
   /** The placed objects as the server shows them, each time one is placed or taken. */
   onObjects(objects: readonly ShownObject[]): void;
+  /** What a chest the player opened holds (null: gone, or out of reach). */
+  onChestContents(message: ChestContentsMessage): void;
   /** The player's own slots, after joining and after each change. */
   onInventory(slots: readonly Slot[]): void;
   /** The answer to a use request. */
@@ -80,6 +88,9 @@ export interface IslandSession {
   /** Moves items between two slots of the player's inventory. */
   moveItems(request: MoveItemsRequest): void;
   craft(request: CraftRequest): void;
+  chestOpen(chest: string): void;
+  chestClose(chest: string): void;
+  chestMove(request: ChestMoveRequest): void;
   leave(): Promise<void>;
 }
 
@@ -199,7 +210,7 @@ export async function joinIsland(
         soil?: StateMap<boolean>;
         crops?: StateMap<StateCrop>;
         farmVersion?: number;
-        objects?: StateMap<{ readonly def: string; readonly x: number; readonly y: number }>;
+        objects?: StateMap<{ readonly def: string; readonly x: number; readonly y: number; readonly open: boolean }>;
       }) => {
         const characters = new Map<string, PresentCharacter>();
         state.players?.forEach((value, key) => characters.set(key, characterOf(value)));
@@ -230,8 +241,8 @@ export async function joinIsland(
         }
         // Placed objects: a few hundred at most, told only when one changed.
         const objects: ShownObject[] = [];
-        state.objects?.forEach((o, id) => objects.push({ id, def: o.def, x: o.x, y: o.y }));
-        const placed = objects.map((o) => `${o.id}:${o.def}:${o.x}:${o.y}`).join();
+        state.objects?.forEach((o, id) => objects.push({ id, def: o.def, x: o.x, y: o.y, open: o.open }));
+        const placed = objects.map((o) => `${o.id}:${o.def}:${o.x}:${o.y}:${o.open ? 1 : 0}`).join();
         if (placed !== objectsKey) {
           objectsKey = placed;
           receive(() => events.onObjects(objects));
@@ -242,6 +253,9 @@ export async function joinIsland(
       receive(() => events.onInventory(message.slots)),
     );
     current.onMessage(RESULT_MESSAGE, (message: ResultMessage) => receive(() => events.onUseResult(message)));
+    current.onMessage(CHEST_CONTENTS_MESSAGE, (message: ChestContentsMessage) =>
+      receive(() => events.onChestContents(message)),
+    );
     current.onLeave((code: number) => {
       connected = false;
       if (!leaving && code !== CONSENTED) void resume(current.reconnectionToken);
@@ -283,6 +297,15 @@ export async function joinIsland(
     },
     craft(request) {
       transmit(() => room.send(CRAFT_MESSAGE, request));
+    },
+    chestOpen(chest) {
+      transmit(() => room.send(CHEST_OPEN_MESSAGE, { chest }));
+    },
+    chestClose(chest) {
+      transmit(() => room.send(CHEST_CLOSE_MESSAGE, { chest }));
+    },
+    chestMove(request) {
+      transmit(() => room.send(CHEST_MOVE_MESSAGE, request));
     },
     async leave() {
       leaving = true;

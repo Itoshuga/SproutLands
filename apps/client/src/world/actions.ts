@@ -9,6 +9,10 @@
 import { gameCatalog, type Content } from '@cozy/content';
 import {
   canPlace,
+  type ChestContentsMessage,
+  type ChestMoveRequest,
+  chestOf,
+  moveWithChest,
   collisionsOf,
   craft,
   type CraftRequest,
@@ -99,6 +103,9 @@ export class ActionController {
   /** Craft requests not answered yet (sent again after a reconnection), and moves: both change the bag at once. */
   readonly #pendingCrafts = new Map<string, CraftRequest>();
   readonly #pendingMoves = new Set<string>();
+  /** The chest open (lot 3.6): what the server last said it holds, what is shown, moves not answered yet. */
+  #chest: { id: string; confirmed: readonly Slot[] | undefined; shown: readonly Slot[] | undefined } | undefined;
+  readonly #pendingChestMoves = new Map<string, ChestMoveRequest>();
   /** The slots as the server last confirmed them, under the predictions. */
   #confirmed: readonly Slot[] = emptySlots();
   readonly #farmPredictions = new Map<string, FarmPrediction>();
@@ -118,6 +125,10 @@ export class ActionController {
   onRefusal: (refusal: Refusal) => void = () => undefined;
   /** Called when the player uses a placed object within reach (the workbench is opened). */
   onStation: (object: PlacedThing) => void = () => undefined;
+  /** Called when the bag or the open chest change (the chest panel). */
+  onChest: (bag: readonly Slot[], chest: readonly Slot[] | undefined) => void = () => undefined;
+  /** Called when the open chest is gone or out of reach. */
+  onChestGone: () => void = () => undefined;
   /** Called when a recipe is made (predicted). */
   onCrafted: (recipe: string) => void = () => undefined;
   /** Called when the slots or the selected slot change (the toolbar and the bag). */
@@ -271,6 +282,66 @@ export class ActionController {
     send(request);
   }
 
+  /** A chest is opened: its contents come from the server. */
+  openChest(id: string): void {
+    this.#chest = { id, confirmed: undefined, shown: undefined };
+  }
+
+  closeChest(): void {
+    this.#chest = undefined;
+  }
+
+  /** Closes the open chest and says which it was (the server is told it is closed). */
+  closeChestId(): string | undefined {
+    const id = this.#chest?.id;
+    this.#chest = undefined;
+    return id;
+  }
+
+  /** What the open chest holds, as the server says (null: gone or out of reach). */
+  chestContents(message: ChestContentsMessage): void {
+    const chest = this.#chest;
+    if (!chest || message.chest !== chest.id) return;
+    if (message.slots === null) {
+      this.#chest = undefined;
+      this.onChestGone();
+      return;
+    }
+    chest.confirmed = message.slots;
+    chest.shown = message.slots;
+    this.onChest(this.#slots, chest.shown);
+  }
+
+  /** Moves items between the bag and the open chest: shown at once, confirmed or corrected by the server. */
+  chestMove(from: number, to: number, qty: number, send: (request: ChestMoveRequest) => void): void {
+    const chest = this.#chest;
+    const body = this.#presence.localBody;
+    if (!chest?.shown || !body) return;
+    const request: ChestMoveRequest = { id: crypto.randomUUID(), chest: chest.id, from, to, qty };
+    const shown = chest.shown;
+    const island = {
+      ...this.#island,
+      objects: this.#island.objects.map((o) => (o.id === chest.id ? { ...o, slots: shown } : o)),
+    };
+    const predicted = moveWithChest(
+      { island, character: { v: 2, slots: this.#slots, recent: [] }, body, catalog: this.#catalog },
+      request,
+    );
+    if (predicted.outcome !== 'moved' || !predicted.slots || !predicted.island) {
+      if (predicted.outcome === 'out-of-reach') this.onRefusal('out-of-reach');
+      return;
+    }
+    chest.shown = chestOf(predicted.island, chest.id)?.slots ?? shown;
+    this.#pendingChestMoves.set(request.id, request);
+    this.#show(predicted.slots);
+    send(request);
+  }
+
+  /** Chest moves the server has not answered yet (sent again after a reconnection). */
+  unansweredChestMoves(): ChestMoveRequest[] {
+    return [...this.#pendingChestMoves.values()];
+  }
+
   /** Craft requests the server has not answered yet (sent again after a reconnection). */
   unansweredCrafts(): CraftRequest[] {
     return [...this.#pendingCrafts.values()];
@@ -376,9 +447,12 @@ export class ActionController {
     // A craft or a move the server did not make: the bag shows what it last confirmed (the server sends the
     // inventory only when it changes).
     const crafted = this.#pendingCrafts.delete(message.id);
-    const moved = this.#pendingMoves.delete(message.id);
+    const moved = this.#pendingMoves.delete(message.id) || this.#pendingChestMoves.delete(message.id);
     const refused = (crafted && message.outcome !== 'crafted') || (moved && message.outcome !== 'moved');
-    if (refused && !message.replayed) this.#show(this.#confirmed);
+    if (refused && !message.replayed) {
+      if (this.#chest) this.#chest.shown = this.#chest.confirmed;
+      this.#show(this.#confirmed);
+    }
     if (REFUSALS.has(message.outcome)) this.onRefusal(message.outcome as Refusal);
   }
 
@@ -633,6 +707,7 @@ export class ActionController {
   #show(slots: readonly Slot[]): void {
     this.#slots = slots;
     this.onSlots(slots, this.#selected);
+    if (this.#chest) this.onChest(slots, this.#chest.shown);
   }
 
   /** A hit lands: leaves or chips fly, a knock is heard (softer when it is someone else's). */

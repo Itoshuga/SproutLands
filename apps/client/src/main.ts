@@ -14,7 +14,7 @@ import { createIsland, fetchMe, looksLikeEmail, type Player, requestMagicLink, s
 import { type GameAssets, loadAssets } from './assets.ts';
 import { type MessageKey, t } from './i18n/index.ts';
 import { joinIsland, type PresentCharacter, type SessionFailure } from './net/island-session.ts';
-import type { CraftRequest, Slot, UseRequest } from '@cozy/shared';
+import type { ChestMoveRequest, CraftRequest, Slot, UseRequest } from '@cozy/shared';
 import { GameStage } from './stage.ts';
 import { Button } from './ui/kit.ts';
 import { MenuPanel } from './ui/menu-panel.ts';
@@ -24,6 +24,7 @@ import { type IslandView, mountIsland } from './world/island-view.ts';
 import { SILENT, SoundBoard, type Sounds } from './audio/sound-board.ts';
 import { SLOT_ACTIONS } from './input/keyboard.ts';
 import { BagPanel } from './ui/bag-panel.ts';
+import { ChestPanel } from './ui/chest-panel.ts';
 import { itemName } from './ui/slot-view.ts';
 import { WorkbenchPanel } from './ui/workbench-panel.ts';
 import { Toolbar } from './ui/toolbar.ts';
@@ -185,6 +186,7 @@ async function enterIsland(game: Game, player: Player): Promise<void> {
     toolbar?: Toolbar;
     bag?: BagPanel;
     workbench?: WorkbenchPanel;
+    chest?: ChestPanel;
     leaveButton?: Button;
     unsubscribe?: () => void;
     // What arrives before the island is shown (the document comes first, then the rest).
@@ -199,12 +201,14 @@ async function enterIsland(game: Game, player: Player): Promise<void> {
     leave: () => Promise<void>;
     use: (request: UseRequest) => void;
     craft: (request: CraftRequest) => void;
+    chestMove: (request: ChestMoveRequest) => void;
     ended: boolean;
   } = {
     latest: { characters: new Map(), mine: '' },
     leave: () => Promise.resolve(),
     use: () => undefined,
     craft: () => undefined,
+    chestMove: () => undefined,
     ended: false,
   };
   const cleanUp = (): void => {
@@ -213,6 +217,7 @@ async function enterIsland(game: Game, player: Player): Promise<void> {
     visit.toolbar?.destroy();
     visit.bag?.destroy();
     visit.workbench?.destroy();
+    visit.chest?.destroy();
     visit.presence?.destroy();
     visit.leaveButton?.destroy();
     visit.unsubscribe?.();
@@ -244,6 +249,9 @@ async function enterIsland(game: Game, player: Player): Promise<void> {
       visit.latest = { ...visit.latest, slots };
       visit.actions?.setSlots(slots);
     },
+    onChestContents(message) {
+      visit.actions?.chestContents(message);
+    },
     onUseResult(result) {
       visit.actions?.result(result);
     },
@@ -259,11 +267,13 @@ async function enterIsland(game: Game, player: Player): Promise<void> {
     },
     onReconnected() {
       hideMenu();
+      visit.chest?.close(); // the chest is opened again by using it: the room may be another one now
       if (visit.presence) visit.presence.paused = (visit.bag?.isOpen ?? false) || (visit.workbench?.isOpen ?? false);
       visit.presence?.resynchronize();
       // Requests left unanswered by the drop are sent again: the server recognises them by their id.
       for (const request of visit.actions?.unanswered() ?? []) visit.use(request);
       for (const request of visit.actions?.unansweredCrafts() ?? []) visit.craft(request);
+      for (const request of visit.actions?.unansweredChestMoves() ?? []) visit.chestMove(request);
     },
     onLost(reason) {
       if (reason !== 'signed-out') return end(t(FAILURES[reason]));
@@ -280,6 +290,7 @@ async function enterIsland(game: Game, player: Player): Promise<void> {
   visit.leave = () => session.leave();
   visit.use = (request) => session.use(request);
   visit.craft = (request) => session.craft(request);
+  visit.chestMove = (request) => session.chestMove(request);
   hideMenu();
   showIsland(game, session.island);
   visit.presence = new Presence(game.assets, game.stage, game.world, session.island, game.content, (m) =>
@@ -303,6 +314,7 @@ async function enterIsland(game: Game, player: Player): Promise<void> {
     if (refusal === 'too-fast') return;
     // Said where the player looks: in the workbench when it is open, above the character otherwise.
     if (visit.workbench?.isOpen) visit.workbench.refused(t(`action.refused.${refusal}`));
+    else if (visit.chest?.isOpen) visit.chest.refused(t(`action.refused.${refusal}`));
     else presence.say(t(`action.refused.${refusal}`));
     game.sounds.play('sfx.boo.1', { volume: 0.35, vary: 50 });
   };
@@ -333,15 +345,44 @@ async function enterIsland(game: Game, player: Player): Promise<void> {
       presence.paused = false;
     },
   );
+  // A chest of the island: opened by using it within reach; what it holds comes from the server.
+  const chestRule = game.content.objects.get('object.chest');
+  const chest = new ChestPanel(
+    game.assets,
+    game.stage,
+    game.sounds,
+    itemName('item.chest'),
+    chestRule?.storage ?? 24,
+    iconOf,
+    (from, to, qty) => actions.chestMove(from, to, qty, (request) => session.chestMove(request)),
+    () => {
+      const open = actions.closeChestId();
+      if (open) session.chestClose(open);
+      presence.paused = false;
+    },
+  );
+  actions.onChest = (slots, held) => chest.show(slots, held);
+  actions.onChestGone = () => {
+    chest.close();
+    presence.say(t('chest.gone'));
+  };
   actions.onStation = (object) => {
-    if (object.def !== 'station.workbench' || bag.isOpen) return;
-    workbench.open(object.id);
-    presence.paused = true;
+    if (bag.isOpen || workbench.isOpen || chest.isOpen) return;
+    if (object.def === 'station.workbench') {
+      workbench.open(object.id);
+      presence.paused = true;
+    } else if (game.content.objects.get(object.def)?.storage !== undefined) {
+      actions.openChest(object.id);
+      session.chestOpen(object.id);
+      chest.open(object.id);
+      presence.paused = true;
+    }
   };
   actions.onCrafted = (recipe) => workbench.crafted(recipe);
   visit.toolbar = toolbar;
   visit.bag = bag;
   visit.workbench = workbench;
+  visit.chest = chest;
   actions.onSlots = (slots, selected) => {
     toolbar.show(slots, selected);
     bag.show(slots);
@@ -349,7 +390,7 @@ async function enterIsland(game: Game, player: Player): Promise<void> {
   };
   SLOT_ACTIONS.forEach((action, slot) => presence.keyboard.onPress(action, () => actions.select(slot)));
   presence.keyboard.onPress('bag', () => {
-    if (workbench.isOpen) return; // one panel at a time
+    if (workbench.isOpen || chest.isOpen) return; // one panel at a time
     if (bag.isOpen) {
       bag.close();
       bag.close(); // the bag key closes even while holding a stack
@@ -361,9 +402,10 @@ async function enterIsland(game: Game, player: Player): Promise<void> {
   presence.keyboard.onPress('cancel', () => {
     bag.close();
     workbench.close();
+    chest.close();
   });
   const wheel = (event: WheelEvent): void => {
-    if (bag.isOpen || workbench.isOpen || event.deltaY === 0) return;
+    if (bag.isOpen || workbench.isOpen || chest.isOpen || event.deltaY === 0) return;
     actions.cycle(event.deltaY > 0 ? 1 : -1);
   };
   game.stage.app.canvas.addEventListener('wheel', wheel, { passive: true });

@@ -52,5 +52,11 @@
   "workbench.help": "Choisis une recette, puis fabrique-la.",
   "workbench.crafted": "Fabriqué : {item} ({qty})",
   "action.refused.occupied": "Il n’y a pas la place ici.",
-  "action.refused.not-empty": "Il faut d’abord le vider."
+  "action.refused.not-empty": "Il faut d’abord le vider.",
+  "chest.slot": "Coffre {n}",
+  "chest.opening": "Ouverture…",
+  "chest.help": "Clic pour passer une pile de l’autre côté, clic droit pour la moitié.",
+  "chest.full": "Le coffre est plein.",
+  "chest.gone": "Ce coffre n’est plus là.",
+  "bag.toolbar-slot": "Barre {n}"
 }
