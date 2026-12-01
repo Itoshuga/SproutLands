@@ -40,6 +40,8 @@ import {
   ISLAND_SCHEMA_VERSION,
   migrateCharacterDocument,
   migrateIslandDocument,
+  type MoveItemsRequest,
+  moveStack,
   type Motion,
   motionOf,
   MOVEMENT,
@@ -52,7 +54,7 @@ import {
   TILE,
   type UseOutcome,
   type UseRequest,
-  type UseResultMessage,
+  type ResultMessage,
   useOnTile,
   validateCharacterDocument,
   validateIslandDocument,
@@ -78,9 +80,12 @@ export interface CoreOptions {
 /** The bare hand is quick, tools take their own time (content); a short burst absorbs network jitter. */
 const HAND_COOLDOWN_MS = 250;
 const ACTION_BURST = 2;
+/** Moving items in one's bag is quick, but bounded: 20 per second, a burst of 10. */
+const MOVES_PER_SECOND = 20;
+const MOVE_BURST = 10;
 
 /** What became of a use request, for the acting client. */
-export type ActionOutcome = UseResultMessage['outcome'];
+export type ActionOutcome = ResultMessage['outcome'];
 
 export interface ActionReport {
   readonly outcome: ActionOutcome;
@@ -119,6 +124,8 @@ interface Session {
   /** Action cadence: a token bucket refilled at the pace of the tool used. */
   actionTokens: number;
   lastActionAt: number | undefined;
+  moveTokens: number;
+  lastMoveAt: number | undefined;
 }
 
 export class IslandCore {
@@ -245,6 +252,8 @@ export class IslandCore {
       dirty: migrated,
       actionTokens: ACTION_BURST,
       lastActionAt: undefined,
+      moveTokens: MOVE_BURST,
+      lastMoveAt: undefined,
     });
     const player: PresentPlayer = {
       characterId,
@@ -347,6 +356,35 @@ export class IslandCore {
       inventoryChanged: result.slots !== undefined,
       ...(result.island && result.target ? { changed: result.target } : {}),
     };
+  }
+
+  /**
+   * Moves items between two slots of a present character's inventory, once (a request sent again returns
+   * its recorded outcome). Nothing is created or lost: the shared inventory rules guarantee it.
+   */
+  moveItems(characterId: string, request: MoveItemsRequest, now = this.#clock()): ActionReport {
+    const session = this.#sessions.get(characterId);
+    if (this.#closed || !session) return { outcome: 'invalid', replayed: false, inventoryChanged: false };
+    const known = session.character.recent.find((r) => r.id === request.id);
+    if (known) return { outcome: known.outcome as ActionOutcome, replayed: true, inventoryChanged: false };
+    if (session.lastMoveAt !== undefined) {
+      session.moveTokens = Math.min(
+        MOVE_BURST,
+        session.moveTokens + ((now - session.lastMoveAt) * MOVES_PER_SECOND) / 1000,
+      );
+    }
+    session.lastMoveAt = now;
+    if (session.moveTokens < 1) return { outcome: 'too-fast', replayed: false, inventoryChanged: false };
+    session.moveTokens -= 1;
+    const slots = moveStack(session.character.slots, request.from, request.to, request.qty, this.catalog.stackSize);
+    const outcome = slots ? 'moved' : 'invalid';
+    session.character = {
+      ...session.character,
+      slots: slots ?? session.character.slots,
+      recent: remember(session.character.recent, request.id, outcome),
+    };
+    session.dirty = true;
+    return { outcome, replayed: false, inventoryChanged: slots !== null };
   }
 
   /**

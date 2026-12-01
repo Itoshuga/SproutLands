@@ -20,8 +20,8 @@ import {
   MOVEMENT,
   SUBPIXELS,
   USE_MESSAGE,
-  USE_RESULT_MESSAGE,
-  type UseResultMessage,
+  RESULT_MESSAGE,
+  type ResultMessage,
 } from '@cozy/shared';
 import { createIslandRoomMetrics, type IslandRoomMetrics, MetricsRegistry } from '@cozy/telemetry';
 import { sql } from 'kysely';
@@ -155,10 +155,10 @@ describe.skipIf(!DATABASE_URL)('game server on PostgreSQL', () => {
     const client = new Client(endpoint);
     const room = await client.joinOrCreate(ISLAND_ROOM, { islandId: sam.islandId, ticket: await ticketFor(sam) });
     const inventories: InventoryMessage[] = [];
-    const results: UseResultMessage[] = [];
+    const results: ResultMessage[] = [];
     room.onMessage(ISLAND_MESSAGE, () => undefined);
     room.onMessage(INVENTORY_MESSAGE, (m: InventoryMessage) => inventories.push(m));
-    room.onMessage(USE_RESULT_MESSAGE, (m: UseResultMessage) => results.push(m));
+    room.onMessage(RESULT_MESSAGE, (m: ResultMessage) => results.push(m));
     await until('the starting inventory', () => inventories.length === 1);
     expect(inventories[0]?.slots[0]).toEqual({ item: 'item.hoe', qty: 1 });
 

@@ -10,13 +10,15 @@ import {
   ISLAND_MESSAGE,
   isPresent,
   MOTIONS,
+  MOVE_ITEMS_MESSAGE,
   MOVE_MESSAGE,
+  parseMoveItems,
   parseMoveMessage,
   parseUseRequest,
   type ResourceThing,
   USE_MESSAGE,
-  USE_RESULT_MESSAGE,
-  type UseResultMessage,
+  RESULT_MESSAGE,
+  type ResultMessage,
 } from '@cozy/shared';
 import type { Content } from '@cozy/content';
 import type { IslandRoomMetrics } from '@cozy/telemetry';
@@ -183,9 +185,23 @@ export function islandRoomClass(deps: IslandRoomDependencies) {
         const report = core.act(auth.characterId, request);
         if (report.outcome === 'too-fast') deps.metrics.rejectedMessages.inc();
         if (report.changed) syncResource(report.changed);
-        const result: UseResultMessage = { id: request.id, outcome: report.outcome, replayed: report.replayed };
-        client.send(USE_RESULT_MESSAGE, result);
+        const result: ResultMessage = { id: request.id, outcome: report.outcome, replayed: report.replayed };
+        client.send(RESULT_MESSAGE, result);
         if (report.inventoryChanged) this.#sendInventory(client, core, auth.characterId);
+      });
+      this.onMessage(MOVE_ITEMS_MESSAGE, (client: Client, raw: unknown) => {
+        const auth = client.auth as SeatAuth | undefined;
+        const request = parseMoveItems(raw);
+        if (!auth || !request) {
+          deps.metrics.rejectedMessages.inc();
+          return;
+        }
+        const report = core.moveItems(auth.characterId, request);
+        if (report.outcome === 'too-fast') deps.metrics.rejectedMessages.inc();
+        const result: ResultMessage = { id: request.id, outcome: report.outcome, replayed: report.replayed };
+        client.send(RESULT_MESSAGE, result);
+        // Always: a refused move leaves the client's prediction to be corrected.
+        this.#sendInventory(client, core, auth.characterId);
       });
       this.onMessage(MOVE_MESSAGE, (client: Client, raw: unknown) => {
         const auth = client.auth as SeatAuth | undefined;

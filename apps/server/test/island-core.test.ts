@@ -323,6 +323,38 @@ describe.skipIf(!DATABASE_URL)('island room core on PostgreSQL', () => {
       await core.close();
     });
 
+    it('moves items in the bag once, splits stacks, and refuses moves that make no sense', async () => {
+      const zoe = await newPlayer('Zoé');
+      let now = T0;
+      const core = await IslandCore.open(db, zoe.islandId, { ...options('room'), clock: () => now });
+      await core.join(zoe.characterId, 'Zoé');
+      const before = totals(core.slotsOf(zoe.characterId) ?? []);
+      const move = { id: `move-${randomUUID()}`, from: 3, to: 12, qty: 2 }; // 2 of the 5 carrot seeds
+      expect(core.moveItems(zoe.characterId, move)).toMatchObject({ outcome: 'moved', inventoryChanged: true });
+      expect(core.moveItems(zoe.characterId, move)).toMatchObject({
+        outcome: 'moved',
+        replayed: true,
+        inventoryChanged: false,
+      });
+      const slots = core.slotsOf(zoe.characterId) ?? [];
+      expect([slots[3], slots[12]]).toEqual([
+        { item: 'item.carrot.seeds', qty: 3 },
+        { item: 'item.carrot.seeds', qty: 2 },
+      ]);
+      expect(core.moveItems(zoe.characterId, { id: `move-${randomUUID()}`, from: 20, to: 21 }).outcome).toBe('invalid'); // empty slot
+      expect(totals(core.slotsOf(zoe.characterId) ?? [])).toEqual(before);
+      // A flood of moves is bounded: beyond the burst, refused until time passes.
+      const outcomes = Array.from(
+        { length: 20 },
+        () => core.moveItems(zoe.characterId, { id: `move-${randomUUID()}`, from: 0, to: 1 }).outcome,
+      );
+      expect(outcomes).toContain('too-fast');
+      now += 1_000;
+      expect(core.moveItems(zoe.characterId, { id: `move-${randomUUID()}`, from: 0, to: 1 }).outcome).toBe('moved');
+      expect(totals(core.slotsOf(zoe.characterId) ?? [])).toEqual(before);
+      await core.close();
+    });
+
     it('migrates a version 1 island when it wakes, keeping a snapshot of the stored version', async () => {
       const zoe = await newPlayer('Zoé', 1);
       const core = await IslandCore.open(db, zoe.islandId, options('room'));
