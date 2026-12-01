@@ -612,6 +612,82 @@ describe.skipIf(!DATABASE_URL)('island room core on PostgreSQL', () => {
       await core.close();
     });
 
+    it('lets a new player complete the loop of the slice with the starting kit, at the smallest drops', async () => {
+      // GDD §5.3, criterion 1, as far as rules and balance go: from a new island and the starting kit, a
+      // field is tilled, sown, watered and harvested, trees are felled, a chest is made at the workbench,
+      // placed and filled. Every random drop at its minimum: the loop never depends on luck. (Whether a
+      // newcomer finds the way alone in under 15 minutes is for the playtest.)
+      const zoe = await newPlayer('Zoé');
+      let now = T0;
+      const core = await IslandCore.open(db, zoe.islandId, { ...options('room'), clock: () => now, random: () => 0 });
+      await core.join(zoe.characterId, 'Zoé');
+      const slots = () => core.slotsOf(zoe.characterId) ?? [];
+      const slotOf = (item: string) => slots().findIndex((s) => s?.item === item);
+      const act = (standX: number, standY: number, x: number, y: number, item: string) => {
+        now += 1_000; // the tools' pace
+        standOn(core, zoe.characterId, standX, standY);
+        return core.act(zoe.characterId, request(x, y, slotOf(item))).outcome;
+      };
+      const actions: string[] = [];
+      const record = (outcome: string) => {
+        actions.push(outcome);
+        return outcome;
+      };
+
+      // The field: till, sow and water the grass at (4, 6).
+      expect(record(act(4, 7, 4, 6, 'item.hoe'))).toBe('tilled');
+      expect(record(act(4, 7, 4, 6, 'item.carrot.seeds'))).toBe('planted');
+      expect(record(act(4, 7, 4, 6, 'item.watering-can'))).toBe('watered');
+      // Wood: the two oaks, felled with the axe (2 logs each at the least): 4 logs, 8 planks.
+      for (const [x, y] of [
+        [7, 5],
+        [2, 3],
+      ] as const) {
+        let outcome = '';
+        while (outcome !== 'gathered') outcome = record(act(x + 1, y + 1, x, y, 'item.axe'));
+      }
+      expect(countItem(slots(), 'item.log')).toBeGreaterThanOrEqual(4);
+      // Stone: the pebble beside the arrival, by hand.
+      expect(record(act(8, 7, 7, 8, 'item.hoe'))).toBe('gathered');
+      expect(countItem(slots(), 'item.stone')).toBe(1);
+      // The workbench: 4 × planks, then the chest (8 planks, 1 stone).
+      standOn(core, zoe.characterId, 5, 8); // beside the workbench's right tile (4, 8)
+      const bench = core.document.objects.find((o) => o.def === 'station.workbench');
+      if (!bench) throw new Error('no workbench');
+      for (const recipe of ['recipe.planks', 'recipe.planks', 'recipe.planks', 'recipe.planks', 'recipe.chest']) {
+        now += 1_000;
+        const report = core.craft(zoe.characterId, { id: `request-${randomUUID()}`, station: bench.id, recipe });
+        expect(report.outcome).toBe('crafted');
+        actions.push('crafted');
+      }
+      expect(countItem(slots(), 'item.chest')).toBe(1);
+      // Placed beside the felled oak's stump, then filled with the wheat seeds.
+      expect(record(act(8, 6, 7, 6, 'item.chest'))).toBe('placed');
+      const chest = core.document.objects.find((o) => o.def === 'object.chest');
+      if (!chest) throw new Error('no chest placed');
+      const seeds = slotOf('item.wheat.seeds');
+      const stored = core.chestMove(zoe.characterId, {
+        id: `request-${randomUUID()}`,
+        chest: chest.id,
+        from: seeds,
+        to: INVENTORY_SLOTS,
+        qty: 5,
+      });
+      expect(stored.outcome).toBe('moved');
+      actions.push('stored');
+      expect(countItem(core.chestSlots(chest.id) ?? [], 'item.wheat.seeds')).toBe(5);
+      // The carrot grows within minutes, by the server's clock, and is harvested.
+      const rule = core.catalog.crop('crop.carrot');
+      if (!rule) throw new Error('no carrot');
+      expect(rule.growthMs).toBeLessThanOrEqual(10 * 60_000);
+      now += rule.growthMs;
+      expect(record(act(4, 7, 4, 6, 'item.hoe'))).toBe('gathered');
+      expect(countItem(slots(), 'item.carrot')).toBeGreaterThanOrEqual(rule.produce.min);
+      // The whole loop: 3 for the field, 10 axe hits, a pick, 5 crafts, a placing, a move, a harvest.
+      expect(actions).toHaveLength(22);
+      await core.close();
+    });
+
     it('migrates a version 1 island when it wakes, keeping a snapshot of the stored version', async () => {
       const zoe = await newPlayer('Zoé', 1);
       const core = await IslandCore.open(db, zoe.islandId, options('room'));
