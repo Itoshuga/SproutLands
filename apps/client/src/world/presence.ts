@@ -14,6 +14,7 @@ import {
   feetTile,
   type IslandDocument,
   MOVEMENT,
+  SUBPIXELS,
   type MoveMessage,
   TILE,
   REACH,
@@ -174,8 +175,10 @@ export class Presence {
   isOccupied(x: number, y: number): boolean {
     const tile: CollisionMap = { isBlocked: (tx, ty) => tx === x && ty === y };
     const now = performance.now();
-    const bodies = [this.#local?.body, ...[...this.#remotes.values()].map((remote) => remote.sample(now))];
-    return bodies.some((body) => body !== undefined && collides(tile, body.x, body.y));
+    // Feet in sixteenths of a pixel, as movement counts them: a remote pose is sampled in pixels.
+    const remotes = [...this.#remotes.values()].map((remote) => remote.sample(now));
+    const feet = remotes.map((pose) => (pose ? { x: pose.x * SUBPIXELS, y: pose.y * SUBPIXELS } : undefined));
+    return [this.#local?.body, ...feet].some((body) => body !== undefined && collides(tile, body.x, body.y));
   }
 
   /** Where picked things fly to: the middle of the player's character, in world source pixels. */
