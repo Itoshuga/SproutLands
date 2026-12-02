@@ -5,7 +5,7 @@
 //   pessimistic stand-in of an integrated GPU, D-11) in 720p and 1080p;
 // - edges: nothing appears at the edges of the screen while walking across the modules (continuity of
 //   consecutive frames, reduced motion, the bots gone);
-// - memory: JavaScript heap after the measurement plus the atlas textures;
+// - memory: JavaScript heap kept after the measurement (garbage collected first) plus the atlas textures;
 // - initial download: the production build, every byte until the title screen answers, compressed;
 // - camera and terrain cache (lot 3.9): no jolt of the camera, no terrain texture made again while walking;
 // - an extension's appearance (lot 4.3): the largest island less one module gets it through the game's
@@ -59,6 +59,25 @@ interface FrameStats {
   workP99Ms: number;
   drawCallsPerFrame: number;
   heapMb: number | null;
+}
+
+interface IslandStats extends FrameStats {
+  /** The heap still used once garbage is collected: what the game keeps, not what it has yet to free. */
+  keptHeapMb: number | null;
+}
+
+/** The JavaScript heap the page keeps, garbage collected first (DevTools protocol). */
+async function keptHeapMb(page: Page): Promise<number | null> {
+  const cdp = await page.context().newCDPSession(page);
+  try {
+    await cdp.send('HeapProfiler.collectGarbage');
+    return await page.evaluate(() => {
+      const memory = (performance as Performance & { memory?: { usedJSHeapSize: number } }).memory;
+      return memory ? memory.usedJSHeapSize / 1048576 : null;
+    });
+  } finally {
+    await cdp.detach();
+  }
 }
 
 // Real GPU of the machine, and software rendering: SwiftShader draws WebGL on the CPU, slower than an
@@ -327,7 +346,17 @@ export const clientProbe: Probe = {
         });
       const softwareRun = (viewport: Viewport) =>
         onIsland(url, harness, { args: SOFTWARE_GPU, cpuThrottling: 1, viewport, measure: frames });
-      const { result: stats, renderer } = await hardware(FULL_HD, `${repoRoot}build/perf/client-island.png`);
+      // The first run also weighs the heap the game keeps, once it has walked and drawn for a while.
+      const { result: stats, renderer } = await onIsland(url, harness, {
+        args: HARDWARE_GPU,
+        cpuThrottling: CPU_THROTTLING,
+        viewport: FULL_HD,
+        screenshot: `${repoRoot}build/perf/client-island.png`,
+        measure: async (page): Promise<IslandStats | undefined> => {
+          const measured = await frames(page);
+          return measured && { ...measured, keptHeapMb: await keptHeapMb(page) };
+        },
+      });
       const qhd = (await hardware(QHD)).result;
       const software720 = await softwareRun(HD);
       const software = await softwareRun(FULL_HD);
@@ -404,13 +433,13 @@ export const clientProbe: Probe = {
               'vrai client, île maximale H-09 moins un module, qui le reçoit par l’interface, GPU réel, CPU ×4, 1920×1080',
             note: `${extension.frames} images, médiane ${extension.medianMs} ms, p99 ${extension.p99Ms} ms, ${extension.over20Ms} > 20 ms ; calcul p99 ${extension.workP99Ms} ms`,
           },
-          ...(stats.heapMb === null
+          ...(stats.keptHeapMb === null
             ? {}
             : {
                 'client.memory': {
-                  value: stats.heapMb + textureMb,
+                  value: stats.keptHeapMb + textureMb,
                   source,
-                  note: `tas ${round(stats.heapMb)} Mo (développement) + textures ${round(textureMb)} Mo`,
+                  note: `tas gardé ${round(stats.keptHeapMb)} Mo après ramasse-miettes (développement ; ${String(stats.heapMb)} Mo avant) + textures ${round(textureMb)} Mo`,
                 },
               }),
           'client.initialLoad': {
@@ -419,7 +448,8 @@ export const clientProbe: Probe = {
             note: `${download.files.length} fichiers, texte compressé en brotli ; ≈ ${round((download.mb * 8.39) / 50)} s à 50 Mbit/s hors latence`,
           },
         },
-        notMeasured: stats.heapMb === null ? { 'client.memory': 'API mémoire indisponible dans ce navigateur' } : {},
+        notMeasured:
+          stats.keptHeapMb === null ? { 'client.memory': 'API mémoire indisponible dans ce navigateur' } : {},
         details: {
           measureMs: MEASURE_MS,
           textureMb: round(textureMb),
