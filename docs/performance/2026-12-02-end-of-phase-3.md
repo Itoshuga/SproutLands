@@ -51,6 +51,7 @@ La phase 2 mesurait une île sans cultures ni objets : à charge égale, le clie
 ```sh
 pnpm assets:build
 pnpm perf                                                   # build/perf/report.md
-pnpm --filter @cozy/perf profile hardware 1920x1080 --cpu 4 # profil du client, conditions de la sonde
-pnpm --filter @cozy/perf profile software 1920x1080 --without crops,objects
+pnpm --filter @cozy/perf run profile hardware 1920x1080 -- --cpu 4 # profil du client, conditions de la sonde
+pnpm --filter @cozy/perf run profile software 1920x1080 -- --without crops,objects
+# les options après « -- » : pnpm prend « --cpu » pour l'une des siennes (corrigé le 2026-12-03)
 ```

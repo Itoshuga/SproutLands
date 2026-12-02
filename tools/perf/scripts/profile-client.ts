@@ -1,10 +1,10 @@
-// `pnpm --filter @cozy/perf profile [software|hardware] [width]x[height] [--without crops,objects,drops] [--cpu N]`: a CPU
-// profile of the real game client in the conditions of the client probe (the largest island, seven bots
+// `pnpm --filter @cozy/perf run profile [software|hardware] [width]x[height] -- [--cpu N] [--without crops,objects,drops]`:
+// a CPU profile of the real game client in the conditions of the client probe (the largest island, seven bots
 // walking, the player walking around), to find where the frame's work goes when a budget is exceeded (lot
 // 3.9). Prints the frame times over 10 s, then the functions that take the most time on the page's main
 // thread, and writes the full profile to build/perf/client.cpuprofile (Performance panel of Chromium's
 // developer tools). `--without` leaves parts of the island out, to tell their cost; `--cpu 4` slows the CPU
-// down as the probe does on the hardware GPU.
+// down as the probe does on the hardware GPU. The options go after `--`: pnpm takes `--cpu` for one of its own.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';

@@ -145,7 +145,7 @@ Il écrit `build/perf/report.md` (tableau et détails), `report.json` et `metric
 - `__cozyContinuity(ms)` : contrôle qu'aucun pixel n'apparaît sur les bords pendant un déplacement. Il est à lancer avec les mouvements réduits, en marchant ;
 - `__cozyApp` : l'application PixiJS, pour les expériences.
 
-**Profiler le client** (lot 3.9) : `pnpm --filter @cozy/perf profile [software|hardware] [1920x1080] [--cpu 4] [--without crops,objects]` lance le vrai client dans les conditions de la sonde (île maximale, 7 robots, boucle de marche), affiche les temps d'image et les fonctions qui occupent le fil principal, et écrit le profil complet dans `build/perf/client.cpuprofile` (panneau Performance des outils de développement de Chromium). `--without` retire des parties de l'île pour en mesurer le coût. **Mesurer sur une machine au repos** (R23) : un jeu ouvert fausse les résultats ; pour juger d'une régression, comparer deux versions mesurées l'une après l'autre.
+**Profiler le client** (lot 3.9) : `pnpm --filter @cozy/perf run profile [software|hardware] [1920x1080] -- [--cpu 4] [--without crops,objects,drops]` (les options après `--` : pnpm prend `--cpu` pour l'une des siennes) lance le vrai client dans les conditions de la sonde (île maximale, 7 robots, boucle de marche), affiche les temps d'image et les fonctions qui occupent le fil principal, et écrit le profil complet dans `build/perf/client.cpuprofile` (panneau Performance des outils de développement de Chromium). `--without` retire des parties de l'île pour en mesurer le coût. **Mesurer sur une machine au repos** (R23) : un jeu ouvert fausse les résultats ; pour juger d'une régression, comparer deux versions mesurées l'une après l'autre.
 
 ### Commandes du jeu et conditions réseau
 
