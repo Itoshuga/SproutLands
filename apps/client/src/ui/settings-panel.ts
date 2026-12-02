@@ -25,7 +25,17 @@ const BUTTON_HEIGHT = 27;
 const VALUE_X = 140;
 const VALUE_WIDTH = WIDTH - PADDING - 2 * SMALL - 6 - VALUE_X;
 /** Actions the player may bind to other keys (the toolbar keys and Escape stay as they are). */
-const REBINDABLE = ['up', 'down', 'left', 'right', 'run', 'use', 'bag'] as const satisfies readonly Action[];
+const REBINDABLE = [
+  'up',
+  'down',
+  'left',
+  'right',
+  'run',
+  'use',
+  'bag',
+  'build',
+  'take',
+] as const satisfies readonly Action[];
 type Rebindable = (typeof REBINDABLE)[number];
 /** Keys that belong to the interface: never bound to an action. */
 const RESERVED = new Set(['Escape', 'Tab', 'Enter', 'NumpadEnter']);

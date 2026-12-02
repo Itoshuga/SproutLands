@@ -8,6 +8,9 @@
 // top of the server's field until the server's field shows it too, or until the server refuses it.
 import { gameCatalog, type Content } from '@cozy/content';
 import {
+  build,
+  type BuildOutcome,
+  type BuildRequest,
   can,
   canPlace,
   type Permission,
@@ -81,7 +84,10 @@ export type Refusal =
   | 'missing-inputs'
   | 'out-of-reach'
   | 'occupied'
-  | 'not-empty';
+  | 'not-empty'
+  | 'gone'
+  | 'not-removable'
+  | 'missing-item';
 const REFUSALS: ReadonlySet<string> = new Set<Refusal>([
   'inventory-full',
   'wrong-tool',
@@ -91,7 +97,21 @@ const REFUSALS: ReadonlySet<string> = new Set<Refusal>([
   'out-of-reach',
   'occupied',
   'not-empty',
+  'gone',
+  'not-removable',
+  'missing-item',
 ]);
+
+/** An object lifted in build mode (lot 4.4), carried to be set down elsewhere: still in its place for the server. */
+export interface Carried {
+  readonly id: string;
+  readonly def: string;
+  /** Where it stands for the server (and for everyone else). */
+  readonly from: { readonly x: number; readonly y: number };
+}
+
+/** What a build request changes, when the server agrees. */
+const BUILT: ReadonlySet<BuildOutcome> = new Set(['placed', 'moved', 'removed']);
 
 export class ActionController {
   readonly #content: Content;
@@ -138,6 +158,21 @@ export class ActionController {
   onCrafted: (recipe: string) => void = () => undefined;
   /** Called when the slots or the selected slot change (the toolbar and the bag). */
   onSlots: (slots: readonly Slot[], selected: number) => void = () => undefined;
+  /** Build mode (lot 4.4): the item placed from the bag, and the object carried. */
+  #build: { item: string | undefined; carrying: Carried | undefined } | undefined;
+  readonly #pendingBuilds = new Map<
+    string,
+    {
+      request: BuildRequest;
+      predicted: BuildOutcome;
+      /** A container taken back: its contents are unknown here, so it is shown leaving when the server agrees. */
+      awaited?: { def: string; at: { x: number; y: number } };
+    }
+  >();
+  /** Sends a build request (set by the visit, with the session). */
+  sendBuild: (request: BuildRequest) => void = () => undefined;
+  /** Called when the object carried changes (lifted, set down, put back, gone). */
+  onCarry: (carried: Carried | undefined) => void = () => undefined;
 
   constructor(
     assets: GameAssets,
@@ -162,9 +197,16 @@ export class ActionController {
     this.#listeners.push(presence.keyboard.onPress('use', () => this.use()));
     const click = (event: PointerEvent): void => {
       if (event.button === 0 && !presence.paused) this.use();
+      else if (event.button === 2 && !presence.paused) this.take(); // build mode: back into the bag
     };
+    // The browser's menu never opens over the game (a right click takes back in build mode).
+    const noMenu = (event: Event): void => event.preventDefault();
     stage.app.canvas.addEventListener('pointerdown', click);
-    this.#listeners.push(() => stage.app.canvas.removeEventListener('pointerdown', click));
+    stage.app.canvas.addEventListener('contextmenu', noMenu);
+    this.#listeners.push(() => {
+      stage.app.canvas.removeEventListener('pointerdown', click);
+      stage.app.canvas.removeEventListener('contextmenu', noMenu);
+    });
     if (import.meta.env.DEV) {
       const dev = window as {
         __cozyActions?: () => {
@@ -176,6 +218,13 @@ export class ActionController {
           objects: readonly ShownObject[];
           /** The island's modules ("mx,my"), as the client knows them. */
           modules: readonly string[];
+          /** Build requests not answered yet (lot 4.4). */
+          builds: number;
+          /** The ghost last checked: what, where ("def@x,y" or "id@x,y"), and whether it fits there. */
+          preview: { key: string; valid: boolean } | undefined;
+          /** Build mode (lot 4.4): on, and the object carried. */
+          building: boolean;
+          carrying: string | undefined;
         };
       };
       dev.__cozyActions = () => ({
@@ -184,7 +233,11 @@ export class ActionController {
         selected: this.#selected,
         field: { soil: this.#serverSoil, crops: this.#serverCrops }, // as the server shows it
         crafts: this.#pendingCrafts.size,
+        builds: this.#pendingBuilds.size,
+        preview: this.#preview.key ? { key: this.#preview.key, valid: this.#preview.valid } : undefined,
         modules: Object.keys(this.#island.modules).sort(),
+        building: this.#build !== undefined,
+        carrying: this.#build?.carrying?.id,
         objects: this.#serverObjects, // as the server shows them
       });
       this.#listeners.push(() => delete dev.__cozyActions);
@@ -355,8 +408,12 @@ export class ActionController {
     return [...this.#pendingCrafts.values()];
   }
 
-  /** Uses the selected slot on the selected tile. */
+  /** Uses the selected slot on the selected tile (in build mode: sets down, lifts or places). */
   use(now = performance.now()): void {
+    if (this.#build) {
+      this.#buildUse(now);
+      return;
+    }
     const tile = this.#presence.selectedTile;
     const body = this.#presence.localBody;
     if (!tile || !body || this.#presence.paused) return;
@@ -458,6 +515,16 @@ export class ActionController {
     if (pending && message.outcome !== pending.predicted && this.#objectPredictions.delete(message.id)) {
       this.#showObjects(true);
     }
+    // A build request the server did not apply as predicted: the objects and the bag as it shows them.
+    const built = this.#pendingBuilds.get(message.id);
+    this.#pendingBuilds.delete(message.id);
+    if (built && message.outcome !== built.predicted) {
+      if (this.#objectPredictions.delete(message.id)) this.#showObjects(true);
+      this.#show(this.#confirmed);
+    }
+    if (built?.awaited && message.outcome === 'removed' && !message.replayed) {
+      this.#feelRemoved(built.awaited.def, built.awaited.at, 1);
+    }
     // A craft or a move the server did not make: the bag shows what it last confirmed (the server sends the
     // inventory only when it changes).
     const crafted = this.#pendingCrafts.delete(message.id);
@@ -473,6 +540,181 @@ export class ActionController {
   /** Requests the server has not answered yet (sent again after a reconnection). */
   unanswered(): UseRequest[] {
     return [...this.#pending.values()].map((p) => p.request);
+  }
+
+  /** Build requests not answered yet (sent again after a reconnection, recognised by their ids). */
+  unansweredBuilds(): BuildRequest[] {
+    return [...this.#pendingBuilds.values()].map((p) => p.request);
+  }
+
+  /** Enters or leaves build mode (lot 4.4); leaving puts back what was carried. */
+  setBuildMode(on: boolean): void {
+    if (!on) this.cancelCarry(true);
+    this.#build = on ? { item: this.#build?.item, carrying: undefined } : undefined;
+    this.#preview = { key: '', valid: false, at: 0 };
+  }
+
+  /** What is carried changes: faded in its place while carried, and said to the panel. */
+  #setCarried(carried: Carried | undefined): void {
+    if (!this.#build) return;
+    this.#build = { ...this.#build, carrying: carried };
+    this.#world.objects.lift(carried?.id);
+    this.onCarry(carried);
+  }
+
+  get building(): boolean {
+    return this.#build !== undefined;
+  }
+
+  /** The item build mode places from the bag. */
+  setBuildItem(item: string | undefined): void {
+    if (this.#build) this.#build = { ...this.#build, item };
+  }
+
+  get carrying(): Carried | undefined {
+    return this.#build?.carrying;
+  }
+
+  /** What is carried goes back to its place, untouched (nothing was sent). */
+  cancelCarry(quiet = false): void {
+    const carried = this.#build?.carrying;
+    if (!carried) return;
+    this.#setCarried(undefined);
+    if (!quiet) {
+      this.#world.objects.hop(carried.id);
+      this.#sounds.play('sfx.squick.2', { volume: 0.5, vary: -150 });
+    }
+  }
+
+  /** In build mode: takes back into the bag what is carried, or the object on the selected tile. */
+  take(now = performance.now()): void {
+    if (!this.#build || this.#presence.paused) return;
+    const carried = this.#build.carrying;
+    const tile = this.#presence.selectedTile;
+    const object = carried ?? (tile ? objectAt(this.#island, this.#catalog, tile.x, tile.y) : undefined);
+    if (!object || !this.#serverObjects.some((o) => o.id === object.id)) return; // none, or not confirmed yet
+    this.#buildRequest({ id: crypto.randomUUID(), kind: 'take', object: object.id }, now);
+  }
+
+  /** Build mode's use: set down what is carried, else lift the object there, else place the chosen item. */
+  #buildUse(now: number): void {
+    const build = this.#build;
+    const tile = this.#presence.selectedTile;
+    if (!build || !tile || this.#presence.paused) return;
+    const carried = build.carrying;
+    if (carried) {
+      // Set down where it was: put back, nothing to ask.
+      if (tile.x === carried.from.x && tile.y === carried.from.y) return this.cancelCarry();
+      const request: BuildRequest = {
+        id: crypto.randomUUID(),
+        kind: 'move',
+        object: carried.id,
+        from: carried.from,
+        ...tile,
+      };
+      return this.#buildRequest(request, now);
+    }
+    const object = objectAt(this.#island, this.#catalog, tile.x, tile.y);
+    if (object) {
+      if (!can(this.#permissions, 'build')) return this.onRefusal('not-allowed');
+      // Lifted only where the server has it: an object just placed or moved, not confirmed yet, waits.
+      if (!this.#serverObjects.some((o) => o.id === object.id && o.x === object.x && o.y === object.y)) return;
+      // Lifted: it stays in its place for everyone (faded here) until it is set down, in one request then.
+      const at = this.#world.objects.position(object.id);
+      this.#setCarried({ id: object.id, def: object.def, from: { x: object.x, y: object.y } });
+      if (at) this.#particles.burst({ x: at.x, y: at.y - 1 }, DIRT, 3, 0.6);
+      this.#sounds.play('sfx.squick.1', { volume: 0.5, vary: 120 });
+      return;
+    }
+    if (build.item) this.#buildRequest({ id: crypto.randomUUID(), kind: 'place', item: build.item, ...tile }, now);
+  }
+
+  #predictBuild(request: BuildRequest): ReturnType<typeof build> | undefined {
+    const body = this.#presence.localBody;
+    if (!body) return undefined;
+    return build(
+      {
+        island: this.#island,
+        character: { v: 2, slots: this.#slots, recent: [] },
+        body,
+        catalog: this.#catalog,
+        newId: () => crypto.randomUUID(),
+        occupied: (x, y) => this.#presence.isOccupied(x, y),
+      },
+      request,
+    );
+  }
+
+  /** A build request: shown at once (objects, bag), sent, confirmed or undone by the server's answer. */
+  #buildRequest(request: BuildRequest, now: number): void {
+    if (!can(this.#permissions, 'build')) return this.onRefusal('not-allowed');
+    if (now - this.#lastActionAt < HAND_COOLDOWN_MS) return;
+    const predicted = this.#predictBuild(request);
+    if (!predicted) return;
+    // Refused by the rules: said at once, nothing sent (the server would say the same).
+    if (!BUILT.has(predicted.outcome)) {
+      if (REFUSALS.has(predicted.outcome)) this.onRefusal(predicted.outcome as Refusal);
+      return;
+    }
+    this.#lastActionAt = now;
+    const carried = this.#build?.carrying;
+    if (carried) this.#setCarried(undefined);
+    // A chest taken back: the client does not know whether it is empty (only the server does), so it stays
+    // until the server answers rather than vanishing and coming back when it is full.
+    const container = request.kind === 'take' ? this.#serverObjects.find((o) => o.id === request.object) : undefined;
+    if (container && this.#catalog.placement(container.def)?.storage !== undefined) {
+      const at = this.#world.objects.position(container.id) ?? cropAnchor(container.x, container.y);
+      this.#pendingBuilds.set(request.id, { request, predicted: 'removed', awaited: { def: container.def, at } });
+      this.sendBuild(request);
+      return;
+    }
+    // Where a taken object stood, before the prediction takes it off the screen.
+    const taken = request.kind === 'take' ? this.#serverObjects.find((o) => o.id === request.object) : undefined;
+    const takenAt = taken && (this.#world.objects.position(taken.id) ?? cropAnchor(taken.x, taken.y));
+    const change = this.#predictBuilt(request, predicted.outcome, predicted.island);
+    if (change) {
+      this.#objectPredictions.set(request.id, change);
+      this.#showObjects(true);
+    }
+    if (predicted.slots) this.#show(predicted.slots);
+    const target = predicted.target;
+    if ((predicted.outcome === 'placed' || predicted.outcome === 'moved') && target) {
+      const def = predicted.island?.objects.find((o) => o.id === target)?.def ?? carried?.def;
+      const at = this.#world.objects.position(target);
+      if (def && at) this.#feelPlaced(def, at, 1);
+      this.#world.objects.hop(target);
+    }
+    if (predicted.outcome === 'removed' && taken && takenAt) {
+      this.#feelRemoved(taken.def, takenAt, 1);
+      this.#fly(predicted.gained ?? [], takenAt, false);
+    }
+    this.#pendingBuilds.set(request.id, { request, predicted: predicted.outcome });
+    this.sendBuild(request);
+  }
+
+  /** The change a build request is predicted to make to the objects, and how to recognise it in the server's. */
+  #predictBuilt(
+    request: BuildRequest,
+    outcome: BuildOutcome,
+    island: IslandDocument | undefined,
+  ): FarmPrediction<ShownObject> | undefined {
+    if (outcome === 'placed') return this.#predictObjects('placed', island, undefined);
+    if (request.kind === 'take') {
+      const thing = this.#serverObjects.find((o) => o.id === request.object);
+      return thing ? this.#predictObjects('removed', island, thing) : undefined;
+    }
+    if (request.kind !== 'move') return undefined;
+    const thing = this.#serverObjects.find((o) => o.id === request.object);
+    if (!thing) return undefined;
+    const moved: ShownObject = { id: thing.id, def: thing.def, x: request.x, y: request.y };
+    return {
+      since: performance.now(),
+      apply: (_soil, objects) => {
+        for (let i = objects.length - 1; i >= 0; i--) if (objects[i]?.id === thing.id) objects.splice(i, 1);
+        objects.push(moved);
+      },
+      shown: (_soil, objects) => objects.some((o) => o.id === thing.id && o.x === moved.x && o.y === moved.y),
+    };
   }
 
   /** The island's new shape (an extension, phase 4): its land, shores, decor, and what stops a character. */
@@ -516,6 +758,12 @@ export class ActionController {
   /** The placed objects as the server shows them now: what it shows of the predictions needs them no more. */
   setObjects(objects: readonly ShownObject[]): void {
     this.#serverObjects = objects;
+    // What the player carries was moved or taken by someone else meanwhile: it is no longer theirs to set down.
+    const carried = this.#build?.carrying;
+    if (carried && !objects.some((o) => o.id === carried.id && o.x === carried.from.x && o.y === carried.from.y)) {
+      this.#setCarried(undefined);
+      this.onRefusal('gone');
+    }
     for (const [id, prediction] of this.#objectPredictions) {
       if (prediction.shown([], objects)) this.#objectPredictions.delete(id);
     }
@@ -566,6 +814,10 @@ export class ActionController {
 
   /** The ghost of the held object on the selected tile, solid when it can go there (lot 3.6). */
   #updatePreview(): void {
+    if (this.#build) {
+      this.#updateBuildPreview();
+      return;
+    }
     const tile = this.#presence.selectedTile;
     const held = this.#slots[this.#selected];
     const def = held ? this.#catalog.placeable(held.item) : undefined;
@@ -582,6 +834,34 @@ export class ActionController {
         this.#presence.isOccupied(x, y),
       );
       this.#preview = { key, valid, at: now };
+      this.#previewIsland = this.#island;
+    }
+    this.#world.objects.preview(def, tile.x, tile.y, this.#preview.valid);
+  }
+
+  /**
+   * Build mode's ghost (lot 4.4): what is carried, or the chosen item, on the selected tile, solid when the
+   * server would accept it there (the same rules, the build reach). Over an object, with nothing carried, no
+   * ghost: the selector frames what would be lifted.
+   */
+  #updateBuildPreview(): void {
+    const tile = this.#presence.selectedTile;
+    const carried = this.#build?.carrying;
+    const item = this.#build?.item;
+    const def = carried?.def ?? (item ? this.#catalog.placeable(item) : undefined);
+    const over = !carried && tile ? objectAt(this.#island, this.#catalog, tile.x, tile.y) : undefined;
+    if (!def || !tile || over || this.#presence.paused || !can(this.#permissions, 'build')) {
+      this.#world.objects.preview(undefined);
+      return;
+    }
+    const now = performance.now();
+    const key = `${carried?.id ?? def}@${tile.x},${tile.y}`;
+    if (key !== this.#preview.key || now - this.#preview.at > 100 || this.#previewIsland !== this.#island) {
+      const request: BuildRequest = carried
+        ? { id: 'preview-request', kind: 'move', object: carried.id, from: carried.from, ...tile }
+        : { id: 'preview-request', kind: 'place', item: item ?? '', ...tile };
+      const outcome = this.#predictBuild(request)?.outcome;
+      this.#preview = { key, valid: outcome === 'placed' || outcome === 'moved', at: now };
       this.#previewIsland = this.#island;
     }
     this.#world.objects.preview(def, tile.x, tile.y, this.#preview.valid);

@@ -4,6 +4,7 @@ import {
   can,
   type ChestMoveRequest,
   type CraftRequest,
+  type BuildRequest,
   type ExtendRequest,
   type IslandDocument,
   type IslandShapeMessage,
@@ -33,6 +34,7 @@ import { Footsteps, type GroundState } from '../world/footsteps.ts';
 import { Presence } from '../world/presence.ts';
 import type { ShownResource } from '../world/resources.ts';
 import { accessMenu } from './access.ts';
+import { BuildMode } from './build-mode.ts';
 import { ExtensionPlanner } from './extension-planner.ts';
 import { currentMenu, type Game, hideMenu, openSettings, show, showIsland } from './screen.ts';
 
@@ -71,6 +73,7 @@ export async function enterIsland(
     workbench?: WorkbenchPanel;
     chest?: ChestPanel;
     planner?: ExtensionPlanner;
+    building?: BuildMode;
     menuButton?: Button;
     settings?: SettingsPanel | undefined;
     /** Forgets the game menu and what it opened (the connection dropped: the lost panel replaces them). */
@@ -94,6 +97,7 @@ export async function enterIsland(
     craft: (request: CraftRequest) => void;
     extend: (request: ExtendRequest) => void;
     chestMove: (request: ChestMoveRequest) => void;
+    build: (request: BuildRequest) => void;
     ended: boolean;
   } = {
     latest: { characters: new Map(), mine: '' },
@@ -102,6 +106,7 @@ export async function enterIsland(
     craft: () => undefined,
     extend: () => undefined,
     chestMove: () => undefined,
+    build: () => undefined,
     ended: false,
   };
   const cleanUp = (): void => {
@@ -112,6 +117,7 @@ export async function enterIsland(
     visit.workbench?.destroy();
     visit.chest?.destroy();
     visit.planner?.destroy();
+    visit.building?.destroy();
     visit.presence?.destroy();
     visit.menuButton?.destroy();
     visit.settings?.destroy();
@@ -186,6 +192,7 @@ export async function enterIsland(
       for (const request of visit.actions?.unanswered() ?? []) visit.use(request);
       for (const request of visit.actions?.unansweredCrafts() ?? []) visit.craft(request);
       for (const request of visit.actions?.unansweredChestMoves() ?? []) visit.chestMove(request);
+      for (const request of visit.actions?.unansweredBuilds() ?? []) visit.build(request);
       const extension = visit.planner?.unanswered();
       if (extension) visit.extend(extension);
     },
@@ -206,6 +213,7 @@ export async function enterIsland(
   visit.craft = (request) => session.craft(request);
   visit.extend = (request) => session.extend(request);
   visit.chestMove = (request) => session.chestMove(request);
+  visit.build = (request) => session.build(request);
   hideMenu();
   showIsland(game, session.island);
   visit.presence = new Presence(game.assets, game.stage, game.world, session.island, game.content, (m) =>
@@ -247,6 +255,7 @@ export async function enterIsland(
     (request) => session.use(request),
   );
   visit.actions = actions;
+  actions.sendBuild = (request) => visit.build(request);
   actions.onRefusal = (refusal) => {
     if (refusal === 'too-fast') return;
     // Said where the player looks: in the workbench when it is open, above the character otherwise.
@@ -325,10 +334,15 @@ export async function enterIsland(
     toolbar.show(slots, selected);
     bag.show(slots);
     workbench.show(slots);
+    visit.building?.refresh(); // the items it can place
   };
-  SLOT_ACTIONS.forEach((action, slot) => presence.keyboard.onPress(action, () => actions.select(slot)));
+  // Keys 1 to 8 choose a toolbar slot, or in build mode an item to place (lot 4.4).
+  SLOT_ACTIONS.forEach((action, slot) =>
+    presence.keyboard.onPress(action, () => (building.isOpen ? building.choose(slot) : actions.select(slot))),
+  );
   presence.keyboard.onPress('bag', () => {
     if (workbench.isOpen || chest.isOpen) return; // one panel at a time
+    building.close(); // the bag and build mode do not mix
     if (bag.isOpen) {
       bag.close();
       bag.close(); // the bag key closes even while holding a stack
@@ -339,7 +353,9 @@ export async function enterIsland(
   });
   // Escape: closes what is open (a panel, the access screens, the game menu), or opens the game menu.
   presence.keyboard.onPress('cancel', () => {
-    if (bag.isOpen || workbench.isOpen || chest.isOpen) {
+    if (building.isOpen && !bag.isOpen) {
+      building.cancel(); // what is carried goes back first, then build mode closes
+    } else if (bag.isOpen || workbench.isOpen || chest.isOpen) {
       bag.close();
       workbench.close();
       chest.close();
@@ -349,7 +365,8 @@ export async function enterIsland(
   });
   const wheel = (event: WheelEvent): void => {
     if (bag.isOpen || workbench.isOpen || chest.isOpen || event.deltaY === 0) return;
-    actions.cycle(event.deltaY > 0 ? 1 : -1);
+    if (building.isOpen) building.cycle(event.deltaY > 0 ? 1 : -1);
+    else actions.cycle(event.deltaY > 0 ? 1 : -1);
   };
   game.stage.app.canvas.addEventListener('wheel', wheel, { passive: true });
   const stopWheel = (): void => game.stage.app.canvas.removeEventListener('wheel', wheel);
@@ -374,6 +391,7 @@ export async function enterIsland(
   };
   const openGameMenu = (): void => {
     if (bag.isOpen || workbench.isOpen || chest.isOpen || visit.planner?.busy || visit.ended) return;
+    building.close();
     const permissions = visit.role?.permissions ?? 0;
     presence.paused = true;
     overlay = 'menu';
@@ -399,6 +417,17 @@ export async function enterIsland(
                 action: () => {
                   overlay = 'access';
                   show(accessMenu(game, island.islandId, permissions, openGameMenu));
+                },
+              },
+            ]
+          : []),
+        ...(can(permissions, 'build')
+          ? [
+              {
+                label: t('menu.build'),
+                action: () => {
+                  closeGameMenu();
+                  building.open();
                 },
               },
             ]
@@ -436,6 +465,26 @@ export async function enterIsland(
     resume,
   );
   visit.planner = planner;
+  // Build mode (lot 4.4): C, or the game menu, for who may build; it can open the planner for who may manage.
+  const building = new BuildMode(
+    game,
+    presence,
+    actions,
+    () => visit.role?.permissions ?? 0,
+    () => {
+      overlay = 'extend';
+      presence.paused = true;
+      planner.open();
+    },
+    () => undefined,
+  );
+  visit.building = building;
+  actions.onCarry = () => building.refresh();
+  presence.keyboard.onPress('build', () => {
+    if (bag.isOpen || workbench.isOpen || chest.isOpen || overlay || planner.busy || visit.ended) return;
+    building.toggle();
+  });
+  presence.keyboard.onPress('take', () => actions.take());
   if (visit.latest.shape) actions.setShape(visit.latest.shape.modules, visit.latest.shape.decor);
   const menuButton = new Button(game.assets, t('menu.button'), 70, () => {
     if (overlay === 'menu') closeGameMenu();
@@ -449,6 +498,7 @@ export async function enterIsland(
   game.stage.ui.addChild(menuButton, visitorHint);
   visit.onRole = (role) => {
     visitorHint.visible = role.role === 'visitor';
+    building.refresh(); // closes when building is no longer allowed
   };
   if (visit.role) visit.onRole(visit.role);
   const stopLayout = game.stage.onResize(({ width, uiScale }) => {

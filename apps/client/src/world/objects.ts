@@ -51,6 +51,8 @@ const HOP_MS = 200;
 const GHOST_VALID = { alpha: 0.7, tint: 0xffffff } as const;
 /** Not there: fainter, and reddened (the fainter look says it without the colour). */
 const GHOST_INVALID = { alpha: 0.35, tint: 0xff9a8a } as const;
+/** An object lifted in build mode, in its place while it is carried. */
+const LIFTED_ALPHA = 0.4;
 
 const keyOf = (o: { def: string; x: number; y: number }): string => `${o.def}@${o.x},${o.y}`;
 
@@ -73,6 +75,8 @@ export class ObjectLayer {
   #ids = new Map<string, string>();
   #ghost: Sprite | undefined;
   #ghostKey = '';
+  /** The object lifted in build mode (lot 4.4): still standing for everyone, faded here while carried. */
+  #lifted: string | undefined;
 
   constructor(assets: GameAssets, content: Content, depth: DepthLayer) {
     this.#assets = assets;
@@ -113,7 +117,8 @@ export class ObjectLayer {
         shown.sprite.destroy();
         this.#standing.delete(keyOf(object));
       }
-      events?.removed(object.def, this.#anchor(object));
+      // Moved by someone (lot 4.4), not taken: no chips where it was, it hops where it is set down.
+      if (!this.#ids.has(object.id)) events?.removed(object.def, this.#anchor(object));
     }
     for (const object of added) {
       const kind = this.#kind(object.def);
@@ -138,6 +143,7 @@ export class ObjectLayer {
     }
     for (const key of dirtyModules) this.#drawModule(key);
     this.#lids(next);
+    if (this.#lifted) this.#fadeLifted();
   }
 
   /** Chests open or close as someone opens or closes them: the lid plays forward, or back. */
@@ -164,6 +170,17 @@ export class ObjectLayer {
     const key = this.#ids.get(id);
     const object = key ? this.#all.get(key) : undefined;
     return object && this.#anchor(object);
+  }
+
+  /** Fades the object lifted in build mode (`undefined`: none); it stays in its place until it is set down. */
+  lift(id: string | undefined): void {
+    this.#lifted = id;
+    this.#fadeLifted();
+  }
+
+  #fadeLifted(): void {
+    const lifted = this.#lifted && this.#ids.get(this.#lifted);
+    for (const [key, shown] of this.#standing) shown.sprite.alpha = key === lifted ? LIFTED_ALPHA : 1;
   }
 
   /** An object appears with a little hop. */

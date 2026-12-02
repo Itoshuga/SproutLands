@@ -31,6 +31,8 @@ import {
   type IslandShapeMessage,
   EXTEND_MESSAGE,
   type ExtendRequest,
+  BUILD_MESSAGE,
+  type BuildRequest,
   type RoleMessage,
   MOVE_MESSAGE,
   type MoveItemsRequest,
@@ -100,6 +102,8 @@ export interface IslandSession {
   craft(request: CraftRequest): void;
   /** Asks to extend the island (phase 4); the result comes with the other results. */
   extend(request: ExtendRequest): void;
+  /** Places, moves or takes back an object in build mode (lot 4.4). */
+  build(request: BuildRequest): void;
   chestOpen(chest: string): void;
   chestClose(chest: string): void;
   chestMove(request: ChestMoveRequest): void;
@@ -337,6 +341,9 @@ export async function joinIsland(
     },
     extend(request) {
       transmit(() => room.send(EXTEND_MESSAGE, request));
+    },
+    build(request) {
+      transmit(() => room.send(BUILD_MESSAGE, request));
     },
     chestOpen(chest) {
       transmit(() => room.send(CHEST_OPEN_MESSAGE, { chest }));

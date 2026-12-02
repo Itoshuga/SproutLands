@@ -16,7 +16,7 @@ import {
   MOVEMENT,
   type MoveMessage,
   TILE,
-  withinReach,
+  REACH,
 } from '@cozy/shared';
 import { type Ticker, UPDATE_PRIORITY } from 'pixi.js';
 import type { GameAssets } from '../assets.ts';
@@ -56,6 +56,8 @@ export class Presence {
   readonly #stage: GameStage;
   readonly #world: IslandView;
   #lookAt: { x: number; y: number } | undefined;
+  /** How far the pointer selects a tile, in tiles from the feet on each axis (farther in build mode, lot 4.4). */
+  pointerReach = REACH;
   readonly #send: (message: MoveMessage) => void;
   #map: CollisionMap;
   readonly keyboard = new Keyboard(effectiveBindings(useSettings()?.current.bindings ?? {}));
@@ -258,7 +260,9 @@ export class Presence {
     if (this.#pointer) {
       const at = this.#stage.screenToWorld(this.#pointer.x, this.#pointer.y, view);
       const pointed = { x: Math.floor(at.x / TILE), y: Math.floor(at.y / TILE) };
-      if (withinReach(body, pointed)) tile = pointed;
+      const feet = feetTile(body);
+      const near = Math.max(Math.abs(pointed.x - feet.x), Math.abs(pointed.y - feet.y)) <= this.pointerReach;
+      if (near) tile = pointed;
     }
     return this.#world.terrain.isLand(tile.x, tile.y) ? tile : undefined; // the land as it stands now
   }
