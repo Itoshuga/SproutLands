@@ -93,6 +93,7 @@ async function insertCharacterAndIsland(trx: Transaction<Database>, input: Creat
       saved_at: sql<Date>`now()`,
     })
     .execute();
+  await registerModulesOf(trx, islandId, input.document);
   await trx
     .insertInto('audit_log')
     .values({
@@ -195,6 +196,30 @@ export interface CheckpointInput extends Versions {
   readonly characterSchemaVersion?: number;
   /** What went in and out of the island's chests since the last save, written with it. */
   readonly transfers?: readonly ChestTransfer[];
+  /** Modules the island was extended with since the last save, registered with the document (phase 4). */
+  readonly unlocks?: readonly ModuleUnlock[];
+}
+
+/** An extension of the island: the module, its template, who paid what, for which request. */
+export interface ModuleUnlock {
+  readonly mx: number;
+  readonly my: number;
+  readonly templateId: string;
+  readonly characterId: string;
+  readonly cost: readonly { readonly item: string; readonly qty: number }[];
+  readonly requestId: string;
+  readonly unlockedAt: Date;
+}
+
+/** A module of the registry, as listed. */
+export interface RegisteredModule {
+  readonly mx: number;
+  readonly my: number;
+  readonly templateId: string;
+  readonly unlockedAt: Date;
+  readonly unlockedBy: string | null;
+  readonly cost: readonly { readonly item: string; readonly qty: number }[];
+  readonly requestId: string | null;
 }
 
 /** One kind of item put in (qty > 0) or taken out (qty < 0) of a chest by a character, by one request. */
@@ -262,6 +287,25 @@ export async function checkpoint(db: Db, input: CheckpointInput, hooks: Checkpoi
           SET inventory = EXCLUDED.inventory, schema_version = EXCLUDED.schema_version,
               content_version = EXCLUDED.content_version, updated_at = now()`.execute(trx);
     }
+    if (input.unlocks && input.unlocks.length > 0) {
+      // A module registered twice is a bug, never a case to absorb: the primary key refuses it, and the
+      // whole save with it.
+      await trx
+        .insertInto('island_modules')
+        .values(
+          input.unlocks.map((u) => ({
+            island_id: input.islandId,
+            mx: u.mx,
+            my: u.my,
+            template_id: u.templateId,
+            unlocked_at: u.unlockedAt,
+            unlocked_by: u.characterId,
+            cost: JSON.stringify(u.cost),
+            request_id: u.requestId,
+          })),
+        )
+        .execute();
+    }
     if (input.transfers && input.transfers.length > 0) {
       await trx
         .insertInto('chest_transfers')
@@ -298,6 +342,51 @@ export async function purgeChestTransfers(db: Db, days: number, batch = 5_000): 
     purged += deleted;
     if (deleted < batch) return purged;
   }
+}
+
+/** The modules an island was extended with, oldest first (the starting module is not one). */
+export async function listIslandModules(db: Db | Transaction<Database>, islandId: string): Promise<RegisteredModule[]> {
+  const rows = await db
+    .selectFrom('island_modules')
+    .select(['mx', 'my', 'template_id', 'unlocked_at', 'unlocked_by', 'cost', 'request_id'])
+    .where('island_id', '=', islandId)
+    .orderBy('unlocked_at')
+    .orderBy('mx')
+    .orderBy('my')
+    .execute();
+  return rows.map((r) => ({
+    mx: r.mx,
+    my: r.my,
+    templateId: r.template_id,
+    unlockedAt: r.unlocked_at,
+    unlockedBy: r.unlocked_by,
+    cost: r.cost,
+    requestId: r.request_id,
+  }));
+}
+
+/** The extension modules of a document: every module but the starting one, as "mx,my" keys. */
+function extensionKeys(document: unknown): string[] {
+  const modules = (document as { modules?: Record<string, { templateId?: string }> } | null)?.modules ?? {};
+  return Object.keys(modules).filter((key) => key !== '0,0');
+}
+
+/** Registers the extension modules a new or restored document holds and the registry lacks (no payer). */
+async function registerModulesOf(trx: Transaction<Database>, islandId: string, document: unknown): Promise<string[]> {
+  const modules = (document as { modules?: Record<string, { templateId?: string }> }).modules ?? {};
+  const known = new Set((await listIslandModules(trx, islandId)).map((m) => `${m.mx},${m.my}`));
+  const missing = extensionKeys(document).filter((key) => !known.has(key));
+  if (missing.length > 0)
+    await trx
+      .insertInto('island_modules')
+      .values(
+        missing.map((key) => {
+          const [mx = 0, my = 0] = key.split(',').map(Number);
+          return { island_id: islandId, mx, my, template_id: modules[key]?.templateId ?? 'unknown' };
+        }),
+      )
+      .execute();
+  return missing;
 }
 
 /** The latest transfers of an island's chests, newest first (support, and the future journal screen). */
@@ -395,6 +484,21 @@ export async function restoreIsland(
         .returning('state_version')
         .executeTakeFirstOrThrow();
       const toVersion = Number(updated.state_version);
+      // The registry follows the restored document: modules it no longer holds leave the registry (their
+      // rows, with who paid what, go to the audit for a refund decision); modules it holds and the
+      // registry lacks are registered without a payer.
+      const restoredKeys = new Set(extensionKeys(snapshot.document));
+      const dropped = (await listIslandModules(trx, input.islandId)).filter(
+        (m) => !restoredKeys.has(`${m.mx},${m.my}`),
+      );
+      for (const m of dropped)
+        await trx
+          .deleteFrom('island_modules')
+          .where('island_id', '=', input.islandId)
+          .where('mx', '=', m.mx)
+          .where('my', '=', m.my)
+          .execute();
+      const registered = await registerModulesOf(trx, input.islandId, snapshot.document);
       await trx
         .insertInto('audit_log')
         .values({
@@ -408,6 +512,8 @@ export async function restoreIsland(
             fromVersion: current.stateVersion,
             toVersion,
             beforeRestoreSnapshotId,
+            modulesDropped: dropped,
+            modulesRegistered: registered,
           }),
         })
         .execute();

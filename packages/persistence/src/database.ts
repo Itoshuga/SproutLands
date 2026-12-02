@@ -7,6 +7,7 @@ import * as m0003 from './migrations/0003-auth.ts';
 import * as m0004 from './migrations/0004-chest-transfers.ts';
 import * as m0005 from './migrations/0005-island-access.ts';
 import * as m0006 from './migrations/0006-chest-transfers-retention.ts';
+import * as m0007 from './migrations/0007-island-modules.ts';
 
 type Timestamp = ColumnType<Date, Date | string | undefined, Date | string>;
 type Json<T> = ColumnType<T, string, string>; // written as JSON text, read back parsed by pg
@@ -66,6 +67,16 @@ export interface Database {
     document: Json<unknown>;
     reason: 'periodic' | 'before_migration' | 'before_restore' | 'manual';
     created_at: Generated<Timestamp>;
+  };
+  island_modules: {
+    island_id: string;
+    mx: number;
+    my: number;
+    template_id: string;
+    unlocked_at: Timestamp; // optional on insert: the database's now()
+    unlocked_by: string | null;
+    cost: ColumnType<readonly { item: string; qty: number }[], string | undefined, string>;
+    request_id: string | null;
   };
   island_leases: { island_id: string; holder_id: string; epoch: string; expires_at: Timestamp };
   character_sessions: {
@@ -143,6 +154,7 @@ export const MIGRATIONS: Readonly<Record<string, Migration>> = {
   '0004-chest-transfers': m0004,
   '0005-island-access': m0005,
   '0006-chest-transfers-retention': m0006,
+  '0007-island-modules': m0007,
 };
 
 /**

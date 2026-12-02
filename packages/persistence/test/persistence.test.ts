@@ -12,6 +12,7 @@ import {
   FencedError,
   IslandUnavailableError,
   listChestTransfers,
+  listIslandModules,
   listSnapshots,
   loadInventory,
   loadIslandState,
@@ -254,6 +255,110 @@ describe.skipIf(!DATABASE_URL)('persistence on PostgreSQL', () => {
           characters: [],
         }),
       ).rejects.toBeInstanceOf(FencedError);
+    });
+
+    it('registers extensions with the island they change, never alone, and never twice', async () => {
+      const p = await newPlayer('Lou');
+      const epoch = (await acquireIslandLease(db, p.islandId, 'room-1', 10_000)) ?? 0;
+      const session = (await acquireCharacterSession(db, p.characterId, p.islandId, 'room-1', 10_000)) ?? 0;
+      const unlock = {
+        mx: 0,
+        my: -1,
+        templateId: 'module.meadow',
+        characterId: p.characterId,
+        cost: [{ item: 'item.log', qty: 20 }],
+        requestId: 'request-x',
+        unlockedAt: new Date(5_000),
+      };
+      const save = (hooks = {}) =>
+        checkpoint(
+          db,
+          {
+            ...VERSIONS,
+            islandId: p.islandId,
+            holderId: 'room-1',
+            epoch,
+            document: { modules: { '0,0': {}, '0,-1': { templateId: 'module.meadow' } } },
+            characters: [{ id: p.characterId, sessionEpoch: session, inventory: {} }],
+            unlocks: [unlock],
+          },
+          hooks,
+        );
+      await expect(save({ afterIslandWrite: () => Promise.reject(new Error('crash')) })).rejects.toThrow();
+      expect(await listIslandModules(db, p.islandId)).toEqual([]);
+      await save();
+      expect(await listIslandModules(db, p.islandId)).toEqual([
+        {
+          mx: 0,
+          my: -1,
+          templateId: 'module.meadow',
+          unlockedAt: new Date(5_000),
+          unlockedBy: p.characterId,
+          cost: [{ item: 'item.log', qty: 20 }],
+          requestId: 'request-x',
+        },
+      ]);
+      await expect(save()).rejects.toThrow(); // the same module twice: refused, with the whole save
+      expect(await listIslandModules(db, p.islandId)).toHaveLength(1);
+    });
+
+    it('registers the extension modules of a new island, and follows a restore, keeping what it drops', async () => {
+      const p = await createPlayer(db, {
+        displayName: 'Mia',
+        islandName: 'Île de Mia',
+        document: { modules: { '0,0': {}, '-1,0': { templateId: 'module.pond' } } },
+        versions: VERSIONS,
+      });
+      expect((await listIslandModules(db, p.islandId)).map((m) => [m.mx, m.my, m.templateId, m.unlockedBy])).toEqual([
+        [-1, 0, 'module.pond', null],
+      ]);
+      const before = await createSnapshot(db, p.islandId, 'manual');
+      const epoch = (await acquireIslandLease(db, p.islandId, 'room-1', 10_000)) ?? 0;
+      const session = (await acquireCharacterSession(db, p.characterId, p.islandId, 'room-1', 10_000)) ?? 0;
+      await checkpoint(db, {
+        ...VERSIONS,
+        islandId: p.islandId,
+        holderId: 'room-1',
+        epoch,
+        document: {
+          modules: { '0,0': {}, '-1,0': { templateId: 'module.pond' }, '0,1': { templateId: 'module.grove' } },
+        },
+        characters: [{ id: p.characterId, sessionEpoch: session, inventory: {} }],
+        unlocks: [
+          {
+            mx: 0,
+            my: 1,
+            templateId: 'module.grove',
+            characterId: p.characterId,
+            cost: [{ item: 'item.log', qty: 30 }],
+            requestId: 'request-y',
+            unlockedAt: new Date(),
+          },
+        ],
+      });
+      await sql`UPDATE island_leases SET expires_at = now() - interval '1 second' WHERE island_id = ${p.islandId}`.execute(
+        db,
+      );
+      await restoreIsland(db, {
+        islandId: p.islandId,
+        snapshotId: before,
+        operator: 'operator:test',
+        reason: 'test',
+        holderId: 'support',
+        leaseTtlMs: 5_000,
+      });
+      // The registry follows the document; the dropped extension, with its payer and cost, is in the audit.
+      expect((await listIslandModules(db, p.islandId)).map((m) => `${m.mx},${m.my}`)).toEqual(['-1,0']);
+      const audit = await db
+        .selectFrom('audit_log')
+        .select('details')
+        .where('island_id', '=', p.islandId)
+        .where('action', '=', 'island_restored')
+        .executeTakeFirstOrThrow();
+      expect(audit.details).toMatchObject({
+        modulesDropped: [{ mx: 0, my: 1, unlockedBy: p.characterId, cost: [{ item: 'item.log', qty: 30 }] }],
+        modulesRegistered: [],
+      });
     });
 
     it('refuses a snapshot that belongs to another island', async () => {
