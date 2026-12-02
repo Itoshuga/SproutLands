@@ -197,6 +197,9 @@ const field = (value: unknown, key: string): unknown =>
   typeof value === 'object' && value !== null ? (value as Record<string, unknown>)[key] : undefined;
 
 /** The room class, closed over the server's dependencies (never taken from client options). */
+/** The close codes the server sends a player away with (never a network drop). */
+const SERVER_CODES: ReadonlySet<number> = new Set(Object.values(GAME_CODES));
+
 export function islandRoomClass(deps: IslandRoomDependencies, registry: RoomRegistry = new Map()) {
   return class IslandRoom extends Room {
     override maxClients = MAX_PLAYERS;
@@ -216,6 +219,8 @@ export function islandRoomClass(deps: IslandRoomDependencies, registry: RoomRegi
     readonly #seats = new Map<string, string>();
     /** Dropped seats in their reconnection window, and how to end the wait. */
     readonly #waiting = new Map<string, Deferred<Client>>();
+    /** Seats the server sent away (access withdrawn): no place is kept for their return. */
+    readonly #sentAway = new Set<string>();
 
     /**
      * Runs during matchmaking, BEFORE any room is found or created: without a valid ticket for this island,
@@ -566,6 +571,7 @@ export function islandRoomClass(deps: IslandRoomDependencies, registry: RoomRegi
         if (!auth) continue;
         const membership = await findMembership(deps.db, core.islandId, auth.accountId);
         if (!membership) {
+          this.#sentAway.add(client.sessionId);
           client.leave(GAME_CODES.accessRevoked, 'access withdrawn');
           continue;
         }
@@ -582,7 +588,11 @@ export function islandRoomClass(deps: IslandRoomDependencies, registry: RoomRegi
      * without a return is the ordinary end of a drop, not an error: Colyseus then calls onLeave, which
      * frees the place (lot 3.9: the rejection used to reach the logs as "onDrop error" for every one).
      */
-    override async onDrop(client: Client): Promise<void> {
+    override async onDrop(client: Client, code?: number): Promise<void> {
+      // Colyseus takes any departure the server asked for with a code of its own for a drop: sent away
+      // (access withdrawn, the island closing), a player gets no window to come back to the seat (a
+      // removed member used to be able to rejoin it with its reconnection token), and leaves at once.
+      if (this.#sentAway.delete(client.sessionId) || (code !== undefined && SERVER_CODES.has(code))) return;
       const reconnection = this.allowReconnection(client, deps.timings.reconnectSeconds);
       this.#waiting.set(client.sessionId, reconnection);
       await reconnection.catch(() => undefined);

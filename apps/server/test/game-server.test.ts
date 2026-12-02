@@ -415,9 +415,19 @@ describe.skipIf(!DATABASE_URL)('game server on PostgreSQL', () => {
     room.send(USE_MESSAGE, { id: `request-${randomUUID()}`, x: 7, y: 8, slot: 0 }); // the pebble
     await until('the refusal', () => results.length === 1);
     expect(results[0]?.outcome).toBe('not-allowed');
+    // The owner is there to see the member go.
+    const owner = await enter(ana);
+    await owner.island;
+    const present = () => (owner.room.state as { players?: Map<string, unknown> }).players?.size ?? 0;
+    await until('both present', () => present() === 2);
+    const token = room.reconnectionToken;
     await removeMember(db, ana.islandId, ben.accountId, ana.accountId);
     await until('sent away', () => left !== undefined);
     expect(left).toBe(GAME_CODES.accessRevoked);
+    // Gone for good, at once: no place kept for a return (no lingering character, no way back to the seat).
+    await until('the member gone from the island', () => present() === 1, 1000);
+    await expect(new Client(endpoint).reconnect(token)).rejects.toBeDefined();
+    await owner.room.leave();
   });
 
   it('refuses bad, replayed and foreign tickets without loading the island', async () => {
