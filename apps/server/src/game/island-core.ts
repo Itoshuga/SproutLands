@@ -38,6 +38,8 @@ import {
   templateFor,
   CHARACTER_DOCUMENT_VERSION,
   type CharacterDocument,
+  build,
+  type BuildRequest,
   collisionsOf,
   chestOf,
   type ChestMoveRequest,
@@ -402,11 +404,7 @@ export class IslandCore {
         now,
         random: this.#random,
         newId: () => randomUUID(),
-        // A character's feet on a tile: a blocking object is never placed there (it would trap them).
-        occupied: (tx, ty) => {
-          const tile: CollisionMap = { isBlocked: (x, y) => x === tx && y === ty };
-          return [...this.players.values()].some((p) => collides(tile, p.x, p.y));
-        },
+        occupied: this.#occupied,
       },
       request,
     );
@@ -439,6 +437,68 @@ export class IslandCore {
       ...(result.island && result.target ? { changed: result.target } : {}),
       ...(result.gained ? { gained: result.gained } : {}),
       ...((outcome === 'planted' || outcome === 'placed') && held ? { spent: [{ item: held.item, qty: 1 }] } : {}),
+    };
+  }
+
+  /** A character's feet on a tile: a blocking object is never set down there (it would trap them). */
+  readonly #occupied = (tx: number, ty: number): boolean => {
+    const tile: CollisionMap = { isBlocked: (x, y) => x === tx && y === ty };
+    return [...this.players.values()].some((p) => collides(tile, p.x, p.y));
+  };
+
+  /**
+   * Applies a build request (lot 4.4) of a present character, once: a request sent again returns its
+   * recorded outcome. Placing from the bag, moving (lifted and set down by the same request: the object
+   * keeps its identity and what it holds, and is never lost nor doubled) and taking back all need the build
+   * permission, checked first: a visitor learns nothing of what would fit. The request and what it changed
+   * are saved together.
+   */
+  build(characterId: string, request: BuildRequest, now = this.#clock()): ActionReport {
+    const session = this.#sessions.get(characterId);
+    const player = this.players.get(characterId);
+    if (this.#closed || !session || !player) return { outcome: 'invalid', replayed: false, inventoryChanged: false };
+    const known = session.character.recent.find((r) => r.id === request.id);
+    if (known) return { outcome: known.outcome as ActionOutcome, replayed: true, inventoryChanged: false };
+    if (session.lastActionAt !== undefined) {
+      session.actionTokens = Math.min(
+        ACTION_BURST,
+        session.actionTokens + (now - session.lastActionAt) / HAND_COOLDOWN_MS,
+      );
+    }
+    if (session.actionTokens < 1) return { outcome: 'too-fast', replayed: false, inventoryChanged: false };
+    session.actionTokens -= 1;
+    session.lastActionAt = now;
+    const record = (outcome: ActionOutcome, slots = session.character.slots): void => {
+      session.character = {
+        ...session.character,
+        slots,
+        recent: remember(session.character.recent, request.id, outcome),
+      };
+      session.dirty = true;
+    };
+    if (!can(this.#permissions.get(characterId) ?? 0, 'build')) {
+      record('not-allowed');
+      return { outcome: 'not-allowed', replayed: false, inventoryChanged: false };
+    }
+    const result = build(
+      {
+        island: this.#document,
+        character: session.character,
+        body: player,
+        catalog: this.catalog,
+        newId: () => randomUUID(),
+        occupied: this.#occupied,
+      },
+      request,
+    );
+    if (result.island) this.#setDocument(result.island);
+    record(result.outcome, result.slots ?? session.character.slots);
+    return {
+      outcome: result.outcome,
+      replayed: false,
+      inventoryChanged: result.slots !== undefined,
+      ...(result.gained ? { gained: result.gained } : {}),
+      ...(result.spent ? { spent: result.spent } : {}),
     };
   }
 

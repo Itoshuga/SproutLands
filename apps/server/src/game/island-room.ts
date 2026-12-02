@@ -14,9 +14,11 @@ import {
   CHEST_OPEN_MESSAGE,
   type ChestContentsMessage,
   CRAFT_MESSAGE,
+  BUILD_MESSAGE,
   EXTEND_MESSAGE,
   ISLAND_SHAPE_MESSAGE,
   type IslandShapeMessage,
+  parseBuildRequest,
   parseExtendRequest,
   cropProgress,
   cropStage,
@@ -335,18 +337,21 @@ export function islandRoomClass(deps: IslandRoomDependencies, registry: RoomRegi
           ids.add(thing.id);
           const view = objectViews.get(thing.id);
           if (view && view.def === thing.def && view.x === thing.x && view.y === thing.y) continue;
+          // A chest moved (build mode, lot 4.4) closes for whoever had it open: it went with what it holds.
+          if (view) closeFor(thing.id);
           const next = view ?? new ObjectState();
           Object.assign(next, { def: thing.def, x: thing.x, y: thing.y, open: viewers.has(thing.id) });
           if (!view) objectViews.set(thing.id, next);
         }
         for (const id of [...objectViews.keys()]) if (!ids.has(id)) objectViews.delete(id);
         // A chest taken back: whoever had it open sees it close.
-        for (const [chest, clients] of viewers) {
-          if (ids.has(chest)) continue;
-          const gone: ChestContentsMessage = { chest, slots: null };
-          for (const client of clients) client.send(CHEST_CONTENTS_MESSAGE, gone);
-          viewers.delete(chest);
-        }
+        for (const chest of [...viewers.keys()]) if (!ids.has(chest)) closeFor(chest);
+      };
+      /** Whoever has a chest open sees it close (it went, or moved away). */
+      const closeFor = (chest: string): void => {
+        const gone: ChestContentsMessage = { chest, slots: null };
+        for (const client of viewers.get(chest) ?? []) client.send(CHEST_CONTENTS_MESSAGE, gone);
+        viewers.delete(chest);
       };
       /** Who has each chest open: they are sent its contents on every change. */
       const viewers = new Map<string, Set<Client>>();
@@ -398,6 +403,21 @@ export function islandRoomClass(deps: IslandRoomDependencies, registry: RoomRegi
         }
         const report = core.craft(auth.characterId, request);
         if (report.outcome === 'too-fast') deps.metrics.rejectedMessages.inc();
+        const result: ResultMessage = { id: request.id, outcome: report.outcome, replayed: report.replayed };
+        client.send(RESULT_MESSAGE, result);
+        if (report.inventoryChanged) this.#sendInventory(client, core, auth.characterId);
+      });
+      // Build mode (lot 4.4): placed, moved or taken back objects are shown to everyone with the state.
+      this.onMessage(BUILD_MESSAGE, (client: Client, raw: unknown) => {
+        const auth = client.auth as SeatAuth | undefined;
+        const request = parseBuildRequest(raw);
+        if (!auth || !request) {
+          deps.metrics.rejectedMessages.inc();
+          return;
+        }
+        const report = core.build(auth.characterId, request);
+        if (report.outcome === 'too-fast') deps.metrics.rejectedMessages.inc();
+        if (!report.replayed && ['placed', 'moved', 'removed'].includes(report.outcome)) syncObjects();
         const result: ResultMessage = { id: request.id, outcome: report.outcome, replayed: report.replayed };
         client.send(RESULT_MESSAGE, result);
         if (report.inventoryChanged) this.#sendInventory(client, core, auth.characterId);

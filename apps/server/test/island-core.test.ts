@@ -415,6 +415,98 @@ describe.skipIf(!DATABASE_URL)('island room core on PostgreSQL', () => {
       await core.close();
     });
 
+    describe('build mode', () => {
+      const buildId = () => `build-${++seq}-${randomUUID().slice(0, 8)}`;
+
+      it('moves a chest in one gesture with what it holds, once, and keeps it so after a save', async () => {
+        const zoe = await newPlayer('Zoé');
+        await giveSlots(zoe.characterId, { item: 'item.chest', qty: 1 }, { item: 'item.fence', qty: 5 });
+        let now = T0;
+        let core = await IslandCore.open(db, zoe.islandId, { ...options('room'), clock: () => now });
+        await core.join(zoe.characterId, 'Zoé');
+        standOn(core, zoe.characterId, 8, 6);
+        const send = (request: Parameters<IslandCore['build']>[1]) => {
+          now += 500;
+          return core.build(zoe.characterId, request);
+        };
+        // Placed from the bag (slot 0), then four fences put inside.
+        const placed = send({ id: buildId(), kind: 'place', item: 'item.chest', x: 7, y: 6 });
+        expect(placed).toMatchObject({
+          outcome: 'placed',
+          inventoryChanged: true,
+          spent: [{ item: 'item.chest', qty: 1 }],
+        });
+        const chest = core.document.objects.find((o) => o.def === 'object.chest');
+        if (!chest) throw new Error('no chest');
+        now += 500;
+        const stored = core.chestMove(zoe.characterId, { id: buildId(), chest: chest.id, from: 1, to: 32, qty: 4 });
+        expect(stored.outcome).toBe('moved');
+        const before = core.document.objects.length;
+        // Moved two tiles up, in one request: the same chest, the same contents, nothing doubled.
+        const move = { id: buildId(), kind: 'move', object: chest.id, from: { x: 7, y: 6 }, x: 7, y: 4 } as const;
+        expect(send(move)).toMatchObject({ outcome: 'moved', replayed: false, inventoryChanged: false });
+        expect(send(move)).toMatchObject({ outcome: 'moved', replayed: true }); // sent again: nothing more
+        expect(core.document.objects).toHaveLength(before);
+        const moved = core.document.objects.filter((o) => o.id === chest.id);
+        expect(moved).toHaveLength(1);
+        expect(moved[0]).toMatchObject({ x: 7, y: 4 });
+        expect(moved[0]?.slots?.[0]).toEqual({ item: 'item.fence', qty: 4 });
+        await core.close(); // saved with the request
+        core = await IslandCore.open(db, zoe.islandId, { ...options('room-2'), clock: () => now });
+        await core.join(zoe.characterId, 'Zoé');
+        expect(core.document.objects.find((o) => o.id === chest.id)).toMatchObject({ x: 7, y: 4 });
+        expect(core.document.objects.find((o) => o.id === chest.id)?.slots?.[0]).toEqual({
+          item: 'item.fence',
+          qty: 4,
+        });
+        expect(core.build(zoe.characterId, move)).toMatchObject({ outcome: 'moved', replayed: true });
+        await core.close();
+      });
+
+      it('gives an object to the first of two players moving it at once, and lets a visitor touch nothing', async () => {
+        const zoe = await newPlayer('Zoé');
+        const max = await newPlayer('Max');
+        const lea = await newPlayer('Léa');
+        await giveSlots(zoe.characterId, { item: 'item.fence', qty: 2 });
+        let now = T0;
+        const core = await IslandCore.open(db, zoe.islandId, { ...options('room'), clock: () => now });
+        await core.join(zoe.characterId, 'Zoé');
+        await core.join(max.characterId, 'Max');
+        await core.join(lea.characterId, 'Léa', ROLE_PERMISSIONS.visitor);
+        standOn(core, zoe.characterId, 8, 6);
+        standOn(core, max.characterId, 8, 4);
+        standOn(core, lea.characterId, 6, 6);
+        const send = (who: string, request: Parameters<IslandCore['build']>[1]) => {
+          now += 500;
+          return core.build(who, request).outcome;
+        };
+        expect(send(zoe.characterId, { id: buildId(), kind: 'place', item: 'item.fence', x: 7, y: 6 })).toBe('placed');
+        const fence = core.document.objects.find((o) => o.def === 'object.fence');
+        if (!fence) throw new Error('no fence');
+        // Both lifted it from (7, 6); Zoé sets it down first, Max finds it gone.
+        const lifted = { kind: 'move', object: fence.id, from: { x: 7, y: 6 } } as const;
+        expect([
+          send(zoe.characterId, { id: buildId(), ...lifted, x: 6, y: 7 }), // (7, 7) holds a tuft
+          send(max.characterId, { id: buildId(), ...lifted, x: 8, y: 3 }),
+        ]).toEqual(['moved', 'gone']);
+        expect(core.document.objects.filter((o) => o.def === 'object.fence')).toEqual([{ ...fence, x: 6, y: 7 }]);
+        // The visitor may neither move it, nor take it back, nor place anything: nothing changes.
+        const before = JSON.stringify(core.document);
+        const from = { x: 6, y: 7 };
+        expect(send(lea.characterId, { id: buildId(), kind: 'move', object: fence.id, from, x: 6, y: 8 })).toBe(
+          'not-allowed',
+        );
+        expect(send(lea.characterId, { id: buildId(), kind: 'take', object: fence.id })).toBe('not-allowed');
+        expect(JSON.stringify(core.document)).toBe(before);
+        // Max takes it back without a tool: one fence, in Max's bag now.
+        expect(send(max.characterId, { id: buildId(), kind: 'take', object: fence.id })).toBe('removed');
+        expect(core.document.objects.some((o) => o.def === 'object.fence')).toBe(false);
+        expect(countItem(core.slotsOf(max.characterId) ?? [], 'item.fence')).toBe(1);
+        expect(countItem(core.slotsOf(zoe.characterId) ?? [], 'item.fence')).toBe(1);
+        await core.close();
+      });
+    });
+
     it('shares a chest: a stack taken once by two at the same moment, every transfer journaled with the save', async () => {
       const zoe = await newPlayer('Zoé');
       const max = await newPlayer('Max');
