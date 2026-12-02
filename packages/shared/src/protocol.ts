@@ -149,16 +149,19 @@ export const BUILD_MESSAGE = 'build';
 /** A build request from the network, or null when anything about it is wrong. */
 export function parseBuildRequest(value: unknown): BuildRequest | null {
   if (typeof value !== 'object' || value === null) return null;
-  const { id, kind, item, object, from, x, y } = value as Record<string, unknown>;
+  const { id, kind, item, object, from, x, y, def } = value as Record<string, unknown>;
   if (typeof id !== 'string' || !REQUEST_ID.test(id)) return null;
   const tile = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n) && Math.abs(n) <= COORDINATE;
   const named = (s: unknown): s is string => typeof s === 'string' && IDENTIFIER.test(s);
-  if (kind === 'place') return named(item) && tile(x) && tile(y) ? { id, kind, item, x, y } : null;
+  // Which way it faces (lot 4.5): absent, or a well-formed identifier.
+  if (def !== undefined && !named(def)) return null;
+  const facing = def === undefined ? {} : { def };
+  if (kind === 'place') return named(item) && tile(x) && tile(y) ? { id, kind, item, x, y, ...facing } : null;
   if (kind === 'take') return named(object) ? { id, kind, object } : null;
   if (kind !== 'move' || !named(object) || !tile(x) || !tile(y)) return null;
   if (typeof from !== 'object' || from === null) return null;
   const { x: fx, y: fy } = from as Record<string, unknown>;
-  return tile(fx) && tile(fy) ? { id, kind, object, from: { x: fx, y: fy }, x, y } : null;
+  return tile(fx) && tile(fy) ? { id, kind, object, from: { x: fx, y: fy }, x, y, ...facing } : null;
 }
 export const CRAFT_MESSAGE = 'craft';
 /** Content identifiers ("recipe.planks") and object identifiers (UUIDs), as they may come from a client. */

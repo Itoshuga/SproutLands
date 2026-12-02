@@ -53,10 +53,15 @@ export interface CraftResult {
 
 /** The placed object whose footprint covers a tile, if any (a station to open, for the client). */
 export function objectAt(island: IslandDocument, catalog: GameCatalog, x: number, y: number): ObjectThing | undefined {
-  return island.objects.find((thing) => {
+  // What stands comes first: the table, not the rug under it (lot 4.5).
+  let floor: ObjectThing | undefined;
+  for (const thing of island.objects) {
     const rule = catalog.placement(thing.def);
-    return rule !== undefined && footprintTiles(thing, rule).some((t) => t.x === x && t.y === y);
-  });
+    if (!rule || !footprintTiles(thing, rule).some((t) => t.x === x && t.y === y)) continue;
+    if (rule.layer !== 'floor') return thing;
+    floor ??= thing;
+  }
+  return floor;
 }
 
 /** Whether a character stands within reach of any tile of a placed object. */

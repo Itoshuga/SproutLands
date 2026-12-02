@@ -3,8 +3,10 @@
 // and set down by the same request, so it is never lost on the way nor found twice; it keeps its identity
 // and what it holds (a chest moves with its contents). The request names where the object was when the
 // player lifted it: if someone moved or took it meanwhile, the move is refused rather than applied to an
-// object the player no longer sees there. Pure, like the other rules: the server applies it with its own
-// position of the character.
+// object the player no longer sees there. An object that can be turned (a chair facing right or left, lot
+// 4.5) is placed or moved facing the way the request names, one of the ways its item places it; turning it
+// where it stands is a move to the same place. Pure, like the other rules: the server applies it with its
+// own position of the character.
 import { feetTile, type Body } from '../movement.ts';
 import { footprintTiles, type IslandDocument, type ObjectThing } from '../island/document.ts';
 import { type CharacterDocument, countItem, removeItem, type Slot, type Stack } from '../inventory.ts';
@@ -17,7 +19,15 @@ import { canPlace, type GameCatalog, newObject, takeBack } from './use.ts';
 export const BUILD_REACH = 6;
 
 export type BuildRequest =
-  | { readonly id: string; readonly kind: 'place'; readonly item: string; readonly x: number; readonly y: number }
+  | {
+      readonly id: string;
+      readonly kind: 'place';
+      readonly item: string;
+      readonly x: number;
+      readonly y: number;
+      /** Which way it faces: one of the objects the item places (its first when absent). */
+      readonly def?: string;
+    }
   | {
       readonly id: string;
       readonly kind: 'move';
@@ -26,6 +36,8 @@ export type BuildRequest =
       readonly from: { readonly x: number; readonly y: number };
       readonly x: number;
       readonly y: number;
+      /** Turned on the way: another object its item places (unchanged when absent). */
+      readonly def?: string;
     }
   | { readonly id: string; readonly kind: 'take'; readonly object: string };
 
@@ -72,18 +84,18 @@ export function withinBuildReach(body: Pick<Body, 'x' | 'y'>, tile: { x: number;
 export function build(context: BuildContext, request: BuildRequest): BuildResult {
   switch (request.kind) {
     case 'place':
-      return placeFromBag(context, request.item, request.x, request.y);
+      return placeFromBag(context, request.item, request.x, request.y, request.def);
     case 'move':
-      return move(context, request.object, request.from, request.x, request.y);
+      return move(context, request.object, request.from, request.x, request.y, request.def);
     case 'take':
       return take(context, request.object);
   }
 }
 
-function placeFromBag(context: BuildContext, item: string, x: number, y: number): BuildResult {
+function placeFromBag(context: BuildContext, item: string, x: number, y: number, facing?: string): BuildResult {
   const { island, character, catalog } = context;
-  const def = catalog.placeable(item);
-  if (!def) return { outcome: 'invalid' };
+  const def = facing ?? catalog.placeable(item);
+  if (!def || !catalog.placeables(item).includes(def)) return { outcome: 'invalid' };
   if (countItem(character.slots, item) < 1) return { outcome: 'missing-item' };
   if (!withinBuildReach(context.body, { x, y })) return { outcome: 'out-of-reach' };
   if (!canPlace(island, catalog, def, x, y, context.occupied)) return { outcome: 'occupied' };
@@ -99,16 +111,28 @@ function placeFromBag(context: BuildContext, item: string, x: number, y: number)
   };
 }
 
-function move(context: BuildContext, id: string, from: { x: number; y: number }, x: number, y: number): BuildResult {
+function move(
+  context: BuildContext,
+  id: string,
+  from: { x: number; y: number },
+  x: number,
+  y: number,
+  facing?: string,
+): BuildResult {
   const { island, catalog } = context;
   const thing = island.objects.find((o) => o.id === id);
   if (!thing || thing.x !== from.x || thing.y !== from.y) return { outcome: 'gone', target: id };
+  // Turned: to another way its item places it (a station, placed by no item, does not turn).
+  const item = catalog.object(thing.def)?.item;
+  const def = facing ?? thing.def;
+  if (def !== thing.def && (!item || !catalog.placeables(item).includes(def)))
+    return { outcome: 'invalid', target: id };
   if (!withinBuildReach(context.body, { x, y })) return { outcome: 'out-of-reach', target: id };
-  if (x === thing.x && y === thing.y) return { outcome: 'moved', target: id }; // set down where it was
-  // Its own tiles do not stand in its way (a workbench shifted by one tile).
+  if (x === thing.x && y === thing.y && def === thing.def) return { outcome: 'moved', target: id }; // set down where it was
+  // Its own tiles do not stand in its way (a workbench shifted by one tile, a chair turned where it stands).
   const without = { ...island, objects: island.objects.filter((o) => o.id !== id) };
-  if (!canPlace(without, catalog, thing.def, x, y, context.occupied)) return { outcome: 'occupied', target: id };
-  const moved: ObjectThing = { ...thing, x, y };
+  if (!canPlace(without, catalog, def, x, y, context.occupied)) return { outcome: 'occupied', target: id };
+  const moved: ObjectThing = { ...thing, def, x, y };
   return {
     outcome: 'moved',
     target: id,

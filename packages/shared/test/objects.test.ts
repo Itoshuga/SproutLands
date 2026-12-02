@@ -53,6 +53,7 @@ const catalog: GameCatalog = {
   waterLastsMs: 60_000,
   recipe: () => undefined,
   placeable: (item) => PLACES[item],
+  placeables: (item) => (PLACES[item] ? [PLACES[item]] : []),
   object: (def) => OBJECTS[def],
 };
 const TEMPLATE: ModuleTemplate = {

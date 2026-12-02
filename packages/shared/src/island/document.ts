@@ -98,6 +98,11 @@ export interface PlacementRule {
   readonly on: 'ground' | 'grass' | 'water';
   /** Slots it stores (a chest, lot 3.6). */
   readonly storage?: number;
+  /**
+   * Laid flat on the floor (a path, a rug, lot 4.5): something standing may be placed over it, and it under
+   * something standing. Absent: it stands, alone on its tiles among standing things.
+   */
+  readonly layer?: 'floor';
 }
 export type PlacementCatalog = (def: string) => PlacementRule | undefined;
 
@@ -256,6 +261,8 @@ export function validateIslandDocument(doc: IslandDocument, catalog: PlacementCa
     if (rule) for (const t of footprintTiles(thing, rule)) resourceTiles.add(`${t.x},${t.y}`);
   }
   const objectTiles = new Set<string>();
+  // Objects share a tile only across layers: a table on a rug, never two rugs or two tables.
+  const layerTiles = new Map<string, string>();
   for (const thing of doc.objects) {
     const rule = catalog(thing.def);
     // A storing object holds exactly its slots, each empty or a stack of a positive whole quantity.
@@ -275,6 +282,10 @@ export function validateIslandDocument(doc: IslandDocument, catalog: PlacementCa
       const at = `${t.x},${t.y}`;
       if (resourceTiles.has(at)) problems.push(`object ${thing.id} (${thing.def}): over a resource at ${at}`);
       objectTiles.add(at);
+      const layered = `${rule?.layer ?? 'standing'}:${at}`;
+      const other = layerTiles.get(layered);
+      if (other && other !== thing.id) problems.push(`${label}: overlaps ${other} at ${at}`);
+      layerTiles.set(layered, thing.id);
     }
   }
 

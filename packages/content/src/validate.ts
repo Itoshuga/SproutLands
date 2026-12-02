@@ -181,15 +181,24 @@ export function validateContent(raw: unknown, locale: Readonly<Record<string, st
     if (recipe.outputs.some((s) => inputs.has(s.item))) issues.push(`${recipe.id}: an output is also an input`);
   }
 
-  // Placeable objects: each placeable item places exactly one object, and only placeable items do.
-  const placedBy = new Map<string, string>();
+  // Placeable objects: each placeable item places at least one object, and only placeable items do. Several
+  // are the ways it can be turned (lot 4.5): they differ by their look only, so turning an object never
+  // changes the room it takes, whether it blocks, what it holds or what takes it back.
+  const placedBy = new Map<string, (typeof data.objects)[number]>();
+  const rulesOf = (o: (typeof data.objects)[number]): string =>
+    JSON.stringify([o.footprint, o.blocking, o.on, o.removedWith, o.storage, o.layer, o.surface]);
   for (const object of data.objects) {
     const found = item(object.id, object.item);
     if (found && found.category !== 'placeable') issues.push(`${object.id}: ${object.item} is not a placeable item`);
-    const other = placedBy.get(object.item);
-    if (other) issues.push(`${object.id}: ${object.item} already places ${other}`);
-    placedBy.set(object.item, object.id);
+    const first = placedBy.get(object.item);
+    if (first && rulesOf(first) !== rulesOf(object))
+      issues.push(`${object.id}: a turn of ${first.id} must keep its footprint, blocking, ground, storage and layer`);
+    if (!first) placedBy.set(object.item, object);
     if (object.storage !== undefined && object.look.kind !== 'chest') issues.push(`${object.id}: only a chest stores`);
+    // Flat looks lie on the floor, and only they; the floor never blocks.
+    const flat = object.look.kind === 'blob' || object.look.kind === 'flat';
+    if (flat !== (object.layer === 'floor')) issues.push(`${object.id}: a flat look lies on the floor, and only it`);
+    if (object.layer === 'floor' && object.blocking) issues.push(`${object.id}: what lies on the floor never blocks`);
   }
   for (const placeable of data.items.filter((i) => i.category === 'placeable')) {
     if (!placedBy.has(placeable.id)) issues.push(`${placeable.id}: no object is placed from this item`);

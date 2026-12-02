@@ -12,8 +12,14 @@ export function placementCatalog(content: Content): PlacementCatalog {
     if (station) return { footprint: station.footprint, blocking: station.blocking, on: station.on };
     const object = content.objects.get(def);
     if (object) {
-      const { footprint, blocking, on, storage } = object;
-      return { footprint, blocking, on, ...(storage === undefined ? {} : { storage }) };
+      const { footprint, blocking, on, storage, layer } = object;
+      return {
+        footprint,
+        blocking,
+        on,
+        ...(storage === undefined ? {} : { storage }),
+        ...(layer === 'floor' ? { layer } : {}),
+      };
     }
     // Crops stand on tilled grass and block nothing.
     return content.crops.has(def) ? { footprint: { width: 1, height: 1 }, blocking: false, on: 'grass' } : undefined;
@@ -33,7 +39,10 @@ export function gameCatalog(content: Content): GameCatalog {
     [...content.tools.values()].map((t) => [t.item, { action: t.action, cooldownMs: t.cooldownMs }]),
   );
   const cropsBySeed = new Map([...content.crops.values()].map((c) => [c.seedItem, c.id]));
-  const objectsByItem = new Map([...content.objects.values()].map((o) => [o.item, o.id]));
+  // An item places its objects in the order of the content: the first is how it is placed unless turned.
+  const objectsByItem = new Map<string, string[]>();
+  for (const object of content.objects.values())
+    objectsByItem.set(object.item, [...(objectsByItem.get(object.item) ?? []), object.id]);
   return {
     placement: placementCatalog(content),
     stackSize: (item) => content.items.get(item)?.stackSize,
@@ -54,7 +63,8 @@ export function gameCatalog(content: Content): GameCatalog {
     cropOfSeed: (item) => cropsBySeed.get(item),
     waterLastsMs: content.farming.waterLastsMs,
     recipe: (id) => content.recipes.get(id),
-    placeable: (item) => objectsByItem.get(item),
+    placeable: (item) => objectsByItem.get(item)?.[0],
+    placeables: (item) => objectsByItem.get(item) ?? [],
     object: (def) => {
       const object = content.objects.get(def);
       return (

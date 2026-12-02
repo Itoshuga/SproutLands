@@ -79,7 +79,7 @@ const TilesetRef = z.string().regex(new RegExp(`^${SLUG}$`), 'must be an atlas t
  * kind, chosen by which of the four are there (a fence: `frames` gives the tile of the tileset for each
  * mask, north 1, east 2, south 4, west 8); a flat tile joined to its 8 neighbours by the tileset's blob
  * table, under everything that stands (a path); or a chest that opens (its animation's first frame is the
- * closed chest).
+ * closed chest). A flat sprite lies on the floor under everything that stands (a rug, lot 4.5).
  */
 export const ObjectLook = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('sprite'), sprite: SpriteRef }),
@@ -90,6 +90,7 @@ export const ObjectLook = z.discriminatedUnion('kind', [
   }),
   z.strictObject({ kind: z.literal('blob'), tileset: TilesetRef }),
   z.strictObject({ kind: z.literal('chest'), animation: AnimationRef }),
+  z.strictObject({ kind: z.literal('flat'), sprite: SpriteRef }),
 ]);
 
 /** An object the player places from an item, and takes back with a tool (lot 3.6). */
@@ -107,6 +108,11 @@ export const Placeable = z.strictObject({
   storage: positiveInt.max(64).optional(),
   /** What it sounds like underfoot, for an object one walks on (a path, lot 3.8). */
   surface: z.enum(['grass', 'sand', 'soil', 'stone', 'wood']).optional(),
+  /**
+   * Laid on the floor (lot 4.5): what stands may be placed over it. Flat looks (a path, a rug) lie on the
+   * floor, and only they; they never block.
+   */
+  layer: z.literal('floor').optional(),
 });
 
 /** Natural resource placed on an island (trees, rocks, flowers...). Harvest data arrives in phase 3. */

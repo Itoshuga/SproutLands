@@ -60,8 +60,13 @@ export interface GameCatalog {
   /** How long a watering keeps the soil wet (server time). */
   readonly waterLastsMs: number;
   recipe(id: string): RecipeRule | undefined;
-  /** The object an item places, if it places one. */
+  /** The object an item places, if it places one (its first way of standing). */
   placeable(item: string): string | undefined;
+  /**
+   * Every object an item places, first the one `placeable` gives: the ways it can be turned (a chair facing
+   * right or left, lot 4.5). Empty when it places none.
+   */
+  placeables(item: string): readonly string[];
   object(def: string): ObjectRule | undefined;
 }
 
@@ -293,9 +298,15 @@ export function canPlace(
   if (!rule || rule.on === 'water') return false;
   const terrain = terrainOf(island);
   const taken = new Set<string>([`${island.spawn.x},${island.spawn.y}`, `${island.dock.x},${island.dock.y}`]);
-  for (const thing of [...island.resources, ...island.objects]) {
+  for (const thing of island.resources) {
     const other = catalog.placement(thing.def);
     for (const t of other ? footprintTiles(thing, other) : []) taken.add(`${t.x},${t.y}`);
+  }
+  // Objects take their tiles in their own layer only: a table goes on a rug, a rug under a table (lot 4.5).
+  for (const thing of island.objects) {
+    const other = catalog.placement(thing.def);
+    if (!other || (other.layer === 'floor') !== (rule.layer === 'floor')) continue;
+    for (const t of footprintTiles(thing, other)) taken.add(`${t.x},${t.y}`);
   }
   for (const tile of island.soil) taken.add(`${tile.x},${tile.y}`);
   return footprintTiles({ x, y }, rule).every(
