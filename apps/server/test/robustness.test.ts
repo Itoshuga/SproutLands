@@ -4,6 +4,8 @@
 //   that save remains, what was saved before stays, and the requests sent again are applied once;
 // - the owner leaves or drops: the island stays with its members, who may also enter it while the owner
 //   is away, and the owner comes back to their work;
+// - a dropped player back on a new connection: it takes its character over at once, where it stood, and the
+//   old connection's window closing later never takes the character from it (it used to leave a ghost);
 // - a restart and a cold island: the server stops cleanly, the island unloads, a new process wakes it hours
 //   later (its clock runs ahead): everything is as it was, and the crops grew by the server's clock.
 import { type ChildProcess, fork } from 'node:child_process';
@@ -33,6 +35,7 @@ import {
   ISLAND_SCHEMA_VERSION,
   type IslandDocument,
   migrateCharacterDocument,
+  MOVE_MESSAGE,
   RESULT_MESSAGE,
   type ResultMessage,
   ROLE_PERMISSIONS,
@@ -339,6 +342,36 @@ describe.skipIf(!DATABASE_URL)('robustness of the slice, with game server proces
     await member.room.leave();
     await host.close();
     expect(host.logs).toEqual([]); // the owner's place given up is no error (it used to log "onDrop error")
+  });
+
+  it('gives a dropped character to its new connection at once, and never takes it back when the old window closes', async () => {
+    const zoe = await newPlayer('Zoé');
+    const host = await startHost('host-d');
+    const first = await enter(host, zoe);
+    type Seen = Map<string, { y: number; seq: number }>;
+    const me = (visit: Visit) => (visit.room.state as { players: Seen }).players.get(visit.room.sessionId);
+    for (let seq = 1; seq <= 3; seq++) first.room.send(MOVE_MESSAGE, { seq, dx: 0, dy: 0, run: false });
+    await until('three inputs acknowledged', () => (me(first)?.seq === 3 ? true : undefined));
+    // The connection drops (no goodbye), and the same character comes back on a new one (a reloaded tab, or
+    // a reconnection the client gave up): no waiting for the old place to be given up.
+    (first.room.connection as unknown as { close(): void }).close();
+    const started = Date.now();
+    const second = await enter(host, zoe);
+    expect(Date.now() - started).toBeLessThan(TIMINGS.reconnectSeconds * 1000);
+    expect([...(second.room.state as { players: Seen }).players.keys()]).toEqual([second.room.sessionId]);
+    // Its inputs count from one again, and are acknowledged.
+    second.room.send(MOVE_MESSAGE, { seq: 1, dx: 0, dy: -1, run: false });
+    await until('the new connection acknowledged', () => (me(second)?.seq === 1 ? true : undefined));
+    // The old connection's window closes: the character stays with the new one, which goes on playing.
+    await wait(TIMINGS.reconnectSeconds * 1000 + 300);
+    second.room.send(MOVE_MESSAGE, { seq: 2, dx: 0, dy: 1, run: false });
+    await until('still acknowledged', () => (me(second)?.seq === 2 ? true : undefined));
+    expect((await second.use(8, 6, 0)).outcome).toBe('tilled');
+    await second.room.leave();
+    await until('the island unloaded', async () => ((await host.rooms()) === 0 ? true : undefined));
+    expect((await saved(zoe)).document.soil.some((t) => t.x === 8 && t.y === 6)).toBe(true);
+    await host.close();
+    expect(host.logs).toEqual([]);
   });
 
   it('wakes a cold island after a restart as it was, its crops grown by the server clock', async () => {

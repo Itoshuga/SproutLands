@@ -632,6 +632,21 @@ export class IslandCore {
     };
   }
 
+  /**
+   * The same character, back on a new connection while its old one waited to reconnect: it keeps its
+   * place, inventory and session; only its count of movement inputs restarts (the new connection counts
+   * from one) and its permissions are the new ticket's.
+   */
+  takeOver(characterId: string, permissions: number): PresentPlayer | undefined {
+    const player = this.players.get(characterId);
+    if (!player || !this.#sessions.has(characterId)) return undefined;
+    player.seq = 0;
+    player.motion = 'idle';
+    this.#budgets.set(characterId, { tokens: MOVEMENT.burstSteps, refilledAt: undefined });
+    this.#permissions.set(characterId, permissions);
+    return player;
+  }
+
   /** A present member's permissions changed (lot 3.7): applied to their next actions. */
   setPermissions(characterId: string, permissions: number): void {
     if (this.#sessions.has(characterId)) this.#permissions.set(characterId, permissions);

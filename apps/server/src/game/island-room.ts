@@ -45,7 +45,7 @@ import {
 } from '@cozy/shared';
 import type { Content } from '@cozy/content';
 import type { IslandRoomMetrics } from '@cozy/telemetry';
-import { type Client, Room, ServerError } from '@colyseus/core';
+import { type Client, type Deferred, Room, ServerError } from '@colyseus/core';
 import { type MapSchema, schema, t } from '@colyseus/schema';
 import { IslandCore, IslandUnavailableError, MAX_PLAYERS, type PresentPlayer } from './island-core.ts';
 
@@ -208,6 +208,14 @@ export function islandRoomClass(deps: IslandRoomDependencies, registry: RoomRegi
     #drain: NodeJS.Timeout | undefined;
     /** Closes every chest a departing client had open (set once the island is loaded). */
     #closeChests: (client: Client) => void = () => undefined;
+    /**
+     * The seat (Colyseus session) holding each character present. Only that seat's departure takes the
+     * character away: a seat refused on arrival, or one replaced by the same character's new connection,
+     * leaves it be (a late departure used to take the character from its new seat, leaving a ghost).
+     */
+    readonly #seats = new Map<string, string>();
+    /** Dropped seats in their reconnection window, and how to end the wait. */
+    readonly #waiting = new Map<string, Deferred<Client>>();
 
     /**
      * Runs during matchmaking, BEFORE any room is found or created: without a valid ticket for this island,
@@ -500,24 +508,46 @@ export function islandRoomClass(deps: IslandRoomDependencies, registry: RoomRegi
       const core = this.#core;
       if (!core || !auth || auth.islandId !== core.islandId)
         throw new ServerError(GAME_CODES.ticketRefused, 'ticket refused');
-      // One presence per character: a second tab is refused rather than shown twice.
-      if (core.players.has(auth.characterId)) throw new ServerError(GAME_CODES.alreadyHere, 'already on the island');
-      try {
-        const player = await core.join(auth.characterId, auth.characterName, auth.permissions);
+      const players = (this.state as { players: Players }).players;
+      const held = this.#seats.get(auth.characterId);
+      if (held !== undefined) {
+        // One presence per character: a second tab is refused rather than shown twice. But a seat waiting
+        // in its reconnection window is the same player come back on a new connection (a reloaded tab, a
+        // reconnection the client gave up): the new seat takes the character over at once, where it stood,
+        // and the old one is turned away.
+        const waiting = this.#waiting.get(held);
+        const player = waiting ? core.takeOver(auth.characterId, auth.permissions) : undefined;
+        if (!waiting || !player) throw new ServerError(GAME_CODES.alreadyHere, 'already on the island');
+        this.#seats.set(auth.characterId, client.sessionId);
+        this.#waiting.delete(held);
+        (waiting.reject as (reason: Error) => void)(new Error('replaced by a new connection')); // typed Function by Colyseus
+        players.delete(held);
         const view = new PlayerState();
         view.name = player.characterName;
         mirror(view, player);
-        (this.state as { players: Players }).players.set(client.sessionId, view);
-      } catch (error) {
-        throw new ServerError(
-          error instanceof IslandUnavailableError && error.message.includes('full')
-            ? GAME_CODES.islandFull
-            : GAME_CODES.islandUnavailable,
-          error instanceof Error ? error.message : 'island unavailable',
-        );
+        players.set(client.sessionId, view);
+      } else {
+        // The seat is held from now on (core.join waits for the database): a second join of the same
+        // character in the meantime is refused, not admitted twice.
+        this.#seats.set(auth.characterId, client.sessionId);
+        try {
+          const player = await core.join(auth.characterId, auth.characterName, auth.permissions);
+          const view = new PlayerState();
+          view.name = player.characterName;
+          mirror(view, player);
+          players.set(client.sessionId, view);
+          deps.metrics.players.inc();
+        } catch (error) {
+          this.#seats.delete(auth.characterId);
+          throw new ServerError(
+            error instanceof IslandUnavailableError && error.message.includes('full')
+              ? GAME_CODES.islandFull
+              : GAME_CODES.islandUnavailable,
+            error instanceof Error ? error.message : 'island unavailable',
+          );
+        }
       }
       this.#cancelDrain();
-      deps.metrics.players.inc();
       // The field travels in the state (it changes, and may be thousands of tiles): not twice on arrival.
       client.send(ISLAND_MESSAGE, { ...core.document, soil: [], crops: [] });
       this.#sendInventory(client, core, auth.characterId);
@@ -553,7 +583,10 @@ export function islandRoomClass(deps: IslandRoomDependencies, registry: RoomRegi
      * frees the place (lot 3.9: the rejection used to reach the logs as "onDrop error" for every one).
      */
     override async onDrop(client: Client): Promise<void> {
-      await this.allowReconnection(client, deps.timings.reconnectSeconds).catch(() => undefined);
+      const reconnection = this.allowReconnection(client, deps.timings.reconnectSeconds);
+      this.#waiting.set(client.sessionId, reconnection);
+      await reconnection.catch(() => undefined);
+      this.#waiting.delete(client.sessionId);
     }
 
     /** The player left for good (by choice, or the reconnection window closed). */
@@ -567,7 +600,9 @@ export function islandRoomClass(deps: IslandRoomDependencies, registry: RoomRegi
       }
       // A departure may come after the server began to shut down (a player in their reconnection window):
       // a failed save or release is not fatal, the session's lease simply expires (fencing protects it).
-      if (auth) {
+      // Only the seat holding the character takes it away (see #seats).
+      if (auth && this.#seats.get(auth.characterId) === client.sessionId) {
+        this.#seats.delete(auth.characterId);
         await this.#core?.leave(auth.characterId).catch((error: unknown) => {
           deps.log(
             `island ${this.#core?.islandId ?? '?'}: departure of ${auth.characterId} not saved: ${String(error)}`,
