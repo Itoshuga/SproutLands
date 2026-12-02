@@ -43,6 +43,9 @@ export interface VisitExits {
   signIn(): void;
 }
 
+/** Before the server has said what the player may do: nothing. */
+const NO_ROLE = { role: 'visitor', permissions: 0 } as const;
+
 const FAILURES: Readonly<Record<Exclude<SessionFailure, 'signed-out'>, MessageKey>> = {
   full: 'game.error.full',
   unavailable: 'game.error.unavailable',
@@ -416,17 +419,14 @@ export async function enterIsland(
             });
           },
         },
-        ...(can(permissions, 'invite') || can(permissions, 'manage')
-          ? [
-              {
-                label: t('access.button'),
-                action: () => {
-                  overlay = 'access';
-                  show(accessMenu(game, island.islandId, permissions, openGameMenu));
-                },
-              },
-            ]
-          : []),
+        // Every member sees who is on the island, what each may do and the register of its extensions (lot 4.7).
+        {
+          label: t('access.button'),
+          action: () => {
+            overlay = 'access';
+            show(accessMenu(game, island.islandId, () => visit.role ?? NO_ROLE, openGameMenu));
+          },
+        },
         ...(can(permissions, 'build')
           ? [
               {

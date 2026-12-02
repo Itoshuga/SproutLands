@@ -29,6 +29,23 @@ export interface MemberSummary {
   readonly accountId: string;
   readonly characterName: string;
   readonly role: 'owner' | 'member' | 'visitor';
+  readonly permissions: number;
+}
+
+/** What the server answered a change of member (lot 4.7). */
+export type MemberChange =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly reason: 'owner-only' | 'not-allowed' | 'changed' | 'unavailable' };
+
+/** An extension of the island, as its register shows it (lot 4.7). */
+export interface ExtensionRecord {
+  readonly mx: number;
+  readonly my: number;
+  readonly templateId: string;
+  readonly unlockedAt: string;
+  /** Who paid; null for a module registered without a payer. */
+  readonly unlockedBy: string | null;
+  readonly cost: readonly { readonly item: string; readonly qty: number }[];
 }
 
 export type RedeemResult =
@@ -130,23 +147,40 @@ export async function revokeInviteCode(islandId: string, inviteId: string): Prom
   return response?.ok ?? false;
 }
 
-export async function listIslandMembers(islandId: string): Promise<readonly MemberSummary[]> {
+/** The island's members, or null when the server could not be asked. */
+export async function listIslandMembers(islandId: string): Promise<readonly MemberSummary[] | null> {
   const response = await send('GET', islandPath(islandId, 'members')).catch(() => null);
-  return response?.ok ? ((await response.json()) as { members: MemberSummary[] }).members : [];
+  return response?.ok ? ((await response.json()) as { members: MemberSummary[] }).members : null;
 }
 
-export async function setIslandMemberRole(
+/** The answer to a change of member: done, or why not. */
+async function memberAnswer(response: Response | null): Promise<MemberChange> {
+  if (response?.ok) return { ok: true };
+  if (!response) return { ok: false, reason: 'unavailable' };
+  const { error } = (await response.json().catch(() => ({}))) as { error?: string };
+  if (error === 'owner_only') return { ok: false, reason: 'owner-only' };
+  if (error === 'not_allowed' || error === 'owner') return { ok: false, reason: 'not-allowed' };
+  if (error === 'changed' || response.status === 404) return { ok: false, reason: 'changed' };
+  return { ok: false, reason: 'unavailable' };
+}
+
+/** Changes a member's role (with its usual permissions) or permissions (lot 4.7). */
+export async function changeIslandMember(
   islandId: string,
   accountId: string,
-  role: 'member' | 'visitor',
-): Promise<boolean> {
-  const response = await send('PATCH', islandPath(islandId, `members/${accountId}`), { role }).catch(() => null);
-  return response?.ok ?? false;
+  change: { readonly role?: 'member' | 'visitor'; readonly permissions?: number },
+): Promise<MemberChange> {
+  return memberAnswer(await send('PATCH', islandPath(islandId, `members/${accountId}`), change).catch(() => null));
 }
 
-export async function removeIslandMember(islandId: string, accountId: string): Promise<boolean> {
-  const response = await send('DELETE', islandPath(islandId, `members/${accountId}`)).catch(() => null);
-  return response?.ok ?? false;
+export async function removeIslandMember(islandId: string, accountId: string): Promise<MemberChange> {
+  return memberAnswer(await send('DELETE', islandPath(islandId, `members/${accountId}`)).catch(() => null));
+}
+
+/** The register of the island's extensions, oldest first, or null when the server could not be asked. */
+export async function listIslandExtensions(islandId: string): Promise<readonly ExtensionRecord[] | null> {
+  const response = await send('GET', islandPath(islandId, 'extensions')).catch(() => null);
+  return response?.ok ? ((await response.json()) as { extensions: ExtensionRecord[] }).extensions : null;
 }
 
 /** Creates the account's unique island; a repeated request returns the same island. */
