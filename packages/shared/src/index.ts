@@ -201,4 +201,15 @@ export {
   type ChestOutcome,
   moveWithChest,
 } from './rules/chest.ts';
-export { can, type IslandRole, type Permission, permissionFor, PERMISSIONS, ROLE_PERMISSIONS } from './permissions.ts';
+export {
+  ALL_PERMISSIONS,
+  can,
+  type IslandRole,
+  type Membership,
+  type Permission,
+  permissionChangeRefusal,
+  permissionFor,
+  PERMISSIONS,
+  removalRefusal,
+  ROLE_PERMISSIONS,
+} from './permissions.ts';
