@@ -101,6 +101,7 @@ interface Probe {
   readonly zoom: number;
   readonly origin: { x: number; y: number };
   readonly view: { left: number; top: number };
+  readonly houses: readonly { x: number; y: number; roof: number; door: 'open' | 'shut' | 'moving' }[];
 }
 
 /**
@@ -708,6 +709,7 @@ try {
     { item: 'item.rug.green', qty: 1 },
     { item: 'item.table', qty: 1 },
     { item: 'item.chair', qty: 1 },
+    { item: 'item.house', qty: 1 },
   ]);
   await page.focus('#a11y button:not([hidden]):text("Entrer sur l’île")');
   await page.keyboard.press('Enter');
@@ -762,7 +764,7 @@ try {
   await page.waitForSelector('#a11y p[role="status"]:text-matches("^Construire. Clôture")', { state: 'attached' });
   const fencesInBag = (a: Actions): number => a.slots.reduce((n, s) => n + (s?.item === 'item.fence' ? s.qty : 0), 0);
   const fencesBefore = fencesInBag(await actions());
-  const builder = await probe();
+  let builder = await probe();
   const feet = {
     x: Math.floor((builder.predicted?.x ?? 0) / 256),
     y: Math.floor(((builder.predicted?.y ?? 0) - 1) / 256),
@@ -887,6 +889,91 @@ try {
   await page.keyboard.press('KeyC');
   await page.waitForSelector('#a11y p[role="status"]:text-matches("^Construire")', { state: 'detached' });
   if ((await actions()).building) throw new Error('C did not close build mode');
+
+  // The house (lot 4.6), on the plot every extension keeps clear (its tiles x 4 to 8, y 4 to 9): the player
+  // walks to the bottom row of the new land, under the door's column, and builds it right before them. Then
+  // in through the door (it opens, the roof fades away), a chair set inside, and out again (the roof comes
+  // back, the door shuts once no one stands at it).
+  const house = { x: 4, y: 18 }; // front wall on row 18, back wall on row 14
+  const door = { x: house.x + 2, y: house.y };
+  const doorCentre = door.x * 16 + 8;
+  type HouseState = Probe['houses'][number];
+  const houseState = async (): Promise<HouseState | undefined> =>
+    (await probe()).houses.find((h) => h.x === house.x && h.y === house.y);
+  const settledCamera = () =>
+    poll('the camera settled', async () => {
+      const before = await probe();
+      await page.waitForTimeout(120);
+      const after = await probe();
+      return before.view.left === after.view.left && before.view.top === after.view.top ? after : undefined;
+    });
+  const walked = async (what: string, walk: () => Promise<void>): Promise<void> => {
+    await walk().catch(async (error: unknown) => {
+      console.error(JSON.stringify({ what, presence: await probe() }));
+      throw error;
+    });
+    await poll(`${what}, confirmed`, async () => ((await probe()).pending === 0 ? true : undefined));
+  };
+  const toggleBuild = async (open: boolean): Promise<void> => {
+    await page.keyboard.press('KeyC');
+    await page.waitForSelector('#a11y p[role="status"]:text-matches("^Construire")', {
+      state: open ? 'attached' : 'detached',
+    });
+  };
+  // Column 5 runs clear from the top of every extension to its shore (the arrival column may not: a rock).
+  const lane = 5 * 16 + 8;
+  const across = async (what: string, line: number): Promise<void> => {
+    const x = ((await probe()).predicted?.x ?? 0) / 16;
+    if (x < line - 2) await walked(what, () => walkUntil('KeyD', 'x', '>=', line - 1));
+    if (x > line + 2) await walked(what, () => walkUntil('KeyA', 'x', '<=', line + 1));
+  };
+  await across('the walk to the clear lane', lane);
+  await walked('the walk to the shore', () => walkUntil('KeyS', 'y', '>=', (door.y + 1) * 16 + 8));
+  await across('the walk to the doorstep', doorCentre);
+  await toggleBuild(true);
+  builder = await settledCamera();
+  await choose('Maison');
+  if (!(await fits(house, 'object.house')))
+    throw new Error(`the house should fit on the plot: ${JSON.stringify({ presence: await probe(), house })}`);
+  await clickTile(house);
+  const built = await settledBuild('the house built', (a) => objectAt(a, 'object.house', house));
+  if (built.slots.some((s) => s?.item === 'item.house')) throw new Error('the house should leave the bag');
+  await toggleBuild(false);
+  // Outside, at its door: the roof over it all, the door open for the player standing before it.
+  await poll('the roof over the house, its door open', async () => {
+    const state = await houseState();
+    return state?.roof === 1 && state.door === 'open' ? state : undefined;
+  });
+  await page.mouse.move(4, 4);
+  await page.screenshot({ path: `${outDir}/17-house.png` });
+  await walked('the walk into the house', () => walkUntil('KeyW', 'y', '<=', (door.y - 2) * 16 + 8));
+  await poll('the roof faded away over the player inside', async () => {
+    const state = await houseState();
+    return state?.roof === 0 ? state : undefined;
+  });
+  await toggleBuild(true);
+  builder = await settledCamera();
+  await choose('Chaise');
+  const inside = { x: house.x, y: door.y - 2 }; // by the left wall, on the player's row
+  const facing = (await fits(inside, 'object.chair.right'))
+    ? 'object.chair.right'
+    : (await fits(inside, 'object.chair.left'))
+      ? 'object.chair.left'
+      : undefined;
+  if (!facing) throw new Error(`a chair should fit inside the house at ${JSON.stringify(inside)}`);
+  await clickTile(inside);
+  await settledBuild('the chair inside the house', (a) => objectAt(a, facing, inside));
+  await page.mouse.move(4, 4);
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${outDir}/18-house-inside.png` });
+  await toggleBuild(false);
+  await walked('the walk out of the house', () => walkUntil('KeyS', 'y', '>=', (door.y + 1) * 16 + 8));
+  await poll('the roof back over the house', async () => {
+    const state = await houseState();
+    return state?.roof === 1 ? state : undefined;
+  });
+  await walked('the walk away from the door', () => walkUntil('KeyD', 'x', '>=', (door.x + 2) * 16 + 8));
+  await poll('the door shut behind the player', async () => ((await houseState())?.door === 'shut' ? true : undefined));
   await page.keyboard.press('Escape');
   await page.focus('#a11y button:not([hidden]):text("Quitter l’île")');
   await page.keyboard.press('Enter');
