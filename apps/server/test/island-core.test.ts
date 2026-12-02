@@ -1,13 +1,14 @@
 // The island room core on a real PostgreSQL: exclusive lease, capacity, sessions, fencing after a crash,
 // refusal of a corrupt island, the wake time, and authoritative movement (speed hacks gain nothing).
 import { randomUUID } from 'node:crypto';
-import { loadContent } from '@cozy/content';
+import { extensionCostOf, loadContent } from '@cozy/content';
 import {
   createDatabase,
   createIsland,
   type Db,
   FencedError,
   listChestTransfers,
+  listIslandModules,
   listSnapshots,
   loadInventory,
   loadIslandState,
@@ -27,6 +28,7 @@ import {
   type Slot,
   SUBPIXELS,
   totals,
+  validateIslandDocument,
 } from '@cozy/shared';
 import { summarize } from '@cozy/telemetry';
 import { sql } from 'kysely';
@@ -686,6 +688,126 @@ describe.skipIf(!DATABASE_URL)('island room core on PostgreSQL', () => {
       // The whole loop: 3 for the field, 10 axe hits, a pick, 5 crafts, a placing, a move, a harvest.
       expect(actions).toHaveLength(22);
       await core.close();
+    });
+
+    describe('extensions', () => {
+      const cost = (nth: number) => extensionCostOf(content, nth);
+      const enough = (): Slot[] => [
+        { item: 'item.log', qty: 99 },
+        { item: 'item.stone', qty: 99 },
+        { item: 'item.plank', qty: 99 },
+      ];
+      const extendRequest = (mx: number, my: number) => ({ id: `request-${randomUUID()}`, mx, my });
+
+      it('extends the island once, paid once, saved with its registry row, and sent again in vain', async () => {
+        const zoe = await newPlayer('Zoé');
+        await giveSlots(zoe.characterId, ...enough());
+        let now = T0;
+        const core = await IslandCore.open(db, zoe.islandId, { ...options('room'), clock: () => now });
+        await core.join(zoe.characterId, 'Zoé');
+        const logs = () => countItem(core.slotsOf(zoe.characterId) ?? [], 'item.log');
+        const request = extendRequest(0, -1);
+        expect(core.extend(zoe.characterId, request)).toMatchObject({ outcome: 'extended', inventoryChanged: true });
+        expect(logs()).toBe(99 - (cost(1).find((s) => s.item === 'item.log')?.qty ?? 0));
+        expect(Object.keys(core.document.modules).sort()).toEqual(['0,-1', '0,0']);
+        expect(core.extend(zoe.characterId, request)).toMatchObject({ outcome: 'extended', replayed: true });
+        expect(logs()).toBe(99 - (cost(1).find((s) => s.item === 'item.log')?.qty ?? 0));
+        now += 1_000;
+        // The second extension costs more; the same place again is refused, and costs nothing.
+        expect(core.extend(zoe.characterId, extendRequest(0, -1)).outcome).toBe('exists');
+        now += 1_000;
+        expect(core.extend(zoe.characterId, extendRequest(1, 0)).outcome).toBe('covers-dock');
+        now += 1_000;
+        expect(core.extend(zoe.characterId, extendRequest(-1, 0)).outcome).toBe('extended');
+        expect(logs()).toBe(
+          99 -
+            (cost(1).find((s) => s.item === 'item.log')?.qty ?? 0) -
+            (cost(2).find((s) => s.item === 'item.log')?.qty ?? 0),
+        );
+        expect(validateIslandDocument(core.document, core.catalog.placement)).toEqual([]);
+        await core.close();
+        const registry = await listIslandModules(db, zoe.islandId);
+        expect(registry.map((m) => [m.mx, m.my, m.unlockedBy, m.requestId])).toEqual([
+          [0, -1, zoe.characterId, request.id],
+          [-1, 0, zoe.characterId, expect.any(String)],
+        ]);
+        expect(registry[0]?.cost).toEqual(cost(1));
+        // Saved and woken again: the same island, its registry agreeing.
+        const again = await IslandCore.open(db, zoe.islandId, { ...options('room-2'), clock: () => now });
+        expect(Object.keys(again.document.modules).sort()).toEqual(['-1,0', '0,-1', '0,0']);
+        await again.close();
+      });
+
+      it('lets one of two players extend the same place at the same moment, and refuses who may not', async () => {
+        const zoe = await newPlayer('Zoé');
+        const max = await newPlayer('Max');
+        const ana = await newPlayer('Ana');
+        for (const p of [zoe, max, ana]) await giveSlots(p.characterId, ...enough());
+        const core = await IslandCore.open(db, zoe.islandId, { ...options('room'), clock: () => T0 });
+        await core.join(zoe.characterId, 'Zoé');
+        await core.join(max.characterId, 'Max', ROLE_PERMISSIONS.owner); // a manager
+        await core.join(ana.characterId, 'Ana', ROLE_PERMISSIONS.member); // builds, but may not extend
+        const outcomes = [
+          core.extend(zoe.characterId, extendRequest(0, 1)).outcome,
+          core.extend(max.characterId, extendRequest(0, 1)).outcome,
+          core.extend(ana.characterId, extendRequest(0, -1)).outcome,
+        ];
+        expect(outcomes).toEqual(['extended', 'exists', 'not-allowed']);
+        const logs = (who: string) => countItem(core.slotsOf(who) ?? [], 'item.log');
+        expect([logs(max.characterId), logs(ana.characterId)]).toEqual([99, 99]); // the refused paid nothing
+        await core.close();
+      });
+
+      it('refuses an extension the bag cannot pay, taking nothing', async () => {
+        const zoe = await newPlayer('Zoé');
+        await giveSlots(zoe.characterId, { item: 'item.log', qty: 3 });
+        const core = await IslandCore.open(db, zoe.islandId, { ...options('room'), clock: () => T0 });
+        await core.join(zoe.characterId, 'Zoé');
+        expect(core.extend(zoe.characterId, extendRequest(0, -1)).outcome).toBe('missing-inputs');
+        expect(countItem(core.slotsOf(zoe.characterId) ?? [], 'item.log')).toBe(3);
+        expect(Object.keys(core.document.modules)).toEqual(['0,0']);
+        await core.close();
+      });
+
+      it('applies an extension once across a crash before its save, and the request sent again', async () => {
+        const zoe = await newPlayer('Zoé');
+        await giveSlots(zoe.characterId, ...enough());
+        const crashed = await IslandCore.open(db, zoe.islandId, { ...options('crashed', 300), clock: () => T0 });
+        await crashed.join(zoe.characterId, 'Zoé');
+        const request = extendRequest(0, -1);
+        expect(crashed.extend(zoe.characterId, request).outcome).toBe('extended');
+        const resources = crashed.document.resources.map((r) => r.id);
+        await wait(450); // the process froze before saving: nothing of it was written
+        const core = await IslandCore.open(db, zoe.islandId, { ...options('recovery'), clock: () => T0 + 1_000 });
+        await core.join(zoe.characterId, 'Zoé');
+        expect(Object.keys(core.document.modules)).toEqual(['0,0']);
+        expect(await listIslandModules(db, zoe.islandId)).toEqual([]);
+        expect(core.extend(zoe.characterId, request)).toMatchObject({ outcome: 'extended', replayed: false });
+        expect(core.extend(zoe.characterId, request)).toMatchObject({ outcome: 'extended', replayed: true });
+        // The same module, the same things (identifiers from the island and the place).
+        expect(core.document.resources.map((r) => r.id)).toEqual(resources);
+        await core.close();
+        expect(await listIslandModules(db, zoe.islandId)).toHaveLength(1);
+        expect(
+          countItem(
+            migrateCharacterDocument(await loadInventory(db, zoe.characterId), [], () => 99).document.slots,
+            'item.log',
+          ),
+        ).toBe(99 - (cost(1).find((s) => s.item === 'item.log')?.qty ?? 0));
+      });
+
+      it('refuses to open an island whose registry and document disagree, without keeping it locked', async () => {
+        const zoe = await newPlayer('Zoé');
+        await sql`INSERT INTO island_modules (island_id, mx, my, template_id) VALUES (${zoe.islandId}, 0, -1, 'module.meadow')`.execute(
+          db,
+        );
+        await expect(IslandCore.open(db, zoe.islandId, options('room'))).rejects.toThrow(
+          /registry and the document disagree/,
+        );
+        await sql`DELETE FROM island_modules WHERE island_id = ${zoe.islandId}`.execute(db);
+        const core = await IslandCore.open(db, zoe.islandId, options('room-2')); // not locked by the refusal
+        await core.close();
+      });
     });
 
     it('migrates a version 1 island when it wakes, keeping a snapshot of the stored version', async () => {

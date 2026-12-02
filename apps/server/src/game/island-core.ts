@@ -13,7 +13,7 @@
 //   sent again (reconnection, retry, even after a crash and a restart) finds it instead of acting twice.
 // - Documents are migrated to the current version when loaded (a snapshot of the island is taken first).
 import { createHash, randomUUID } from 'node:crypto';
-import { type Content, gameCatalog } from '@cozy/content';
+import { type Content, extensionCostOf, gameCatalog } from '@cozy/content';
 import {
   acquireCharacterSession,
   acquireIslandLease,
@@ -22,7 +22,9 @@ import {
   createSnapshot,
   type Db,
   FencedError,
+  listIslandModules,
   loadInventory,
+  type ModuleUnlock,
   loadIslandState,
   releaseCharacterSession,
   releaseIslandLease,
@@ -31,6 +33,9 @@ import {
 } from '@cozy/persistence';
 import {
   type CharacterAction,
+  extend,
+  type ExtendRequest,
+  templateFor,
   CHARACTER_DOCUMENT_VERSION,
   type CharacterDocument,
   collisionsOf,
@@ -167,6 +172,8 @@ export class IslandCore {
   readonly #permissions = new Map<string, number>();
   /** Chest transfers not saved yet (journal, written with the island). */
   readonly #transfers: ChestTransfer[] = [];
+  /** Extensions not saved yet (registry, written with the island). */
+  readonly #unlocks: ModuleUnlock[] = [];
   readonly #departed = new Map<string, Session>();
   #stateVersion: number;
   #islandDirty = false;
@@ -222,6 +229,17 @@ export class IslandCore {
         if (problems.length > 0) throw new Error(`island ${islandId} failed validation: ${problems.join('; ')}`);
       };
       check(migrated.document);
+      // The registry of extensions and the document must agree (data model §2.2): a module of one missing
+      // from the other is never corrected silently; the island stays closed and the alert says why.
+      const registered = new Set((await listIslandModules(db, islandId)).map((m) => `${m.mx},${m.my}`));
+      const held = Object.keys(migrated.document.modules).filter((key) => key !== '0,0');
+      const unregistered = held.filter((key) => !registered.has(key));
+      const absent = [...registered].filter((key) => !held.includes(key));
+      if (unregistered.length > 0 || absent.length > 0)
+        throw new Error(
+          `island ${islandId}: the extension registry and the document disagree ` +
+            `(in the document only: ${unregistered.join(' ') || 'none'}; in the registry only: ${absent.join(' ') || 'none'})`,
+        );
       // Objects its templates place from the start and the island lacks (the workbench, for an island created
       // before it existed) are given to it now, where they fit, and the result checked again.
       const provided = provideObjects(migrated.document, options.content.modules, placement, (def) =>
@@ -466,6 +484,74 @@ export class IslandCore {
   }
 
   /**
+   * Extends the island with a module (phase 4), for a character who may (H-17: manage), paid from their bag,
+   * whole and once: a request sent again returns its recorded outcome. The module, the payment, the request
+   * and the registry row are saved together; the room saves at once after an extension (an operation of
+   * level A, ADR 0004). Two extensions of the same place at the same moment: the second finds it taken.
+   */
+  extend(characterId: string, request: ExtendRequest, now = this.#clock()): ActionReport {
+    const session = this.#sessions.get(characterId);
+    if (this.#closed || !session) return { outcome: 'invalid', replayed: false, inventoryChanged: false };
+    const known = session.character.recent.find((r) => r.id === request.id);
+    if (known) return { outcome: known.outcome as ActionOutcome, replayed: true, inventoryChanged: false };
+    if (session.lastActionAt !== undefined) {
+      session.actionTokens = Math.min(
+        ACTION_BURST,
+        session.actionTokens + (now - session.lastActionAt) / HAND_COOLDOWN_MS,
+      );
+    }
+    if (session.actionTokens < 1) return { outcome: 'too-fast', replayed: false, inventoryChanged: false };
+    session.actionTokens -= 1;
+    session.lastActionAt = now;
+    const record = (outcome: ActionOutcome): void => {
+      session.character = { ...session.character, recent: remember(session.character.recent, request.id, outcome) };
+      session.dirty = true;
+    };
+    if (!can(this.#permissions.get(characterId) ?? 0, 'manage')) {
+      record('not-allowed');
+      return { outcome: 'not-allowed', replayed: false, inventoryChanged: false };
+    }
+    const templates = [...this.#options.content.extensions.values()];
+    // The n-th extension: the island holds the starting module and n − 1 extensions so far.
+    const nth = Object.keys(this.#document.modules).length;
+    const cost = extensionCostOf(this.#options.content, nth);
+    let counter = 0;
+    const result = extend(
+      {
+        island: this.#document,
+        character: session.character,
+        cost,
+        template: templateFor(templates, this.islandId, request.mx, request.my),
+        // Identifiers from the island and the place: the same things if the extension is made again after
+        // a crash, before any save.
+        newId: () => stableId(this.islandId, `module:${request.mx},${request.my}:${++counter}`),
+      },
+      request,
+    );
+    if (result.outcome !== 'extended' || !result.island || !result.slots) {
+      record(result.outcome);
+      return { outcome: result.outcome, replayed: false, inventoryChanged: false };
+    }
+    this.#setDocument(result.island);
+    this.#unlocks.push({
+      mx: request.mx,
+      my: request.my,
+      templateId: result.island.modules[`${request.mx},${request.my}`]?.templateId ?? '',
+      characterId,
+      cost,
+      requestId: request.id,
+      unlockedAt: new Date(now),
+    });
+    session.character = {
+      ...session.character,
+      slots: result.slots,
+      recent: remember(session.character.recent, request.id, 'extended'),
+    };
+    session.dirty = true;
+    return { outcome: 'extended', replayed: false, inventoryChanged: true, spent: cost };
+  }
+
+  /**
    * Moves items between two slots of a present character's inventory, once (a request sent again returns
    * its recorded outcome). Nothing is created or lost: the shared inventory rules guarantee it.
    */
@@ -597,6 +683,7 @@ export class IslandCore {
     }));
     const departed = [...this.#departed.keys()];
     const transfers = this.#transfers.splice(0); // written with this save, or kept for the next one
+    const unlocks = this.#unlocks.splice(0);
     this.#islandDirty = false;
     for (const [, s] of changed) s.dirty = false;
     try {
@@ -610,6 +697,7 @@ export class IslandCore {
         characters,
         characterSchemaVersion: CHARACTER_DOCUMENT_VERSION,
         transfers,
+        unlocks,
       });
       for (const id of departed) this.#departed.delete(id);
     } catch (error) {
@@ -619,6 +707,7 @@ export class IslandCore {
         this.#islandDirty = true;
         for (const [, s] of changed) s.dirty = true;
         this.#transfers.unshift(...transfers);
+        this.#unlocks.unshift(...unlocks);
       }
       throw error;
     }

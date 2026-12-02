@@ -25,7 +25,10 @@ import {
   createIslandDocument,
   countItem,
   DIRECTIONS,
+  EXTEND_MESSAGE,
   GAME_CODES,
+  ISLAND_SHAPE_MESSAGE,
+  type IslandShapeMessage,
   INVENTORY_MESSAGE,
   INVENTORY_SLOTS,
   ISLAND_SCHEMA_VERSION,
@@ -313,6 +316,67 @@ describe.skipIf(!DATABASE_URL)('game server on PostgreSQL', () => {
     await until('the lid down', () => objects()?.get(chest)?.open === false);
     expect(results.map((r) => r.outcome)).toEqual(['placed', 'moved']);
     await room.leave();
+  });
+
+  it('extends the island for its owner, shows the new shape and its things to everyone, and answers once saved', async () => {
+    const eve = await newPlayer('Eve');
+    const ben = await newPlayer('Ben');
+    const { code } = await createInvite(db, {
+      islandId: eve.islandId,
+      createdBy: eve.accountId,
+      role: 'member',
+      permissions: ROLE_PERMISSIONS.member,
+      expiresAt: new Date(Date.now() + 60_000),
+    });
+    await redeemInvite(db, code, ben.accountId);
+    const characterId = (
+      await db.selectFrom('characters').select('id').where('account_id', '=', eve.accountId).executeTakeFirstOrThrow()
+    ).id;
+    const slots = Array.from({ length: INVENTORY_SLOTS }, (_, i) =>
+      i === 0 ? { item: 'item.log', qty: 50 } : i === 1 ? { item: 'item.stone', qty: 50 } : null,
+    );
+    await db
+      .updateTable('character_state')
+      .set({ inventory: JSON.stringify({ v: CHARACTER_DOCUMENT_VERSION, slots, recent: [] }) })
+      .where('character_id', '=', characterId)
+      .execute();
+    const owner = await enter(eve);
+    const member = await enter({ accountId: ben.accountId, islandId: eve.islandId });
+    await owner.island;
+    await member.island;
+    const shapes: IslandShapeMessage[][] = [[], []];
+    owner.room.onMessage(ISLAND_SHAPE_MESSAGE, (m: IslandShapeMessage) => shapes[0]?.push(m));
+    member.room.onMessage(ISLAND_SHAPE_MESSAGE, (m: IslandShapeMessage) => shapes[1]?.push(m));
+    const results: ResultMessage[] = [];
+    const inventories: InventoryMessage[] = [];
+    owner.room.onMessage(RESULT_MESSAGE, (m: ResultMessage) => results.push(m));
+    owner.room.onMessage(INVENTORY_MESSAGE, (m: InventoryMessage) => inventories.push(m));
+    member.room.onMessage(RESULT_MESSAGE, (m: ResultMessage) => results.push(m));
+    const resources = () => (owner.room.state as { resources?: Map<string, unknown> }).resources?.size ?? 0;
+    await until('the resources', () => resources() > 0);
+    const before = resources();
+
+    // The member may not extend; the owner may, once.
+    member.room.send(EXTEND_MESSAGE, { id: `request-${randomUUID()}`, mx: 0, my: -1 });
+    await until('the refusal', () => results.length === 1);
+    expect(results[0]?.outcome).toBe('not-allowed');
+    const id = `request-${randomUUID()}`;
+    owner.room.send(EXTEND_MESSAGE, { id, mx: 0, my: -1 });
+    await until('the answer', () => results.length === 2);
+    expect(results[1]).toEqual({ id, outcome: 'extended', replayed: false });
+    await until('the new shape for both', () => shapes.every((list) => list.length === 1));
+    expect(Object.keys(shapes[1]?.[0]?.modules ?? {}).sort()).toEqual(['0,-1', '0,0']);
+    await until('the new inventory', () => countItem(inventories.at(-1)?.slots ?? [], 'item.log') < 50);
+    await until('the things of the module', () => resources() > before);
+    // Answered once saved: the registry holds it already.
+    const registered = await db
+      .selectFrom('island_modules')
+      .selectAll()
+      .where('island_id', '=', eve.islandId)
+      .execute();
+    expect(registered.map((r) => [r.mx, r.my, r.request_id])).toEqual([[0, -1, id]]);
+    await owner.room.leave();
+    await member.room.leave();
   });
 
   it('admits an invited member with their role, applies a new role at once, and sends a removed one away', async () => {

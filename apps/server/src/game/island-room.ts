@@ -14,6 +14,10 @@ import {
   CHEST_OPEN_MESSAGE,
   type ChestContentsMessage,
   CRAFT_MESSAGE,
+  EXTEND_MESSAGE,
+  ISLAND_SHAPE_MESSAGE,
+  type IslandShapeMessage,
+  parseExtendRequest,
   cropProgress,
   cropStage,
   isRipe,
@@ -384,6 +388,27 @@ export function islandRoomClass(deps: IslandRoomDependencies, registry: RoomRegi
         const result: ResultMessage = { id: request.id, outcome: report.outcome, replayed: report.replayed };
         client.send(RESULT_MESSAGE, result);
         if (report.inventoryChanged) this.#sendInventory(client, core, auth.characterId);
+      });
+      // Extensions (phase 4): applied at once, shown to everyone, saved at once (level A), then answered.
+      this.onMessage(EXTEND_MESSAGE, (client: Client, raw: unknown) => {
+        const auth = client.auth as SeatAuth | undefined;
+        const request = parseExtendRequest(raw);
+        if (!auth || !request) {
+          deps.metrics.rejectedMessages.inc();
+          return;
+        }
+        const report = core.extend(auth.characterId, request);
+        if (report.outcome === 'too-fast') deps.metrics.rejectedMessages.inc();
+        const answer = (): void => {
+          const result: ResultMessage = { id: request.id, outcome: report.outcome, replayed: report.replayed };
+          client.send(RESULT_MESSAGE, result);
+          if (report.inventoryChanged) this.#sendInventory(client, core, auth.characterId);
+        };
+        if (report.outcome !== 'extended' || report.replayed) return answer();
+        const shape: IslandShapeMessage = { modules: core.document.modules, decor: core.document.decor };
+        this.broadcast(ISLAND_SHAPE_MESSAGE, shape);
+        for (const thing of core.document.resources) if (!resources.has(thing.id)) syncResource(thing.id);
+        void this.#save().finally(answer);
       });
       this.onMessage(CHEST_OPEN_MESSAGE, (client: Client, raw: unknown) => {
         const auth = client.auth as SeatAuth | undefined;
