@@ -128,6 +128,40 @@ describe('validateContent', () => {
     expect(issuesOf(none)).toContain('module.start: the starting module template is missing');
   });
 
+  it('keeps the ways an item turns alike but for their look (lot 4.5)', () => {
+    const content = raw();
+    type Obj = { id: string; footprint: { width: number }; blocking: boolean };
+    const chair = (content['objects'] as Obj[]).find((o) => o.id === 'object.chair.left')!;
+    chair.footprint.width = 2;
+    expect(issuesOf(content)).toContain(
+      'object.chair.left: a turn of object.chair.right must keep its footprint, blocking, ground, storage and layer',
+    );
+    expect(issuesOf(raw())).toEqual([]);
+  });
+
+  it('lays flat looks, and only them, on the floor, which never blocks (lot 4.5)', () => {
+    type Obj = { id: string; look: { kind: string }; layer?: string; blocking: boolean };
+    const objectOf = (content: ReturnType<typeof raw>, id: string): Obj =>
+      (content['objects'] as Obj[]).find((o) => o.id === id)!;
+    const standing = raw();
+    delete objectOf(standing, 'object.rug.green').layer;
+    expect(issuesOf(standing)).toContain('object.rug.green: a flat look lies on the floor, and only it');
+    const sunk = raw();
+    objectOf(sunk, 'object.table').layer = 'floor';
+    expect(issuesOf(sunk)).toEqual(
+      expect.arrayContaining([
+        'object.table: a flat look lies on the floor, and only it',
+        'object.table: what lies on the floor never blocks',
+      ]),
+    );
+  });
+
+  it('files every recipe under a known category', () => {
+    const content = raw();
+    (content['recipes'] as { category: string }[])[0]!.category = 'tools';
+    expect(issuesOf(content)[0]).toMatch(/^recipes\.0\.category: /);
+  });
+
   it('rejects recipes whose output is one of their inputs', () => {
     const content = raw();
     (content['recipes'] as { outputs: { item: string }[] }[])[0]!.outputs[0]!.item = 'item.log';
