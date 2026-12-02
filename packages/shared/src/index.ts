@@ -146,6 +146,14 @@ export {
 } from './rules/craft.ts';
 export { provideObjects } from './island/objects.ts';
 export {
+  extendIsland,
+  type ExtensionRefusal,
+  extensionRefusal,
+  extensionSlots,
+  type ExtensionTemplate,
+  templateFor,
+} from './island/extension.ts';
+export {
   type ChestContext,
   type ChestMoveRequest,
   type ChestMoveResult,

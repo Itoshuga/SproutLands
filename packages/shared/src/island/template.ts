@@ -30,7 +30,7 @@ export interface ModuleTemplate {
   readonly objects: readonly Omit<PlacedThing, 'id'>[];
 }
 
-export function templateTerrainProblems(template: ModuleTemplate): string[] {
+export function templateTerrainProblems(template: Pick<ModuleTemplate, 'terrain'>): string[] {
   const problems: string[] = [];
   if (template.terrain.length !== MODULE_SIZE) problems.push(`terrain must have ${MODULE_SIZE} rows`);
   template.terrain.forEach((row, y) => {
