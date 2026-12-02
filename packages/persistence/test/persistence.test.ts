@@ -12,6 +12,7 @@ import {
   FencedError,
   IslandUnavailableError,
   listChestTransfers,
+  listExtensionRecords,
   listIslandModules,
   listSnapshots,
   loadInventory,
@@ -300,6 +301,17 @@ describe.skipIf(!DATABASE_URL)('persistence on PostgreSQL', () => {
       ]);
       await expect(save()).rejects.toThrow(); // the same module twice: refused, with the whole save
       expect(await listIslandModules(db, p.islandId)).toHaveLength(1);
+      // The register the members read (lot 4.7): who paid, by name.
+      expect(await listExtensionRecords(db, p.islandId)).toEqual([
+        {
+          mx: 0,
+          my: -1,
+          templateId: 'module.meadow',
+          unlockedAt: new Date(5_000),
+          unlockedBy: 'Lou',
+          cost: [{ item: 'item.log', qty: 20 }],
+        },
+      ]);
     });
 
     it('registers the extension modules of a new island, and follows a restore, keeping what it drops', async () => {
@@ -312,6 +324,7 @@ describe.skipIf(!DATABASE_URL)('persistence on PostgreSQL', () => {
       expect((await listIslandModules(db, p.islandId)).map((m) => [m.mx, m.my, m.templateId, m.unlockedBy])).toEqual([
         [-1, 0, 'module.pond', null],
       ]);
+      expect((await listExtensionRecords(db, p.islandId)).map((r) => r.unlockedBy)).toEqual([null]); // no payer
       const before = await createSnapshot(db, p.islandId, 'manual');
       const epoch = (await acquireIslandLease(db, p.islandId, 'room-1', 10_000)) ?? 0;
       const session = (await acquireCharacterSession(db, p.characterId, p.islandId, 'room-1', 10_000)) ?? 0;

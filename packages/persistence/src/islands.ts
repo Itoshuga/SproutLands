@@ -365,6 +365,38 @@ export async function listIslandModules(db: Db | Transaction<Database>, islandId
   }));
 }
 
+/** An extension as the island's members see it (lot 4.7): where, when, who paid, and what. */
+export interface ExtensionRecord {
+  readonly mx: number;
+  readonly my: number;
+  readonly templateId: string;
+  readonly unlockedAt: Date;
+  /** The name of the character who paid; null for modules registered without a payer (backfilled, restored). */
+  readonly unlockedBy: string | null;
+  readonly cost: readonly { readonly item: string; readonly qty: number }[];
+}
+
+/** The register of an island's extensions, oldest first, with the names of who paid for them. */
+export async function listExtensionRecords(db: Db, islandId: string): Promise<ExtensionRecord[]> {
+  const rows = await db
+    .selectFrom('island_modules as m')
+    .leftJoin('characters as c', 'c.id', 'm.unlocked_by')
+    .select(['m.mx', 'm.my', 'm.template_id', 'm.unlocked_at', 'm.cost', 'c.display_name'])
+    .where('m.island_id', '=', islandId)
+    .orderBy('m.unlocked_at')
+    .orderBy('m.mx')
+    .orderBy('m.my')
+    .execute();
+  return rows.map((r) => ({
+    mx: r.mx,
+    my: r.my,
+    templateId: r.template_id,
+    unlockedAt: r.unlocked_at,
+    unlockedBy: r.display_name,
+    cost: r.cost,
+  }));
+}
+
 /** The extension modules of a document: every module but the starting one, as "mx,my" keys. */
 function extensionKeys(document: unknown): string[] {
   const modules = (document as { modules?: Record<string, { templateId?: string }> } | null)?.modules ?? {};

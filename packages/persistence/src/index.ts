@@ -20,6 +20,8 @@ export {
   findPlayer,
   IslandUnavailableError,
   listChestTransfers,
+  type ExtensionRecord,
+  listExtensionRecords,
   listIslandModules,
   type ModuleUnlock,
   type RegisteredModule,

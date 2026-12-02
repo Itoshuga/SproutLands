@@ -223,20 +223,32 @@ export async function redeemInvite(
   });
 }
 
-/** Changes a member's role and permissions (never the owner's); the room applies it at once. */
+/**
+ * Changes a member's role and permissions (never the owner's); the room applies it at once. `expected`: the
+ * membership the change was decided on (lot 4.7); when it changed meanwhile, nothing is written (false), so
+ * that two managers acting at once never undo each other unseen.
+ */
 export async function setMemberRole(
   db: Db,
-  input: { islandId: string; accountId: string; role: 'member' | 'visitor'; permissions: number; actor: string },
+  input: {
+    islandId: string;
+    accountId: string;
+    role: 'member' | 'visitor';
+    permissions: number;
+    actor: string;
+    expected?: Membership;
+  },
 ): Promise<boolean> {
   return db.transaction().execute(async (trx) => {
-    const changed = await trx
+    let update = trx
       .updateTable('island_members')
       .set({ role: input.role, permissions: input.permissions })
       .where('island_id', '=', input.islandId)
       .where('account_id', '=', input.accountId)
-      .where('role', '!=', 'owner')
-      .returning('account_id')
-      .executeTakeFirst();
+      .where('role', '!=', 'owner');
+    if (input.expected)
+      update = update.where('role', '=', input.expected.role).where('permissions', '=', input.expected.permissions);
+    const changed = await update.returning('account_id').executeTakeFirst();
     if (!changed) return false;
     await trx
       .insertInto('audit_log')
@@ -252,16 +264,25 @@ export async function setMemberRole(
   });
 }
 
-/** Removes a member (never the owner); a member present on the island is sent away at once. */
-export async function removeMember(db: Db, islandId: string, accountId: string, actor: string): Promise<boolean> {
+/**
+ * Removes a member (never the owner); a member present on the island is sent away at once. `expected`: the
+ * membership the removal was decided on (lot 4.7); when it changed meanwhile, nothing is removed (false).
+ */
+export async function removeMember(
+  db: Db,
+  islandId: string,
+  accountId: string,
+  actor: string,
+  expected?: Membership,
+): Promise<boolean> {
   return db.transaction().execute(async (trx) => {
-    const removed = await trx
+    let removal = trx
       .deleteFrom('island_members')
       .where('island_id', '=', islandId)
       .where('account_id', '=', accountId)
-      .where('role', '!=', 'owner')
-      .returning('account_id')
-      .executeTakeFirst();
+      .where('role', '!=', 'owner');
+    if (expected) removal = removal.where('role', '=', expected.role).where('permissions', '=', expected.permissions);
+    const removed = await removal.returning('account_id').executeTakeFirst();
     if (!removed) return false;
     await trx
       .insertInto('audit_log')

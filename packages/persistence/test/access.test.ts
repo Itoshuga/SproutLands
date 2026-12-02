@@ -130,11 +130,21 @@ describe.skipIf(!DATABASE_URL)('island access on PostgreSQL', () => {
           actor: ana.accountId,
         }),
       ).toBe(false); // the owner stays the owner
+      // Decided on what was read: a change made meanwhile is not undone unseen (lot 4.7).
+      const stale = { role: 'member', permissions: 7 } as const;
+      const visitorNow = { role: 'visitor', permissions: 0 } as const;
+      const change = { islandId: ana.islandId, accountId: eve.accountId, actor: ana.accountId };
+      expect(await setMemberRole(db, { ...change, role: 'member', permissions: 3, expected: stale })).toBe(false);
+      expect(await setMemberRole(db, { ...change, role: 'member', permissions: 3, expected: visitorNow })).toBe(true);
+      expect(await findMembership(db, ana.islandId, eve.accountId)).toEqual({ role: 'member', permissions: 3 });
+      expect(await removeMember(db, ana.islandId, eve.accountId, ana.accountId, stale)).toBe(false);
       expect(await removeMember(db, ana.islandId, ana.accountId, ana.accountId)).toBe(false);
-      expect(await removeMember(db, ana.islandId, eve.accountId, ana.accountId)).toBe(true);
+      expect(
+        await removeMember(db, ana.islandId, eve.accountId, ana.accountId, { role: 'member', permissions: 3 }),
+      ).toBe(true);
       expect(await findMembership(db, ana.islandId, eve.accountId)).toBeNull();
-      for (let i = 0; i < 50 && heard.length < 2; i++) await wait(20);
-      expect(heard).toEqual([ana.islandId, ana.islandId]);
+      for (let i = 0; i < 50 && heard.length < 3; i++) await wait(20);
+      expect(heard).toEqual([ana.islandId, ana.islandId, ana.islandId]);
     } finally {
       await stop();
     }
