@@ -62,5 +62,353 @@
     "blocking": true,
     "on": "ground",
     "removedWith": ["chop"]
+  },
+  {
+    "id": "object.bed.green.north",
+    "item": "item.bed.green",
+    "look": {
+      "kind": "sprite",
+      "sprite": "objects.furniture/bed-green-north"
+    },
+    "footprint": {
+      "width": 1,
+      "height": 2
+    },
+    "blocking": true,
+    "on": "ground",
+    "removedWith": ["chop"]
+  },
+  {
+    "id": "object.bed.green.south",
+    "item": "item.bed.green",
+    "look": {
+      "kind": "sprite",
+      "sprite": "objects.furniture/bed-green-south"
+    },
+    "footprint": {
+      "width": 1,
+      "height": 2
+    },
+    "blocking": true,
+    "on": "ground",
+    "removedWith": ["chop"]
+  },
+  {
+    "id": "object.bed.blue.north",
+    "item": "item.bed.blue",
+    "look": {
+      "kind": "sprite",
+      "sprite": "objects.furniture/bed-blue-north"
+    },
+    "footprint": {
+      "width": 1,
+      "height": 2
+    },
+    "blocking": true,
+    "on": "ground",
+    "removedWith": ["chop"]
+  },
+  {
+    "id": "object.bed.blue.south",
+    "item": "item.bed.blue",
+    "look": {
+      "kind": "sprite",
+      "sprite": "objects.furniture/bed-blue-south"
+    },
+    "footprint": {
+      "width": 1,
+      "height": 2
+    },
+    "blocking": true,
+    "on": "ground",
+    "removedWith": ["chop"]
+  },
+  {
+    "id": "object.bed.pink.north",
+    "item": "item.bed.pink",
+    "look": {
+      "kind": "sprite",
+      "sprite": "objects.furniture/bed-pink-north"
+    },
+    "footprint": {
+      "width": 1,
+      "height": 2
+    },
+    "blocking": true,
+    "on": "ground",
+    "removedWith": ["chop"]
+  },
+  {
+    "id": "object.bed.pink.south",
+    "item": "item.bed.pink",
+    "look": {
+      "kind": "sprite",
+      "sprite": "objects.furniture/bed-pink-south"
+    },
+    "footprint": {
+      "width": 1,
+      "height": 2
+    },
+    "blocking": true,
+    "on": "ground",
+    "removedWith": ["chop"]
+  },
+  {
+    "id": "object.dresser",
+    "item": "item.dresser",
+    "look": {
+      "kind": "sprite",
+      "sprite": "objects.furniture/dresser"
+    },
+    "footprint": {
+      "width": 1,
+      "height": 1
+    },
+    "blocking": true,
+    "on": "ground",
+    "removedWith": ["chop"]
+  },
+  {
+    "id": "object.chair.right",
+    "item": "item.chair",
+    "look": {
+      "kind": "sprite",
+      "sprite": "objects.furniture/chair-right"
+    },
+    "footprint": {
+      "width": 1,
+      "height": 1
+    },
+    "blocking": true,
+    "on": "ground",
+    "removedWith": ["chop"]
+  },
+  {
+    "id": "object.chair.left",
+    "item": "item.chair",
+    "look": {
+      "kind": "sprite",
+      "sprite": "objects.furniture/chair-left"
+    },
+    "footprint": {
+      "width": 1,
+      "height": 1
+    },
+    "blocking": true,
+    "on": "ground",
+    "removedWith": ["chop"]
+  },
+  {
+    "id": "object.armchair",
+    "item": "item.armchair",
+    "look": {
+      "kind": "sprite",
+      "sprite": "objects.furniture/armchair"
+    },
+    "footprint": {
+      "width": 1,
+      "height": 1
+    },
+    "blocking": true,
+    "on": "ground",
+    "removedWith": ["chop"]
+  },
+  {
+    "id": "object.stool",
+    "item": "item.stool",
+    "look": {
+      "kind": "sprite",
+      "sprite": "objects.furniture/stool"
+    },
+    "footprint": {
+      "width": 1,
+      "height": 1
+    },
+    "blocking": true,
+    "on": "ground",
+    "removedWith": ["chop"]
+  },
+  {
+    "id": "object.table",
+    "item": "item.table",
+    "look": {
+      "kind": "sprite",
+      "sprite": "objects.furniture/table"
+    },
+    "footprint": {
+      "width": 1,
+      "height": 1
+    },
+    "blocking": true,
+    "on": "ground",
+    "removedWith": ["chop"]
+  },
+  {
+    "id": "object.table.side",
+    "item": "item.table.side",
+    "look": {
+      "kind": "sprite",
+      "sprite": "objects.furniture/side-table"
+    },
+    "footprint": {
+      "width": 1,
+      "height": 1
+    },
+    "blocking": true,
+    "on": "ground",
+    "removedWith": ["chop"]
+  },
+  {
+    "id": "object.lamp.green",
+    "item": "item.lamp.green",
+    "look": {
+      "kind": "sprite",
+      "sprite": "objects.furniture/lamp-green"
+    },
+    "footprint": {
+      "width": 1,
+      "height": 1
+    },
+    "blocking": true,
+    "on": "ground",
+    "removedWith": ["chop"]
+  },
+  {
+    "id": "object.lamp.blue",
+    "item": "item.lamp.blue",
+    "look": {
+      "kind": "sprite",
+      "sprite": "objects.furniture/lamp-blue"
+    },
+    "footprint": {
+      "width": 1,
+      "height": 1
+    },
+    "blocking": true,
+    "on": "ground",
+    "removedWith": ["chop"]
+  },
+  {
+    "id": "object.lamp.pink",
+    "item": "item.lamp.pink",
+    "look": {
+      "kind": "sprite",
+      "sprite": "objects.furniture/lamp-pink"
+    },
+    "footprint": {
+      "width": 1,
+      "height": 1
+    },
+    "blocking": true,
+    "on": "ground",
+    "removedWith": ["chop"]
+  },
+  {
+    "id": "object.rug.green",
+    "item": "item.rug.green",
+    "look": {
+      "kind": "flat",
+      "sprite": "objects.furniture/rug-green"
+    },
+    "footprint": {
+      "width": 1,
+      "height": 1
+    },
+    "blocking": false,
+    "on": "ground",
+    "removedWith": ["chop"],
+    "layer": "floor"
+  },
+  {
+    "id": "object.rug.blue",
+    "item": "item.rug.blue",
+    "look": {
+      "kind": "flat",
+      "sprite": "objects.furniture/rug-blue"
+    },
+    "footprint": {
+      "width": 1,
+      "height": 1
+    },
+    "blocking": false,
+    "on": "ground",
+    "removedWith": ["chop"],
+    "layer": "floor"
+  },
+  {
+    "id": "object.rug.pink",
+    "item": "item.rug.pink",
+    "look": {
+      "kind": "flat",
+      "sprite": "objects.furniture/rug-pink"
+    },
+    "footprint": {
+      "width": 1,
+      "height": 1
+    },
+    "blocking": false,
+    "on": "ground",
+    "removedWith": ["chop"],
+    "layer": "floor"
+  },
+  {
+    "id": "object.pot.sunflower",
+    "item": "item.pot.sunflower",
+    "look": {
+      "kind": "sprite",
+      "sprite": "objects.furniture/pot-sunflower"
+    },
+    "footprint": {
+      "width": 1,
+      "height": 1
+    },
+    "blocking": true,
+    "on": "ground",
+    "removedWith": ["mine"]
+  },
+  {
+    "id": "object.pot.leafy",
+    "item": "item.pot.leafy",
+    "look": {
+      "kind": "sprite",
+      "sprite": "objects.furniture/pot-leafy"
+    },
+    "footprint": {
+      "width": 1,
+      "height": 1
+    },
+    "blocking": true,
+    "on": "ground",
+    "removedWith": ["mine"]
+  },
+  {
+    "id": "object.pot.flower",
+    "item": "item.pot.flower",
+    "look": {
+      "kind": "sprite",
+      "sprite": "objects.furniture/pot-flower"
+    },
+    "footprint": {
+      "width": 1,
+      "height": 1
+    },
+    "blocking": true,
+    "on": "ground",
+    "removedWith": ["mine"]
+  },
+  {
+    "id": "object.basket",
+    "item": "item.basket",
+    "look": {
+      "kind": "sprite",
+      "sprite": "objects.picnic/basket"
+    },
+    "footprint": {
+      "width": 1,
+      "height": 1
+    },
+    "blocking": true,
+    "on": "ground",
+    "removedWith": ["chop"]
   }
 ]

@@ -166,5 +166,119 @@
     "category": "placeable",
     "icon": "icons.signs/blank",
     "stackSize": 20
+  },
+  {
+    "id": "item.bed.green",
+    "category": "placeable",
+    "icon": "icons.wooden-furniture/bed-green",
+    "stackSize": 10
+  },
+  {
+    "id": "item.bed.blue",
+    "category": "placeable",
+    "icon": "icons.wooden-furniture/bed-blue",
+    "stackSize": 10
+  },
+  {
+    "id": "item.bed.pink",
+    "category": "placeable",
+    "icon": "icons.wooden-furniture/bed-pink",
+    "stackSize": 10
+  },
+  {
+    "id": "item.dresser",
+    "category": "placeable",
+    "icon": "icons.wooden-furniture/dresser",
+    "stackSize": 10
+  },
+  {
+    "id": "item.chair",
+    "category": "placeable",
+    "icon": "icons.wooden-furniture/chair",
+    "stackSize": 10
+  },
+  {
+    "id": "item.armchair",
+    "category": "placeable",
+    "icon": "icons.wooden-furniture/armchair",
+    "stackSize": 10
+  },
+  {
+    "id": "item.stool",
+    "category": "placeable",
+    "icon": "icons.wooden-furniture/stool",
+    "stackSize": 10
+  },
+  {
+    "id": "item.table",
+    "category": "placeable",
+    "icon": "icons.wooden-furniture/table",
+    "stackSize": 10
+  },
+  {
+    "id": "item.table.side",
+    "category": "placeable",
+    "icon": "icons.wooden-furniture/side-table",
+    "stackSize": 10
+  },
+  {
+    "id": "item.lamp.green",
+    "category": "placeable",
+    "icon": "icons.furniture/lamp-green",
+    "stackSize": 10
+  },
+  {
+    "id": "item.lamp.blue",
+    "category": "placeable",
+    "icon": "icons.furniture/lamp-blue",
+    "stackSize": 10
+  },
+  {
+    "id": "item.lamp.pink",
+    "category": "placeable",
+    "icon": "icons.furniture/lamp-pink",
+    "stackSize": 10
+  },
+  {
+    "id": "item.rug.green",
+    "category": "placeable",
+    "icon": "icons.furniture/rug-green",
+    "stackSize": 20
+  },
+  {
+    "id": "item.rug.blue",
+    "category": "placeable",
+    "icon": "icons.furniture/rug-blue",
+    "stackSize": 20
+  },
+  {
+    "id": "item.rug.pink",
+    "category": "placeable",
+    "icon": "icons.furniture/rug-pink",
+    "stackSize": 20
+  },
+  {
+    "id": "item.pot.sunflower",
+    "category": "placeable",
+    "icon": "icons.furniture/pot-sunflower",
+    "stackSize": 20
+  },
+  {
+    "id": "item.pot.leafy",
+    "category": "placeable",
+    "icon": "icons.furniture/pot-leafy",
+    "stackSize": 20
+  },
+  {
+    "id": "item.pot.flower",
+    "category": "placeable",
+    "icon": "icons.furniture/pot-flower",
+    "stackSize": 20
+  },
+  {
+    "id": "item.basket",
+    "category": "placeable",
+    "icon": "objects.picnic/basket-icon",
+    "stackSize": 10
   }
 ]

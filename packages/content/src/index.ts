@@ -33,11 +33,13 @@ export type {
   Placeable,
   RawContent,
   Recipe,
+  RecipeCategory,
   Resource,
   Stack,
   Station,
   Tool,
 } from './schema.ts';
+export { RECIPE_CATEGORIES } from './schema.ts';
 export { extensionCostOf, gameCatalog, placementCatalog } from './placement.ts';
 export { type Content, nameKey, spriteReferences, validateContent, type ValidationResult } from './validate.ts';
 

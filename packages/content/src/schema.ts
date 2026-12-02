@@ -21,6 +21,10 @@ export const AnimationRef = z.string().regex(new RegExp(`^${SLUG}/${SLUG}$`), 'm
 
 const positiveInt = z.number().int().positive();
 
+/** The tabs of a station, in their order (lot 4.5). */
+export const RECIPE_CATEGORIES = ['material', 'building', 'furniture', 'decoration'] as const;
+export type RecipeCategory = (typeof RECIPE_CATEGORIES)[number];
+
 export const Item = z.strictObject({
   id: ItemId,
   category: z.enum(['seed', 'crop', 'material', 'tool', 'forage', 'placeable']),
@@ -53,6 +57,8 @@ const Stack = z.strictObject({ item: ItemId, qty: positiveInt });
 
 export const Recipe = z.strictObject({
   id: RecipeId,
+  /** Where the station shows it (lot 4.5): one tab per category, in this order. */
+  category: z.enum(RECIPE_CATEGORIES),
   station: StationId,
   inputs: z.array(Stack).min(1),
   outputs: z.array(Stack).min(1),

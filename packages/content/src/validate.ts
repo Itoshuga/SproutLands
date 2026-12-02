@@ -270,7 +270,7 @@ export function spriteReferences(raw: RawContent): {
   for (const d of raw.decor) frames.set(d.sprite, d.id);
   for (const t of raw.tools) animations.set(t.animation, t.id);
   for (const o of raw.objects) {
-    if (o.look.kind === 'sprite') frames.set(o.look.sprite, o.id);
+    if (o.look.kind === 'sprite' || o.look.kind === 'flat') frames.set(o.look.sprite, o.id);
     if (o.look.kind === 'connected' || o.look.kind === 'blob') tilesets.set(o.look.tileset, o.id);
     if (o.look.kind === 'chest') plainAnimations.set(o.look.animation, o.id);
   }
