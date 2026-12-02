@@ -6,6 +6,7 @@ export {
   type Facing,
   FACING_STEP,
   footprintTiles,
+  type GroundDrop,
   type IslandDocument,
   ISLAND_SCHEMA_VERSION,
   type IslandModule,
@@ -82,6 +83,8 @@ export {
   parseCraftRequest,
   parseMoveMessage,
   parseUseRequest,
+  PICKED_MESSAGE,
+  type PickedMessage,
   ROLE_MESSAGE,
   type RoleMessage,
   USE_MESSAGE,
@@ -157,6 +160,22 @@ export {
   type UseResult,
   useOnTile,
 } from './rules/use.ts';
+export {
+  collectDrops,
+  type Collector,
+  distanceTo,
+  DROP_LANDING_MS,
+  type DropOrigin,
+  MAX_GROUND_DROPS,
+  mayCollect,
+  type Pickup,
+  PICKUP_DELAY_MS,
+  PICKUP_PRIORITY_MS,
+  PICKUP_RADIUS,
+  popOrigin,
+  scatterDrops,
+  TREE_FALL_MS,
+} from './rules/drops.ts';
 export { cropProgress, type CropRule, cropStage, isRipe, settleCrop } from './rules/farming.ts';
 export {
   build,

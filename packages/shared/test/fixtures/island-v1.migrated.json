@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "contentVersion": "0.2.0",
   "spawn": {
     "x": 8,
@@ -164,5 +164,6 @@
   ],
   "soil": [],
   "crops": [],
-  "objects": []
+  "objects": [],
+  "drops": []
 }

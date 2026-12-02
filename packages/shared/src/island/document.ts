@@ -1,8 +1,8 @@
 // The island state document (data model §3): terrain modules, spawn, dock, natural resources and sea decor.
 // Schema version 2 (lot 3.1) gives resources a state: hits taken, and the server time they grow back at
 // while they are gone. Version 3 (lot 3.4) adds the tilled soil and the crops, version 4 (lot 3.5) the
-// placed objects (the workbench first). Older documents are brought up to date by pure migrations
-// (migrations.ts).
+// placed objects (the workbench first), version 5 (lot 4.9) what lies on the ground. Older documents are
+// brought up to date by pure migrations (migrations.ts).
 // `validateIslandDocument` enforces the joining rules that keep shores coherent.
 import type { Slot } from '../inventory.ts';
 import {
@@ -19,6 +19,7 @@ import {
   moduleKey,
   parseModuleKey,
   TERRAIN_LAYERS,
+  TILE,
   type TerrainLayer,
 } from './terrain.ts';
 
@@ -78,7 +79,23 @@ export interface ObjectThing extends PlacedThing {
   readonly slots?: readonly Slot[];
 }
 
-export const ISLAND_SCHEMA_VERSION = 4;
+/**
+ * Something lying on the ground (lot 4.9): what a tool knocked out of a tree or a rock, until someone picks
+ * it up. Where it lies, in world source pixels; the server time from which it may be picked up (once it
+ * has landed); and who knocked it out, who alone may take it for a moment more (rules/drops.ts). Nothing
+ * on the ground ever goes away by itself.
+ */
+export interface GroundDrop {
+  readonly id: string;
+  readonly item: string;
+  readonly qty: number;
+  readonly x: number;
+  readonly y: number;
+  readonly readyAt: number;
+  readonly by?: string;
+}
+
+export const ISLAND_SCHEMA_VERSION = 5;
 
 export interface IslandDocument {
   readonly schemaVersion: typeof ISLAND_SCHEMA_VERSION;
@@ -94,6 +111,8 @@ export interface IslandDocument {
   readonly crops: readonly CropThing[];
   /** Objects placed on the land: crafting stations, and what players place (lot 3.6). */
   readonly objects: readonly ObjectThing[];
+  /** What lies on the ground, waiting to be picked up (lot 4.9). */
+  readonly drops: readonly GroundDrop[];
 }
 
 /** Tiles of the pier and the moored boat beyond the dock tile: they must stay open water. */
@@ -309,6 +328,20 @@ export function validateIslandDocument(doc: IslandDocument, catalog: PlacementCa
     cropAt.add(at);
     if (!(Number.isFinite(crop.progressMs) && crop.progressMs >= 0) || !Number.isSafeInteger(crop.progressAt))
       problems.push(`${label}: invalid growth`);
+  }
+
+  // What lies on the ground: a whole positive quantity of an item, on land, ready from a server time.
+  for (const drop of doc.drops) {
+    const label = `drop ${drop.id} (${drop.item})`;
+    if (ids.has(drop.id)) problems.push(`${label}: duplicate id`);
+    ids.add(drop.id);
+    if (typeof drop.item !== 'string' || drop.item === '') problems.push(`${label}: no item`);
+    if (!(Number.isInteger(drop.qty) && drop.qty > 0)) problems.push(`${label}: invalid quantity`);
+    if (!Number.isInteger(drop.x) || !Number.isInteger(drop.y)) problems.push(`${label}: invalid position`);
+    else if (!terrain.isLand(Math.floor(drop.x / TILE), Math.floor(drop.y / TILE)))
+      problems.push(`${label}: not on land`);
+    if (!(Number.isSafeInteger(drop.readyAt) && drop.readyAt >= 0)) problems.push(`${label}: invalid time`);
+    if (drop.by !== undefined && typeof drop.by !== 'string') problems.push(`${label}: invalid owner`);
   }
 
   // Spawn: open land, so that a player never arrives inside a tree.

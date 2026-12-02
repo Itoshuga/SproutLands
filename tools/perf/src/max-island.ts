@@ -358,6 +358,7 @@ export function maxIslandV1(
     crops,
     // The workbench of its starting module is given by the server when the island wakes, as for any island.
     objects,
+    drops: [],
   };
 }
 

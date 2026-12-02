@@ -40,7 +40,10 @@ import {
   MOTIONS,
   MOVE_MESSAGE,
   MOVEMENT,
+  PICKED_MESSAGE,
+  type PickedMessage,
   SUBPIXELS,
+  TREE_FALL_MS,
   USE_MESSAGE,
   RESULT_MESSAGE,
   type ResultMessage,
@@ -281,6 +284,80 @@ describe.skipIf(!DATABASE_URL)('game server on PostgreSQL', () => {
     room.send(USE_MESSAGE, { id: `request-${randomUUID()}`, x: 8, y: 6, slot: 1 }); // the axe takes it back
     await until('the fence gone', () => (objects()?.size ?? 0) === before);
     expect(results.map((r) => r.outcome)).toEqual(['placed', 'removed']);
+    await room.leave();
+  });
+
+  it('lays what an axe knocks out on the ground for everyone, and gives it to the one who walks near (lot 4.9)', async () => {
+    const ivy = await newPlayer('Ivy');
+    const characterId = (
+      await db.selectFrom('characters').select('id').where('account_id', '=', ivy.accountId).executeTakeFirstOrThrow()
+    ).id;
+    const slots = Array.from({ length: INVENTORY_SLOTS }, (_, i) => (i === 0 ? { item: 'item.axe', qty: 1 } : null));
+    await db
+      .updateTable('character_state')
+      .set({ inventory: JSON.stringify({ v: CHARACTER_DOCUMENT_VERSION, slots, recent: [] }) })
+      .where('character_id', '=', characterId)
+      .execute();
+    const client = new Client(endpoint);
+    const room = await client.joinOrCreate(ISLAND_ROOM, { islandId: ivy.islandId, ticket: await ticketFor(ivy) });
+    const inventories: InventoryMessage[] = [];
+    const results: ResultMessage[] = [];
+    const picked: PickedMessage[] = [];
+    room.onMessage(ISLAND_MESSAGE, () => undefined);
+    room.onMessage(INVENTORY_MESSAGE, (m: InventoryMessage) => inventories.push(m));
+    room.onMessage(RESULT_MESSAGE, (m: ResultMessage) => results.push(m));
+    room.onMessage(PICKED_MESSAGE, (m: PickedMessage) => picked.push(m));
+    type Drop = { item: string; qty: number; x: number; y: number; ox: number; oy: number; delay: number };
+    const state = room.state as {
+      players?: Map<string, { x: number; y: number }>;
+      resources?: Map<string, { def: string; x: number; y: number; present: boolean; fall: number }>;
+      drops?: Map<string, Drop>;
+    };
+    await until('the starting inventory', () => inventories.length === 1);
+    await until('the resources', () => (state.resources?.size ?? 0) > 0);
+    expect(state.drops?.size).toBe(0);
+    const me = () => state.players?.get(room.sessionId);
+    // Up from the spawn (8, 7) to row 6, within reach of the oak at (7, 5).
+    for (let seq = 1; seq <= 8; seq++) {
+      room.send(MOVE_MESSAGE, { seq, dx: 0, dy: -1, run: false });
+      await wait(MOVEMENT.stepMs + 10);
+    }
+    await until('row 6', () => (me()?.y ?? Infinity) < 7 * 16 * SUBPIXELS);
+    const oakId = [...(state.resources?.entries() ?? [])].find(
+      ([, r]) => r.def === 'resource.tree.oak' && r.x === 7 && r.y === 5,
+    )?.[0];
+    if (!oakId) throw new Error('no oak at (7, 5)');
+    while (results.at(-1)?.outcome !== 'gathered') {
+      if (results.length >= 10) throw new Error(`the oak stands: ${results.map((r) => r.outcome).join(', ')}`);
+      const sent = results.length;
+      room.send(USE_MESSAGE, { id: `request-${randomUUID()}`, x: 7, y: 5, slot: 0 });
+      await until('the hit', () => results.length > sent);
+      await wait(520); // the axe's pace
+    }
+    // Felled away from Ivy (she stands on its right): it falls left for everyone, its wood on the ground.
+    await until('the oak felled', () => state.resources?.get(oakId)?.present === false);
+    expect(state.resources?.get(oakId)?.fall).toBe(-1);
+    await until('the wood on the ground', () => (state.drops?.size ?? 0) >= 2);
+    const lying = [...(state.drops?.values() ?? [])];
+    for (const drop of lying) {
+      expect(drop.x).toBeLessThan(7 * 16 + 8); // on the oak's left
+      expect(drop).toMatchObject({ qty: 1, delay: TREE_FALL_MS });
+    }
+    expect(countItem(inventories.at(-1)?.slots ?? [], 'item.log')).toBe(0);
+    // Ivy walks left along the trunk: everything flies to her, then is in her bag and gone from the ground.
+    for (let seq = 9; seq <= 16; seq++) {
+      room.send(MOVE_MESSAGE, { seq, dx: -1, dy: 0, run: false });
+      await wait(MOVEMENT.stepMs + 10);
+    }
+    await until('nothing left on the ground', () => state.drops?.size === 0, 8000);
+    const picks = picked.flatMap((m) => m.picks);
+    expect(new Set(picks.map((p) => p.by))).toEqual(new Set([room.sessionId]));
+    expect(picks.reduce((n, p) => n + p.qty, 0)).toBe(lying.length);
+    await until(
+      'the logs in the bag',
+      () =>
+        countItem(inventories.at(-1)?.slots ?? [], 'item.log') === lying.filter((d) => d.item === 'item.log').length,
+    );
     await room.leave();
   });
 

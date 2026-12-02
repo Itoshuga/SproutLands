@@ -20,6 +20,8 @@ const MIGRATIONS: readonly Migration[] = [
   // 3 → 4: placed objects arrive; the workbench is provided when the island wakes (objects.ts), since
   // where it fits depends on the content.
   (doc) => ({ ...doc, schemaVersion: 4, objects: [] }),
+  // 4 → 5: things lie on the ground (lot 4.9); an island of version 4 has nothing lying there yet.
+  (doc) => ({ ...doc, schemaVersion: 5, drops: [] }),
 ];
 
 export class IslandMigrationError extends Error {

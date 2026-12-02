@@ -15,12 +15,15 @@ import v2 from './fixtures/island-v2.json' with { type: 'json' };
 import v2Migrated from './fixtures/island-v2.migrated.json' with { type: 'json' };
 import v3 from './fixtures/island-v3.json' with { type: 'json' };
 import v3Migrated from './fixtures/island-v3.migrated.json' with { type: 'json' };
+import v4 from './fixtures/island-v4.json' with { type: 'json' };
+import v4Migrated from './fixtures/island-v4.migrated.json' with { type: 'json' };
 
 /** Every past schema version: its stored reference and the current document it must migrate to. */
 const REFERENCES: Readonly<Record<number, { readonly stored: unknown; readonly migrated: unknown }>> = {
   1: { stored: v1, migrated: v1Migrated },
   2: { stored: v2, migrated: v2Migrated },
   3: { stored: v3, migrated: v3Migrated },
+  4: { stored: v4, migrated: v4Migrated },
 };
 
 // Validation needs placement rules; the real ones live in @cozy/content (which depends on this package).

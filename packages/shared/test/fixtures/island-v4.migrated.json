@@ -1,0 +1,169 @@
+{
+  "schemaVersion": 5,
+  "contentVersion": "0.2.0",
+  "spawn": {
+    "x": 8,
+    "y": 7
+  },
+  "dock": {
+    "x": 9,
+    "y": 7,
+    "facing": "east"
+  },
+  "modules": {
+    "0,0": {
+      "templateId": "module.start",
+      "terrain": {
+        "ground": "________________Dw",
+        "grass": "AODBn3_--ecfPzgAAA",
+        "darkGrass": "AAAAABzwgAMAAAAAAA"
+      }
+    }
+  },
+  "resources": [
+    {
+      "id": "ref-001",
+      "def": "resource.tree.oak",
+      "x": 2,
+      "y": 3
+    },
+    {
+      "id": "ref-002",
+      "def": "resource.tree.apple",
+      "x": 6,
+      "y": 2
+    },
+    {
+      "id": "ref-003",
+      "def": "resource.tree.young",
+      "x": 3,
+      "y": 6
+    },
+    {
+      "id": "ref-004",
+      "def": "resource.tree.oak",
+      "x": 7,
+      "y": 5
+    },
+    {
+      "id": "ref-005",
+      "def": "resource.bush.berries-red",
+      "x": 5,
+      "y": 7
+    },
+    {
+      "id": "ref-006",
+      "def": "resource.rock.medium",
+      "x": 1,
+      "y": 8
+    },
+    {
+      "id": "ref-007",
+      "def": "resource.rock.small",
+      "x": 8,
+      "y": 1
+    },
+    {
+      "id": "ref-008",
+      "def": "resource.pebble",
+      "x": 7,
+      "y": 8
+    },
+    {
+      "id": "ref-009",
+      "def": "resource.flower.yellow",
+      "x": 4,
+      "y": 2
+    },
+    {
+      "id": "ref-010",
+      "def": "resource.flower.pink",
+      "x": 3,
+      "y": 4
+    },
+    {
+      "id": "ref-011",
+      "def": "resource.flower.white",
+      "x": 6,
+      "y": 6
+    },
+    {
+      "id": "ref-012",
+      "def": "resource.flower.blue",
+      "x": 2,
+      "y": 5
+    },
+    {
+      "id": "ref-013",
+      "def": "resource.flower.lavender",
+      "x": 5,
+      "y": 1
+    },
+    {
+      "id": "ref-014",
+      "def": "resource.mushroom.red",
+      "x": 6,
+      "y": 4
+    },
+    {
+      "id": "ref-015",
+      "def": "resource.mushroom.purple",
+      "x": 4,
+      "y": 5
+    },
+    {
+      "id": "ref-016",
+      "def": "resource.tuft.small",
+      "x": 1,
+      "y": 1
+    },
+    {
+      "id": "ref-017",
+      "def": "resource.tuft.large",
+      "x": 7,
+      "y": 7
+    }
+  ],
+  "decor": [
+    {
+      "id": "ref-018",
+      "def": "decor.lily",
+      "x": 11,
+      "y": 2
+    },
+    {
+      "id": "ref-019",
+      "def": "decor.lily-flower",
+      "x": -2,
+      "y": 4
+    },
+    {
+      "id": "ref-020",
+      "def": "decor.reeds",
+      "x": 3,
+      "y": -1
+    },
+    {
+      "id": "ref-021",
+      "def": "decor.rock-small",
+      "x": -1,
+      "y": 8
+    },
+    {
+      "id": "ref-022",
+      "def": "decor.rock-medium",
+      "x": 12,
+      "y": 10
+    },
+    {
+      "id": "ref-023",
+      "def": "decor.rock-large",
+      "x": -3,
+      "y": 1
+    }
+  ],
+  "soil": [],
+  "crops": [],
+  "objects": [],
+  "drops": []
+}

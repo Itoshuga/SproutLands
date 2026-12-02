@@ -112,6 +112,23 @@ export function parseMoveItems(value: unknown): MoveItemsRequest | null {
   return { id, from, to, qty };
 }
 
+/**
+ * Server → every client: things picked up from the ground (lot 4.9), each by whom (their seat), so that
+ * everyone sees it fly to the right character; the state then shows it gone, or what is left of it.
+ */
+export const PICKED_MESSAGE = 'picked';
+export interface PickedMessage {
+  readonly picks: readonly {
+    readonly drop: string;
+    /** The seat (session) of the character who picked it up. */
+    readonly by: string;
+    readonly item: string;
+    readonly qty: number;
+    /** What is left of it on the ground (0: it is gone). */
+    readonly left: number;
+  }[];
+}
+
 /** Server → a client: its role and permissions on the island, on joining and when they change (lot 3.7). */
 export const ROLE_MESSAGE = 'role';
 export interface RoleMessage {

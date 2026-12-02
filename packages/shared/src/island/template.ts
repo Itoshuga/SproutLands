@@ -70,5 +70,6 @@ export function createIslandDocument(
     soil: [],
     crops: [],
     objects: place(template.objects),
+    drops: [],
   };
 }

@@ -132,7 +132,7 @@ function bag(stacks: readonly Stack[]): Slot[] {
   return slots;
 }
 
-/** Every item of an island and of its characters: in the bags, set down as objects, or kept in chests. */
+/** Every item of an island and of its characters: in the bags, set down as objects, kept in chests, or on the ground. */
 function everyItem(island: IslandDocument, bags: readonly (readonly Slot[])[]): Map<string, number> {
   const all = new Map<string, number>();
   const add = (item: string, qty: number): void => void all.set(item, (all.get(item) ?? 0) + qty);
@@ -142,6 +142,7 @@ function everyItem(island: IslandDocument, bags: readonly (readonly Slot[])[]): 
     if (item) add(item, 1);
     for (const stack of thing.slots ?? []) if (stack) add(stack.item, stack.qty);
   }
+  for (const drop of island.drops) add(drop.item, drop.qty); // lying on the ground (lot 4.9)
   return all;
 }
 

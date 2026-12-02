@@ -3,10 +3,13 @@
 // own position of the character, its clock and its random source (authority); the client can ask the same
 // questions to show what an action would do. On a resource: picking by hand, hitting with the right tool.
 // On the ground (lot 3.4): tilling grass with the hoe, sowing on tilled soil, watering it, harvesting.
-import { type Body, type CollisionMap, createCollisionMap, withinReach } from '../movement.ts';
+// What the hand picks goes straight to the bag; what a tool knocks out falls to the ground (lot 4.9,
+// rules/drops.ts), even when the bag is full.
+import { type Body, type CollisionMap, createCollisionMap, SUBPIXELS, withinReach } from '../movement.ts';
 import {
   type CropThing,
   footprintTiles,
+  type GroundDrop,
   type IslandDocument,
   isPresent,
   type ObjectThing,
@@ -22,7 +25,8 @@ import {
   structureTiles,
   type TilePoint,
 } from '../island/footprint.ts';
-import { IslandTerrain } from '../island/terrain.ts';
+import { IslandTerrain, TILE } from '../island/terrain.ts';
+import { type DropOrigin, popOrigin, scatterDrops } from './drops.ts';
 import { objectAt, type RecipeRule } from './craft.ts';
 import { houseCovering, limitReached } from './house.ts';
 import { cropProgress, type CropRule, isRipe, settleCrop } from './farming.ts';
@@ -46,6 +50,8 @@ export interface HarvestRule {
   readonly regrowMs?: number | undefined;
   /** What stays while it grows back (a stump), and whether it blocks the way. */
   readonly remains?: { readonly sprite: string; readonly blocking: boolean } | undefined;
+  /** How a felled tree falls (an animation, lot 4.9): its wood then lies along its trunk. */
+  readonly fall?: string | undefined;
 }
 
 /** What the character did, for everyone to see (animation); the state carries its index + 1 (0: nothing). */
@@ -122,6 +128,8 @@ export interface UseContext {
   readonly newId: () => string;
   /** Whether a character stands on a tile (a blocking object is never placed on one). */
   readonly occupied?: (x: number, y: number) => boolean;
+  /** Who acts (their character): what they knock out is theirs to pick up first (lot 4.9). */
+  readonly actor?: string;
 }
 
 export interface UseResult {
@@ -133,6 +141,12 @@ export interface UseResult {
   readonly target?: string;
   /** What the character received. */
   readonly gained?: readonly Stack[];
+  /** What fell to the ground (lot 4.9). */
+  readonly dropped?: readonly GroundDrop[];
+  /** The side a felled tree fell to: −1 left, 1 right. */
+  readonly fell?: -1 | 1;
+  /** Where what fell springs from, for the eye (world source pixels). */
+  readonly from?: { readonly x: number; readonly y: number };
   /** What the character did, when it did something. */
   readonly action?: CharacterAction;
 }
@@ -193,19 +207,54 @@ export function useOnTile(context: UseContext, request: UseRequest): UseResult {
     return { outcome: 'hit', action, target: target.id, island: replaceResource(island, target, { ...target, hits }) };
   }
 
-  // The last hit: every drop fits, or nothing happens (no item is ever lost to a full inventory).
   const gained = rule.drops
     .map((drop) => ({ item: drop.item, qty: drop.min + Math.floor(context.random() * (drop.max - drop.min + 1)) }))
     .filter((stack) => stack.qty > 0);
+  const regrown: ResourceThing | null = rule.regrowMs
+    ? { id: target.id, def: target.def, x: target.x, y: target.y, regrowAt: context.now + rule.regrowMs }
+    : null;
+  if (rule.tool !== 'hand') {
+    // Knocked out with a tool: it falls to the ground around the resource, a felled tree away from the
+    // player (towards land), whatever the bag holds.
+    const width = catalog.placement(target.def)?.footprint.width ?? 1;
+    const origin = { x: target.x * TILE + (width * TILE) / 2, y: (target.y + 1) * TILE - 3 };
+    const terrain = terrainOf(island);
+    let fell: -1 | 1 | undefined;
+    if (rule.fall) {
+      const away: -1 | 1 = body.x / SUBPIXELS >= origin.x ? -1 : 1;
+      const side = (s: -1 | 1): number => (s === -1 ? target.x - 1 : target.x + width);
+      fell =
+        terrain.isLand(side(away), target.y) || !terrain.isLand(side(-away as -1 | 1), target.y)
+          ? away
+          : (-away as -1 | 1);
+    }
+    const from: DropOrigin = { ...origin, ...(fell ? { fall: fell } : {}) };
+    const dropped = scatterDrops(island, gained, from, {
+      now: context.now,
+      random: context.random,
+      newId: context.newId,
+      isLand: (tx, ty) => terrain.isLand(tx, ty),
+      by: context.actor,
+    });
+    const after = replaceResource(island, target, regrown);
+    return {
+      outcome: 'gathered',
+      action,
+      target: target.id,
+      dropped,
+      from: popOrigin(from),
+      ...(fell ? { fell } : {}),
+      island: { ...after, drops: [...after.drops, ...dropped] },
+    };
+  }
+
+  // Picked by hand: every drop fits, or nothing happens (no item is ever lost to a full inventory).
   let slots: readonly Slot[] = character.slots;
   for (const stack of gained) {
     const size = catalog.stackSize(stack.item) ?? 1;
     if (roomFor(slots, stack.item, size) < stack.qty) return { outcome: 'inventory-full', target: target.id };
     slots = addItem(slots, stack.item, stack.qty, size).slots;
   }
-  const regrown: ResourceThing | null = rule.regrowMs
-    ? { id: target.id, def: target.def, x: target.x, y: target.y, regrowAt: context.now + rule.regrowMs }
-    : null;
   return {
     outcome: 'gathered',
     action,

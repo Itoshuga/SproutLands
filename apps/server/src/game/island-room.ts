@@ -27,6 +27,9 @@ import {
   GAME_CODES,
   INVENTORY_MESSAGE,
   type InventoryMessage,
+  type GroundDrop,
+  PICKED_MESSAGE,
+  type PickedMessage,
   ISLAND_MESSAGE,
   isPresent,
   MOTIONS,
@@ -40,6 +43,7 @@ import {
   parseUseRequest,
   type ResourceThing,
   type SoilTile,
+  TREE_FALL_MS,
   withinReachOf,
   USE_MESSAGE,
   RESULT_MESSAGE,
@@ -149,19 +153,50 @@ function mirror(view: PlayerView, player: PresentPlayer): void {
   view.act = player.act ? CHARACTER_ACTIONS.indexOf(player.act) + 1 : 0;
   view.acts = player.acts % 65536;
 }
-/** What every client sees of a natural resource: where, how damaged, and whether it stands right now. */
+/**
+ * What every client sees of a natural resource: where, how damaged, and whether it stands right now; and,
+ * once felled, the side it fell to (−1 left, 1 right, 0 none: lot 4.9), so that everyone sees it fall.
+ */
 const ResourceState = schema(
-  { def: t.string(), x: t.int16(), y: t.int16(), hits: t.uint8(), present: t.boolean() },
+  { def: t.string(), x: t.int16(), y: t.int16(), hits: t.uint8(), present: t.boolean(), fall: t.int8() },
   'ResourceState',
 );
 type ResourceView = InstanceType<typeof ResourceState>;
 
-function mirrorResource(view: ResourceView, thing: ResourceThing): void {
+function mirrorResource(view: ResourceView, thing: ResourceThing, fell?: -1 | 1): void {
   view.def = thing.def;
   view.x = thing.x;
   view.y = thing.y;
   view.hits = thing.hits ?? 0;
   view.present = isPresent(thing);
+  const fall = view.present ? 0 : (fell ?? view.fall ?? 0);
+  if (view.fall !== fall) view.fall = fall;
+}
+
+/**
+ * Something lying on the ground (lot 4.9), keyed by its id: what and how many, where (world source
+ * pixels), and, for the eye only, where it sprang from and how long after it appeared (a tree's crown
+ * meets the ground first). A client that finds it there on arriving shows it lying still.
+ */
+const DropState = schema(
+  { item: t.string(), qty: t.uint16(), x: t.int16(), y: t.int16(), ox: t.int16(), oy: t.int16(), delay: t.uint16() },
+  'DropState',
+);
+type DropView = InstanceType<typeof DropState>;
+type DropViews = MapSchema<DropView>;
+
+function dropView(drop: GroundDrop, from?: { x: number; y: number }, delay = 0): DropView {
+  const view = new DropState();
+  Object.assign(view, {
+    item: drop.item,
+    qty: drop.qty,
+    x: drop.x,
+    y: drop.y,
+    ox: from?.x ?? drop.x,
+    oy: from?.y ?? drop.y,
+    delay,
+  });
+  return view;
 }
 
 /**
@@ -185,6 +220,7 @@ const IslandState = schema(
     crops: t.map(CropState),
     farmVersion: t.uint32(),
     objects: t.map(ObjectState),
+    drops: t.map(DropState),
   },
   'IslandState',
 );
@@ -196,6 +232,8 @@ type ObjectViews = MapSchema<InstanceType<typeof ObjectState>>;
 
 /** How often resources are checked for regrowth (server time). */
 const REGROW_CHECK_MS = 1_000;
+/** How often what lies on the ground is offered to whoever stands near (lot 4.9). */
+const COLLECT_CHECK_MS = 100;
 
 const field = (value: unknown, key: string): unknown =>
   typeof value === 'object' && value !== null ? (value as Record<string, unknown>)[key] : undefined;
@@ -266,15 +304,39 @@ export function islandRoomClass(deps: IslandRoomDependencies, registry: RoomRegi
       (this.state as { farmVersion: number }).farmVersion = 0; // a schema number starts undefined
       const core = this.#core;
       const resources = (this.state as { resources: Resources }).resources;
-      const syncResource = (id: string): void => {
+      const syncResource = (id: string, fell?: -1 | 1): void => {
         const thing = core.document.resources.find((r) => r.id === id);
         if (!thing) {
           resources.delete(id); // gone for good
           return;
         }
         const view = resources.get(id) ?? new ResourceState();
-        mirrorResource(view, thing);
+        mirrorResource(view, thing, fell);
         if (!resources.has(id)) resources.set(id, view);
+      };
+      const dropViews = (this.state as { drops: DropViews }).drops;
+      for (const drop of core.document.drops) dropViews.set(drop.id, dropView(drop));
+      /** What lay on the ground and was picked up: everyone sees it fly to whoever took it. */
+      const collect = (): void => {
+        const pickups = core.collect();
+        if (pickups.length === 0) return;
+        const picks: PickedMessage['picks'][number][] = [];
+        const takers = new Set<string>();
+        for (const pickup of pickups) {
+          const view = dropViews.get(pickup.drop);
+          if (pickup.left > 0 && view) view.qty = pickup.left;
+          else dropViews.delete(pickup.drop);
+          const seat = this.#seats.get(pickup.by);
+          if (seat) picks.push({ drop: pickup.drop, by: seat, item: pickup.item, qty: pickup.qty, left: pickup.left });
+          takers.add(pickup.by);
+        }
+        // The message goes before the next patch: a client sees the flight start, then the thing gone.
+        if (picks.length > 0) this.broadcast(PICKED_MESSAGE, { picks } satisfies PickedMessage);
+        for (const characterId of takers) {
+          const seat = this.#seats.get(characterId);
+          const client = this.clients.find((c) => c.sessionId === seat);
+          if (client) this.#sendInventory(client, core, characterId);
+        }
       };
       const { soil: soilViews, crops: cropViews } = this.state as { soil: SoilViews; crops: CropViews };
       /** Soil and crops as they stand at server time `now`: wet or dry, stage, ripe (counted, not simulated). */
@@ -387,7 +449,9 @@ export function islandRoomClass(deps: IslandRoomDependencies, registry: RoomRegi
         }
         const report = core.act(auth.characterId, request);
         if (report.outcome === 'too-fast') deps.metrics.rejectedMessages.inc();
-        if (report.changed) syncResource(report.changed);
+        if (report.changed) syncResource(report.changed, report.fell);
+        const delay = report.fell ? TREE_FALL_MS : 0;
+        for (const drop of report.dropped ?? []) dropViews.set(drop.id, dropView(drop, report.from, delay));
         if (report.outcome !== 'nothing' && report.outcome !== 'too-fast') syncFarm();
         if (report.outcome === 'placed' || report.outcome === 'removed') syncObjects();
         const actor = core.players.get(auth.characterId);
@@ -522,6 +586,7 @@ export function islandRoomClass(deps: IslandRoomDependencies, registry: RoomRegi
           for (const id of core.regrow()) syncResource(id);
           syncFarm(); // crops grow and soils dry, at server time
         }, REGROW_CHECK_MS),
+        setInterval(collect, COLLECT_CHECK_MS),
         setInterval(() => {
           void core.renew().then((kept) => {
             if (!kept) void this.disconnect(GAME_CODES.roomClosed); // another process owns the island now

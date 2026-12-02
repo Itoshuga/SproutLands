@@ -21,6 +21,9 @@ import {
   SUBPIXELS,
   type UseContext,
   useOnTile,
+  DROP_LANDING_MS,
+  PICKUP_DELAY_MS,
+  validateIslandDocument,
 } from '../src/index.ts';
 
 const HARVEST: Record<string, HarvestRule> = {
@@ -142,7 +145,7 @@ describe('use: picking by hand', () => {
 });
 
 describe('use: hits with a tool', () => {
-  it('takes the right tool, counts the hits, and gives the drops on the last one', () => {
+  it('takes the right tool, counts the hits, and knocks the drops to the ground on the last one', () => {
     expect(use(5, 4, 0).outcome).toBe('wrong-tool'); // bare hands
     let current = island;
     const slots = withAxe();
@@ -152,9 +155,26 @@ describe('use: hits with a tool', () => {
       current = result.island ?? current;
       expect(current.resources.find((r) => r.id === tree?.id)?.hits).toBe(hit);
     }
-    const last = use(5, 4, 2, { island: current, character: character(slots), random: () => 0.99 });
+    const last = use(5, 4, 2, {
+      island: current,
+      character: character(slots),
+      random: () => 0.99,
+      actor: 'zoe',
+      newId: () => `drop-${++n}`,
+    });
     expect(last.outcome).toBe('gathered');
-    expect(last.gained).toEqual([{ item: 'item.log', qty: 4 }]);
+    // Nothing straight to the bag (lot 4.9): four logs on the ground, one by one, around the tree, on land,
+    // ready once they have landed, Zoé's to pick up first.
+    expect(last.gained).toBeUndefined();
+    expect(last.slots).toBeUndefined();
+    expect(last.dropped?.map((d) => [d.item, d.qty])).toEqual([1, 2, 3, 4].map(() => ['item.log', 1]));
+    expect(last.island?.drops).toEqual(last.dropped);
+    for (const drop of last.dropped ?? []) {
+      expect(Math.hypot(drop.x - (5 * 16 + 8), drop.y - (5 * 16 - 3))).toBeLessThanOrEqual(14);
+      expect(drop.readyAt).toBe(NOW + DROP_LANDING_MS + PICKUP_DELAY_MS);
+      expect(drop.by).toBe('zoe');
+    }
+    expect(validateIslandDocument(last.island ?? island, catalog.placement)).toEqual([]);
     const felled = last.island?.resources.find((r) => r.id === tree?.id);
     expect(felled).toEqual({ id: tree?.id, def: 'tree', x: 5, y: 4, regrowAt: NOW + 1_800_000 }); // hits reset
     expect(last.action).toBe('chop');

@@ -11,6 +11,9 @@
 //   own position of the character and its own clock (lot 3.1). Each request is applied once: its outcome
 //   is recorded in the character document, saved with the island in the same transaction, so a request
 //   sent again (reconnection, retry, even after a crash and a restart) finds it instead of acting twice.
+// - What a tool knocks out lies on the ground until someone near enough picks it up (lot 4.9): the core
+//   decides who, from its own positions, and the thing leaves the island and enters that bag in the same
+//   step, saved by the same checkpoint: it is never in two places, nor in none.
 // - Documents are migrated to the current version when loaded (a snapshot of the island is taken first).
 import { createHash, randomUUID } from 'node:crypto';
 import { type Content, extensionCostOf, gameCatalog } from '@cozy/content';
@@ -34,6 +37,10 @@ import {
 } from '@cozy/persistence';
 import {
   type CharacterAction,
+  collectDrops,
+  type Collector,
+  type GroundDrop,
+  type Pickup,
   extend,
   type ExtendRequest,
   templateFor,
@@ -125,6 +132,10 @@ export interface ActionReport {
   /** What the action gave the character, and what it took (a seed sown). */
   readonly gained?: readonly Stack[];
   readonly spent?: readonly Stack[];
+  /** What fell to the ground (lot 4.9), where it springs from, and the side a felled tree fell to. */
+  readonly dropped?: readonly GroundDrop[];
+  readonly from?: { readonly x: number; readonly y: number };
+  readonly fell?: -1 | 1;
 }
 
 export interface PresentPlayer {
@@ -417,6 +428,7 @@ export class IslandCore {
         random: this.#random,
         newId: () => randomUUID(),
         occupied: this.#occupied,
+        actor: characterId,
       },
       request,
     );
@@ -448,8 +460,40 @@ export class IslandCore {
       inventoryChanged: result.slots !== undefined,
       ...(result.island && result.target ? { changed: result.target } : {}),
       ...(result.gained ? { gained: result.gained } : {}),
+      ...(result.dropped && result.dropped.length > 0 ? { dropped: result.dropped } : {}),
+      ...(result.from ? { from: result.from } : {}),
+      ...(result.fell ? { fell: result.fell } : {}),
       ...((outcome === 'planted' || outcome === 'placed') && held ? { spent: [{ item: held.item, qty: 1 }] } : {}),
     };
+  }
+
+  /**
+   * What lies ready on the ground goes to whoever may take it, near it (lot 4.9): the nearest present
+   * character with the harvest permission and room in their bag, whoever knocked it out first for a moment.
+   * The island and the bags change together and are saved by the same checkpoint. Called often (a few
+   * times a second); nothing to do costs a test.
+   */
+  collect(now = this.#clock()): readonly Pickup[] {
+    if (this.#closed || this.#document.drops.length === 0) return [];
+    const collectors: Collector[] = [];
+    for (const [id, player] of this.players) {
+      const session = this.#sessions.get(id);
+      if (!session) continue;
+      const allowed = can(this.#permissions.get(id) ?? 0, 'harvest');
+      collectors.push({ id, x: player.x, y: player.y, slots: session.character.slots, allowed });
+    }
+    const result = collectDrops(this.#document, collectors, this.catalog.stackSize, now);
+    if (result.pickups.length === 0) return [];
+    // Nothing on the ground blocks the way: the collisions stay as they are.
+    this.#document = result.island;
+    this.#islandDirty = true;
+    for (const [id, slots] of result.slots) {
+      const session = this.#sessions.get(id);
+      if (!session) continue;
+      session.character = { ...session.character, slots };
+      session.dirty = true;
+    }
+    return result.pickups;
   }
 
   /** A character's feet on a tile: a blocking object is never set down there (it would trap them). */

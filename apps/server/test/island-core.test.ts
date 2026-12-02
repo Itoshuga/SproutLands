@@ -22,6 +22,7 @@ import {
   INVENTORY_SLOTS,
   ISLAND_SCHEMA_VERSION,
   migrateCharacterDocument,
+  PICKUP_PRIORITY_MS,
   ROLE_PERMISSIONS,
   MOVEMENT,
   type MoveMessage,
@@ -248,6 +249,16 @@ describe.skipIf(!DATABASE_URL)('island room core on PostgreSQL', () => {
       if (!player) throw new Error('not present');
       player.x = (tx * 16 + 8) * SUBPIXELS;
       player.y = (ty * 16 + 14) * SUBPIXELS;
+    };
+    /** Walks onto each thing lying on the ground in turn, once it has landed: picks it all up (lot 4.9). */
+    const pickUpAll = (core: IslandCore, characterId: string, at: number): void => {
+      const player = core.players.get(characterId);
+      if (!player) throw new Error('not present');
+      for (const drop of [...core.document.drops]) {
+        player.x = drop.x * SUBPIXELS;
+        player.y = drop.y * SUBPIXELS;
+        core.collect(at);
+      }
     };
     const resourceAtTile = (core: IslandCore, def: string) => core.document.resources.find((r) => r.def === def);
     let seq = 0;
@@ -648,6 +659,15 @@ describe.skipIf(!DATABASE_URL)('island room core on PostgreSQL', () => {
         outcomes.push(core.act(zoe.characterId, request(7, 5, axe)).outcome);
       }
       expect(outcomes).toEqual([...Array.from({ length: (rule?.hits ?? 1) - 1 }, () => 'hit'), 'gathered']);
+      // Its logs fell to the ground (lot 4.9), one by one, none in the bag yet; Zoé picks them up once landed.
+      expect(countItem(core.slotsOf(zoe.characterId) ?? [], 'item.log')).toBe(0);
+      expect(core.document.drops.map((d) => [d.item, d.qty, d.by])).toEqual(
+        Array.from({ length: rule?.drops[0]?.min ?? 0 }, () => ['item.log', 1, zoe.characterId]),
+      );
+      expect(core.collect(now)).toEqual([]); // still falling
+      now += 2_000;
+      pickUpAll(core, zoe.characterId, now);
+      expect(core.document.drops).toEqual([]);
       expect(countItem(core.slotsOf(zoe.characterId) ?? [], 'item.log')).toBe(rule?.drops[0]?.min);
       expect(core.players.get(zoe.characterId)).toMatchObject({ act: 'chop', acts: rule?.hits });
       // Gone, but its stump stands: nobody walks through it.
@@ -657,6 +677,120 @@ describe.skipIf(!DATABASE_URL)('island room core on PostgreSQL', () => {
       expect(core.regrow()).toEqual([oak?.id]);
       expect(core.document.resources.find((r) => r.id === oak?.id)).toEqual(oak);
       await core.close();
+    });
+
+    describe('things on the ground (lot 4.9)', () => {
+      /** Felled from its right with the axe in the slots: the oak at (7, 5) falls left, its logs on its left. */
+      const fellOak = (core: IslandCore, characterId: string, clock: { now: number }): void => {
+        standOn(core, characterId, 8, 6);
+        const axe = (core.slotsOf(characterId) ?? []).findIndex((s) => s?.item === 'item.axe');
+        let outcome = '';
+        for (let i = 0; i < 10 && outcome !== 'gathered'; i++) {
+          clock.now += 1_000;
+          outcome = core.act(characterId, request(7, 5, axe)).outcome;
+        }
+        expect(outcome).toBe('gathered');
+      };
+      const feetOn = (core: IslandCore, characterId: string, x: number, y: number): void => {
+        const player = core.players.get(characterId);
+        if (!player) throw new Error('not present');
+        player.x = x * SUBPIXELS;
+        player.y = y * SUBPIXELS;
+      };
+      const logsOf = (core: IslandCore, characterId: string) => countItem(core.slotsOf(characterId) ?? [], 'item.log');
+      const logsOnTheGround = (core: IslandCore) =>
+        core.document.drops.filter((d) => d.item === 'item.log').reduce((n, d) => n + d.qty, 0);
+
+      it('gives each thing to one character only, whoever felled it first, and loses or doubles nothing', async () => {
+        const zoe = await newPlayer('Zoé');
+        const max = await newPlayer('Max');
+        const clock = { now: T0 };
+        const core = await IslandCore.open(db, zoe.islandId, {
+          ...options('room'),
+          clock: () => clock.now,
+          random: () => 0.99,
+        });
+        await core.join(zoe.characterId, 'Zoé');
+        await core.join(max.characterId, 'Max'); // a member: allowed to pick things up
+        fellOak(core, zoe.characterId, clock);
+        const [first, second] = core.document.drops;
+        if (!first || !second) throw new Error('nothing fell');
+        expect(logsOnTheGround(core)).toBe(3);
+        // Max right on it, Zoé far away: the logs land, and stay Zoé's for a moment.
+        feetOn(core, zoe.characterId, 150, 40);
+        feetOn(core, max.characterId, first.x, first.y);
+        expect(core.collect(first.readyAt - 1)).toEqual([]);
+        expect(core.collect(first.readyAt)).toEqual([]);
+        expect(core.collect(first.readyAt + PICKUP_PRIORITY_MS - 1)).toEqual([]);
+        // Then anyone near enough: both of them standing on the logs, each log goes to one of them only.
+        feetOn(core, zoe.characterId, second.x, second.y);
+        const picked = core.collect(first.readyAt + PICKUP_PRIORITY_MS);
+        expect(new Set(picked.map((p) => p.drop)).size).toBe(picked.length);
+        expect(picked.find((p) => p.drop === first.id)?.by).toBe(max.characterId);
+        expect(picked.find((p) => p.drop === second.id)?.by).toBe(zoe.characterId);
+        pickUpAll(core, zoe.characterId, first.readyAt + PICKUP_PRIORITY_MS);
+        expect(logsOnTheGround(core)).toBe(0);
+        expect(logsOf(core, zoe.characterId) + logsOf(core, max.characterId)).toBe(3);
+        expect(core.collect(clock.now + 60_000)).toEqual([]); // nothing left, nothing twice
+        await core.close();
+      });
+
+      it('leaves things to a visitor and to a full bag, and fells the tree all the same', async () => {
+        const zoe = await newPlayer('Zoé');
+        const max = await newPlayer('Max');
+        const full: Slot[] = Array.from({ length: INVENTORY_SLOTS }, () => ({ item: 'item.stone', qty: 99 }));
+        full[0] = { item: 'item.axe', qty: 1 };
+        await giveSlots(zoe.characterId, ...full);
+        const clock = { now: T0 };
+        const core = await IslandCore.open(db, zoe.islandId, { ...options('room'), clock: () => clock.now });
+        await core.join(zoe.characterId, 'Zoé');
+        await core.join(max.characterId, 'Max', ROLE_PERMISSIONS.visitor);
+        fellOak(core, zoe.characterId, clock); // a full bag does not stop the axe
+        const before = core.slotsOf(zoe.characterId);
+        const drop = core.document.drops[0];
+        if (!drop) throw new Error('nothing fell');
+        feetOn(core, zoe.characterId, drop.x, drop.y);
+        feetOn(core, max.characterId, drop.x, drop.y);
+        const later = drop.readyAt + PICKUP_PRIORITY_MS;
+        expect(core.collect(later)).toEqual([]); // her bag is full, he may not
+        expect(core.slotsOf(zoe.characterId)).toBe(before);
+        expect(core.slotsOf(max.characterId)?.some((s) => s?.item === 'item.log')).toBe(false);
+        // Made a member, he may: every log in reach goes to him at once, the only one of them with room.
+        core.setPermissions(max.characterId, ROLE_PERMISSIONS.member);
+        const picked = core.collect(later);
+        expect(picked.map((p) => p.drop)).toContain(drop.id);
+        expect(new Set(picked.map((p) => p.by))).toEqual(new Set([max.characterId]));
+        expect(core.slotsOf(zoe.characterId)).toBe(before);
+        await core.close();
+      });
+
+      it('saves what lies on the ground with the bags, together: after a crash, nothing is in two places', async () => {
+        const zoe = await newPlayer('Zoé');
+        const clock = { now: T0 };
+        const crashed = await IslandCore.open(db, zoe.islandId, {
+          ...options('crashed', 300),
+          clock: () => clock.now,
+          random: () => 0,
+        });
+        await crashed.join(zoe.characterId, 'Zoé');
+        fellOak(crashed, zoe.characterId, clock);
+        await crashed.checkpoint(); // the logs lie on the ground, saved
+        clock.now += 2_000;
+        pickUpAll(crashed, zoe.characterId, clock.now);
+        expect([logsOnTheGround(crashed), logsOf(crashed, zoe.characterId)]).toEqual([0, 2]);
+        // The process freezes before its next checkpoint: the pickup was never saved, on either side.
+        await wait(450);
+        let core = await IslandCore.open(db, zoe.islandId, { ...options('recovery'), clock: () => clock.now });
+        await core.join(zoe.characterId, 'Zoé');
+        expect([logsOnTheGround(core), logsOf(core, zoe.characterId)]).toEqual([2, 0]);
+        expect(validateIslandDocument(core.document, core.catalog.placement)).toEqual([]);
+        pickUpAll(core, zoe.characterId, clock.now);
+        await core.close();
+        core = await IslandCore.open(db, zoe.islandId, { ...options('room-3'), clock: () => clock.now });
+        await core.join(zoe.characterId, 'Zoé');
+        expect([logsOnTheGround(core), logsOf(core, zoe.characterId)]).toEqual([0, 2]);
+        await core.close();
+      });
     });
 
     it('grows a crop from tilling to harvest at server time, across an unloaded island, harvested once', async () => {
@@ -761,6 +895,8 @@ describe.skipIf(!DATABASE_URL)('island room core on PostgreSQL', () => {
       ] as const) {
         let outcome = '';
         while (outcome !== 'gathered') outcome = record(act(x + 1, y + 1, x, y, 'item.axe'));
+        now += 2_000; // the logs land, and Zoé walks over them
+        pickUpAll(core, zoe.characterId, now);
       }
       expect(countItem(slots(), 'item.log')).toBeGreaterThanOrEqual(4);
       // Stone: the pebble beside the arrival, by hand.
