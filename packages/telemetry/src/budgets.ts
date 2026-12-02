@@ -94,7 +94,15 @@ export const BUDGETS = [
     limit: 20,
     unit: 'ms',
     conditions:
-      'Île maximale H-09 qui reçoit son 49e module par l’interface du jeu, GPU réel, CPU ×4, 1920×1080 : de la confirmation à la fin de l’apparition, aucune image au-delà du budget de frame (lot 4.3)',
+      'Île maximale H-09 qui reçoit son 49e module par l’interface du jeu, enclavé à côté du module de départ (huit voisins à raccorder), GPU réel, CPU ×4, 1920×1080 : de la confirmation à la fin de l’apparition, aucune image au-delà du budget de frame (lot 4.3)',
+  },
+  {
+    id: 'client.extension.edges',
+    label: 'Pixels du monde non dessinés ou apparus en retard sur une île qui vient de s’agrandir',
+    limit: 0,
+    unit: 'px',
+    conditions:
+      'Dans la même page, juste après l’extension : mouvements réduits, marche à travers le nouveau module et ses voisins redessinés, chaque image comparée à la précédente comme pour client.edges (lot 4.3)',
   },
   {
     id: 'client.memory',

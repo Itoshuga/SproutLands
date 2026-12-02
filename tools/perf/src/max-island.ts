@@ -292,16 +292,15 @@ export function maxIslandV1(
 }
 
 /**
- * The largest island less one module on its edge, (0, R) by default: the place left free for an extension
- * (lot 4.3, the appearance of the 49th module). The grass keeps its sandy margin along the new shore, and
- * whatever stood where the land went, or no longer stands on its ground, goes (the sea decor stays: the
- * hole is sea); the island stays valid.
+ * The largest island less one module: the place left free for an extension (lot 4.3, the appearance of the
+ * 49th module). The grass keeps its sandy margin along the new shore, and whatever stood where the land went,
+ * or no longer stands on its ground, goes (the sea decor stays: the hole is sea); the island stays valid.
  */
 export function withFreeSlot(
   island: IslandDocument,
   catalog: PlacementCatalog,
-  mx = 0,
-  my = MAX_ISLAND.radius,
+  mx: number,
+  my: number,
 ): IslandDocument {
   const kept = Object.fromEntries(Object.entries(island.modules).filter(([key]) => key !== moduleKey(mx, my)));
   const land = new IslandTerrain(kept);

@@ -10,7 +10,8 @@
 // - camera and terrain cache (lot 3.9): no jolt of the camera, no terrain texture made again while walking;
 // - an extension's appearance (lot 4.3): the largest island less one module gets it through the game's
 //   interface (menu, planner, confirmation); no frame longer than the frame budget from the confirmation
-//   until the new land has appeared and the camera is back on the player.
+//   until the new land has appeared and the camera is back on the player; then, in the same page, the
+//   edges check while walking across the new land and the neighbours drawn again.
 // The game server and the bots are real (game-harness.ts); the HTTP API is answered by the probe (signed-in
 // player, tickets straight from the database): sign-in is not what is measured.
 import { existsSync, readFileSync } from 'node:fs';
@@ -196,8 +197,8 @@ const APPEARANCE_MS = 3_500;
  * Extends the island through the game's interface (the game menu, the planner on the only free place, the
  * question) and measures the frames from the confirmation on; checks that the module did arrive.
  */
-async function extensionAppearance(page: Page): Promise<FrameStats> {
-  const modules = (): Promise<number> => page.evaluate(() => window.__cozyActions?.().modules.length ?? 0);
+async function extensionAppearance(page: Page): Promise<{ stats: FrameStats; added: string }> {
+  const modules = (): Promise<readonly string[]> => page.evaluate(() => window.__cozyActions?.().modules ?? []);
   const before = await modules();
   await press(page, 'Menu', 10_000);
   await press(page, 'Agrandir l’île', 10_000);
@@ -207,8 +208,70 @@ async function extensionAppearance(page: Page): Promise<FrameStats> {
   await press(page, 'Oui, agrandir', 10_000);
   const stats = await measuring;
   const after = await modules();
-  if (after !== before + 1) throw new Error(`extension: ${before} modules before, ${after} after`);
-  return stats;
+  const added = after.filter((key) => !before.includes(key));
+  if (after.length !== before.length + 1 || added[0] === undefined)
+    throw new Error(`extension: ${before.length} modules before, ${after.length} after`);
+  return { stats, added: added[0] };
+}
+
+/**
+ * Right after an extension, in the same page: the land just drawn again (the new module, its neighbours,
+ * the foam) is checked frame by frame while the player walks across it, as for client.edges (reduced motion
+ * from then on: the world is then a function of the camera). The player first heads for the new module;
+ * the camera's view is sampled meanwhile, to show that the new land was indeed in the compared frames.
+ */
+async function edgesAfterExtension(
+  page: Page,
+  added: string,
+): Promise<Continuity & { newLandInView: number; newLandSeenPx: number }> {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const [mx = 0, my = 0] = added.split(',').map(Number);
+  const span = 10 * 16; // a module, in source pixels
+  // Towards the new module's centre (diagonally, should one way be blocked): positions are in 1/16 pixel.
+  const body = await page.evaluate(() => window.__cozyPresence?.().predicted);
+  const keys = body
+    ? [(mx + 0.5) * span > body.x / 16 ? 'KeyD' : 'KeyA', (my + 0.5) * span > body.y / 16 ? 'KeyS' : 'KeyW']
+    : [];
+  for (const key of keys) await page.keyboard.down(key);
+  await page.waitForTimeout(2_000);
+  for (const key of keys) await page.keyboard.up(key);
+  const walking = { stop: false };
+  const walk = walkAround(page, walking);
+  await page.waitForTimeout(WARMUP_MS);
+  const measuring = page.evaluate((ms) => window.__cozyContinuity?.(ms) as Promise<Continuity> | undefined, EDGES_MS);
+  // The part of the new module in view, sampled while the frames are compared.
+  const seen: number[] = [];
+  const sampling = { done: false };
+  void measuring.finally(() => (sampling.done = true));
+  while (!sampling.done) {
+    const view = await page.evaluate(() => {
+      const probe = window.__cozyPresence?.();
+      return (
+        probe && {
+          ...probe.view,
+          width: innerWidth / probe.zoom,
+          height: innerHeight / probe.zoom,
+        }
+      );
+    });
+    if (view) {
+      const width = Math.min(view.left + view.width, (mx + 1) * span) - Math.max(view.left, mx * span);
+      const height = Math.min(view.top + view.height, (my + 1) * span) - Math.max(view.top, my * span);
+      seen.push(Math.max(0, width) * Math.max(0, height));
+    }
+    await page.waitForTimeout(200);
+  }
+  const continuity = await measuring;
+  walking.stop = true;
+  await walk;
+  if (!continuity) throw new Error('edges after the extension: no development probe');
+  const inView = seen.filter((px) => px > 0).length;
+  if (inView === 0) throw new Error('edges after the extension: the new module was never in view');
+  return {
+    ...continuity,
+    newLandInView: Math.round((100 * inView) / seen.length),
+    newLandSeenPx: Math.round(Math.max(...seen)),
+  };
 }
 
 const COMPRESSIBLE = /javascript|css|json|html|svg|xml|text/;
@@ -291,6 +354,7 @@ export const clientProbe: Probe = {
     'client.camera',
     'client.terrainCache',
     'client.extension.frame.max',
+    'client.extension.edges',
     'client.memory',
     'client.initialLoad',
   ],
@@ -375,7 +439,7 @@ export const clientProbe: Probe = {
       ).result;
       if (edges.movingFrames < 60)
         throw new Error(`edges check: the camera moved in ${edges.movingFrames} frames only`);
-      const extension = (
+      const { appearance: extension, edges: extensionEdges } = (
         await onIsland(url, harness, {
           island: harness.growable,
           walk: false,
@@ -383,9 +447,14 @@ export const clientProbe: Probe = {
           cpuThrottling: CPU_THROTTLING,
           viewport: FULL_HD,
           screenshot: `${repoRoot}build/perf/client-extension.png`,
-          measure: extensionAppearance,
+          measure: async (page) => {
+            const { stats, added } = await extensionAppearance(page);
+            return { appearance: stats, edges: await edgesAfterExtension(page, added) };
+          },
         })
       ).result;
+      if (extensionEdges.movingFrames < 60)
+        throw new Error(`edges after the extension: the camera moved in ${extensionEdges.movingFrames} frames only`);
       // Last: the production build changes NODE_ENV for the whole process while it runs.
       const download = await initialDownload(clientRoot, `${repoRoot}build/perf/dist`);
       const source = `vrai client, île maximale H-09, 8 joueurs qui marchent, caméra en mouvement, CPU ×${CPU_THROTTLING}`;
@@ -433,6 +502,11 @@ export const clientProbe: Probe = {
               'vrai client, île maximale H-09 moins un module, qui le reçoit par l’interface, GPU réel, CPU ×4, 1920×1080',
             note: `${extension.frames} images, médiane ${extension.medianMs} ms, p99 ${extension.p99Ms} ms, ${extension.over20Ms} > 20 ms ; calcul p99 ${extension.workP99Ms} ms`,
           },
+          'client.extension.edges': {
+            value: extensionEdges.transparentPixels + extensionEdges.mismatchedPixels,
+            source: 'même page, juste après l’extension, mouvements réduits, CPU ×4, 1920×1080',
+            note: `${extensionEdges.movingFrames} images en mouvement, ${round(extensionEdges.comparedPixels / 1e6)} millions de pixels comparés ; nouveau module dans la vue ${extensionEdges.newLandInView} % du temps (jusqu’à ${extensionEdges.newLandSeenPx} px² sur 25 600) ; textures de terrain faites ${extensionEdges.terrainCacheBuilds}, refaites ${extensionEdges.terrainCacheRefreshes} ; caméra : ${extensionEdges.cameraReversals} recul(s), ${extensionEdges.cameraJumps} saut(s)`,
+          },
           ...(stats.keptHeapMb === null
             ? {}
             : {
@@ -459,6 +533,7 @@ export const clientProbe: Probe = {
           softwareGpu1080p: { renderer: software.renderer, cpuThrottling: 1, ...software.result },
           edges,
           extension,
+          extensionEdges,
           initialDownload: {
             mb: round(download.mb),
             rawMb: round(download.files.reduce((n, f) => n + f.raw, 0) / 1048576),
@@ -481,5 +556,11 @@ declare global {
     __cozyFrames?: { measure(durationMs: number): Promise<unknown> };
     __cozyContinuity?: (durationMs: number) => Promise<unknown>;
     __cozyActions?: () => { readonly modules: readonly string[] };
+    __cozyPresence?: () => {
+      readonly zoom: number;
+      readonly view: { left: number; top: number };
+      /** The player's predicted body, in 1/16 source pixel. */
+      readonly predicted?: { x: number; y: number };
+    };
   }
 }

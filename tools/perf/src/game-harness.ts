@@ -121,7 +121,9 @@ export async function startHarness(options: {
         chest: 'object.chest',
         item: 'item.log',
       });
-      const document = { ...withFreeSlot(full, catalog), contentVersion: content.contentVersion };
+      // The free place: (2, 1), diagonally next to the start module (3, 0, on the east edge by the dock). Part
+      // of it is in view from the arrival, and it is the heaviest case: eight neighbours join it.
+      const document = { ...withFreeSlot(full, catalog, 2, 1), contentVersion: content.contentVersion };
       const problems = validateIslandDocument(document, catalog);
       if (problems.length > 0) throw new Error(`growable island: ${problems.slice(0, 3).join('; ')}`);
       const owner = await account('Bâtisseuse', document);
