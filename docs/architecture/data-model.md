@@ -122,7 +122,9 @@ create table island_state (
   saved_at         timestamptz not null
 );
 
--- Points de restauration (rétention limitée, ex. 7 jours glissants plus un point avant chaque migration).
+-- Points de restauration (lot 4.8, H-22) : un au réveil de l'île et un par jour au plus pendant une longue session,
+-- les 7 plus récents gardés par île ; plus ceux faits à la main, avant chaque migration et avant chaque restauration,
+-- jamais supprimés automatiquement. Restauration par le support : `pnpm island:restore`.
 create table island_state_snapshots (
   island_id      uuid not null references islands (id),
   state_version  bigint not null,
