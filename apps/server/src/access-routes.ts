@@ -5,14 +5,20 @@
 //   GET    /api/islands/:island/invites                           invite permission → active invitations
 //   DELETE /api/islands/:island/invites/:invite                   invite permission
 //   GET    /api/islands/:island/members                           any member
-//   PATCH  /api/islands/:island/members/:account   { role }       manage permission (never the owner)
-//   DELETE /api/islands/:island/members/:account                  manage permission, or oneself (leaving)
+//   PATCH  /api/islands/:island/members/:account   { role?, permissions? }
+//                                                                 manage permission (never the owner; only the
+//                                                                 owner entrusts management or changes a manager)
+//   DELETE /api/islands/:island/members/:account                  manage permission (only the owner removes a
+//                                                                 manager), or oneself (leaving)
+//   GET    /api/islands/:island/extensions                        any member → the register of extensions
 //   POST   /api/invites/redeem                     { code }       → { islandId, role }
+// A change decided on a membership that changed meanwhile is refused (409 `changed`): read again, then retry.
 import type { AuthService } from '@cozy/auth';
 import {
   createInvite,
   type Db,
   findMembership,
+  listExtensionRecords,
   listInvites,
   listMembers,
   redeemInvite,
@@ -20,7 +26,14 @@ import {
   revokeInvite,
   setMemberRole,
 } from '@cozy/persistence';
-import { can, type Permission, ROLE_PERMISSIONS } from '@cozy/shared';
+import {
+  can,
+  type Membership,
+  type Permission,
+  permissionChangeRefusal,
+  removalRefusal,
+  ROLE_PERMISSIONS,
+} from '@cozy/shared';
 import { jsonResponse } from './http.ts';
 
 export interface AccessRoutesDependencies {
@@ -35,7 +48,14 @@ const INVITE_LIFETIME_MS = 7 * 24 * 3_600_000;
 const REDEEM_ATTEMPTS = 10;
 const REDEEM_WINDOW_MS = 10 * 60_000;
 
-const ISLAND = /^\/api\/islands\/([0-9a-f-]{36})\/(invites|members)(?:\/([0-9a-f-]{36}))?$/i;
+const ISLAND = /^\/api\/islands\/([0-9a-f-]{36})\/(invites|members|extensions)(?:\/([0-9a-f-]{36}))?$/i;
+/** What a refused change of membership answers. */
+const REFUSED = {
+  'not-allowed': [403, 'not_allowed'],
+  owner: [403, 'owner'],
+  'owner-only': [403, 'owner_only'],
+  invalid: [400, 'invalid_permissions'],
+} as const;
 const REDEEM_PATH = '/api/invites/redeem';
 
 export function createAccessRoutes(deps: AccessRoutesDependencies): (request: Request) => Promise<Response | null> {
@@ -48,13 +68,13 @@ export function createAccessRoutes(deps: AccessRoutesDependencies): (request: Re
     request: Request,
     islandId: string,
     needs?: Permission,
-  ): Promise<{ accountId: string; permissions: number } | Response> {
+  ): Promise<({ accountId: string } & Membership) | Response> {
     const account = await auth.session(request);
     if (!account) return jsonResponse(401, { error: 'unauthenticated' });
     const membership = await findMembership(db, islandId, account.accountId);
     if (!membership) return jsonResponse(403, { error: 'not_a_member' });
     if (needs && !can(membership.permissions, needs)) return jsonResponse(403, { error: 'not_allowed' });
-    return { accountId: account.accountId, permissions: membership.permissions };
+    return { accountId: account.accountId, ...membership };
   }
 
   async function body(request: Request): Promise<Record<string, unknown>> {
@@ -98,26 +118,49 @@ export function createAccessRoutes(deps: AccessRoutesDependencies): (request: Re
     const who = await caller(request, islandId);
     if (who instanceof Response) return who;
     if (request.method === 'GET' && !accountId) return jsonResponse(200, { members: await listMembers(db, islandId) });
-    if (!accountId) return jsonResponse(405, { error: 'method_not_allowed' });
-    const leaving = request.method === 'DELETE' && accountId === who.accountId;
-    if (!leaving && !can(who.permissions, 'manage')) return jsonResponse(403, { error: 'not_allowed' });
+    if (!accountId || (request.method !== 'DELETE' && request.method !== 'PATCH'))
+      return jsonResponse(405, { error: 'method_not_allowed' });
+    const target = await findMembership(db, islandId, accountId);
+    if (!target) return jsonResponse(404, { error: 'not_found' });
     if (request.method === 'DELETE') {
-      const removed = await removeMember(db, islandId, accountId, who.accountId);
-      return removed ? jsonResponse(200, { removed: true }) : jsonResponse(404, { error: 'not_found' });
+      const refusal = removalRefusal(who, target, accountId === who.accountId);
+      if (refusal) return jsonResponse(REFUSED[refusal][0], { error: REFUSED[refusal][1] });
+      const removed = await removeMember(db, islandId, accountId, who.accountId, target);
+      return removed ? jsonResponse(200, { removed: true }) : jsonResponse(409, { error: 'changed' });
     }
-    if (request.method === 'PATCH') {
-      const { role } = await body(request);
-      if (role !== 'member' && role !== 'visitor') return jsonResponse(400, { error: 'invalid_role' });
-      const changed = await setMemberRole(db, {
-        islandId,
-        accountId,
-        role,
-        permissions: ROLE_PERMISSIONS[role],
-        actor: who.accountId,
-      });
-      return changed ? jsonResponse(200, { role }) : jsonResponse(404, { error: 'not_found' });
-    }
-    return jsonResponse(405, { error: 'method_not_allowed' });
+    // A role (its usual permissions), permissions (the role kept), or both.
+    const { role, permissions } = await body(request);
+    if (role !== undefined && role !== 'member' && role !== 'visitor')
+      return jsonResponse(400, { error: 'invalid_role' });
+    if (permissions !== undefined && typeof permissions !== 'number')
+      return jsonResponse(400, { error: 'invalid_permissions' });
+    if (role === undefined && permissions === undefined) return jsonResponse(400, { error: 'nothing_to_change' });
+    const next: Membership = {
+      role: role ?? target.role,
+      permissions: permissions ?? (role ? ROLE_PERMISSIONS[role] : target.permissions),
+    };
+    const refusal = permissionChangeRefusal(who, target, next);
+    if (refusal) return jsonResponse(REFUSED[refusal][0], { error: REFUSED[refusal][1] });
+    const changed = await setMemberRole(db, {
+      islandId,
+      accountId,
+      role: next.role === 'visitor' ? 'visitor' : 'member',
+      permissions: next.permissions,
+      actor: who.accountId,
+      expected: target,
+    });
+    return changed ? jsonResponse(200, next) : jsonResponse(409, { error: 'changed' });
+  }
+
+  /** The register of the island's extensions (lot 4.7): what the island cost, and who paid, for every member. */
+  async function extensions(request: Request, islandId: string, id: string | undefined): Promise<Response> {
+    const who = await caller(request, islandId);
+    if (who instanceof Response) return who;
+    if (request.method !== 'GET' || id) return jsonResponse(405, { error: 'method_not_allowed' });
+    const records = await listExtensionRecords(db, islandId);
+    return jsonResponse(200, {
+      extensions: records.map((r) => ({ ...r, unlockedAt: r.unlockedAt.toISOString() })),
+    });
   }
 
   async function redeem(request: Request): Promise<Response> {
@@ -147,6 +190,7 @@ export function createAccessRoutes(deps: AccessRoutesDependencies): (request: Re
     if (request.method !== 'GET' && !auth.isTrustedOrigin(request))
       return jsonResponse(403, { error: 'forbidden_origin' });
     const [, islandId = '', kind, id] = match;
-    return kind === 'invites' ? invites(request, islandId, id) : members(request, islandId, id);
+    if (kind === 'invites') return invites(request, islandId, id);
+    return kind === 'members' ? members(request, islandId, id) : extensions(request, islandId, id);
   };
 }

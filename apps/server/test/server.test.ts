@@ -148,13 +148,19 @@ describe.skipIf(!DATABASE_URL)('server application on PostgreSQL', () => {
   });
 
   /** Signs in through the magic link and returns the session cookie. */
+  /** Each sign-in from an address of its own: the per-address limits stay those of one player. */
+  let signIns = 0;
   async function signIn(email: string): Promise<string> {
+    const address = `198.51.100.${++signIns}`;
     await fetch(`${base}/api/auth/sign-in/magic-link`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', origin: base, 'x-forwarded-for': `198.51.100.${mails.length}` },
+      headers: { 'content-type': 'application/json', origin: base, 'x-forwarded-for': address },
       body: JSON.stringify({ email, callbackURL: '/' }),
     });
-    const verified = await fetch(mails.at(-1)?.url ?? '', { redirect: 'manual' });
+    const verified = await fetch(mails.at(-1)?.url ?? '', {
+      redirect: 'manual',
+      headers: { 'x-forwarded-for': address },
+    });
     return verified.headers
       .getSetCookie()
       .map((c) => c.split(';')[0])
@@ -258,6 +264,112 @@ describe.skipIf(!DATABASE_URL)('server application on PostgreSQL', () => {
       tries.push((await post('/api/invites/redeem', guest.cookie, { code: 'WRONG2345X' })).status);
     expect(tries.slice(0, 8).every((s) => s === 404)).toBe(true);
     expect(tries.at(-1)).toBe(429);
+  });
+
+  it('sets what each member may do, keeps management with the owner, and shows the extension register', async () => {
+    const send = (method: string, path: string, cookie: string, body?: unknown) =>
+      fetch(`${base}${path}`, {
+        method,
+        headers: { cookie, origin: base, 'content-type': 'application/json' },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      });
+    const create = async (email: string, character: string) => {
+      const cookie = await signIn(email);
+      const made = (await (
+        await post('/api/island', cookie, { characterName: character, islandName: `Île ${character}` })
+      ).json()) as {
+        player: { islandId: string; characterId: string; accountId: string };
+      };
+      return { cookie, ...made.player };
+    };
+    const owner = await create('owner-47@example.com', 'Rose');
+    const manager = await create('manager-47@example.com', 'Paul');
+    const member = await create('member-47@example.com', 'Nina');
+    const stranger = await create('stranger-47@example.com', 'Omar');
+    const members = `/api/islands/${owner.islandId}/members`;
+    for (const friend of [manager, member]) {
+      const { code } = (await (
+        await send('POST', `/api/islands/${owner.islandId}/invites`, owner.cookie, { role: 'member' })
+      ).json()) as {
+        code: string;
+      };
+      expect((await post('/api/invites/redeem', friend.cookie, { code })).status).toBe(200);
+    }
+    const listed = async () =>
+      (
+        (await (await send('GET', members, owner.cookie)).json()) as {
+          members: { accountId: string; characterName: string; role: string; permissions: number }[];
+        }
+      ).members;
+    const idOf = async (name: string) => (await listed()).find((m) => m.characterName === name)?.accountId ?? '';
+    const [managerId, memberId, ownerId] = [await idOf('Paul'), await idOf('Nina'), await idOf('Rose')];
+    const change = async (who: { cookie: string }, id: string, body: unknown) => {
+      const response = await send('PATCH', `${members}/${id}`, who.cookie, body);
+      return [response.status, await response.json()] as const;
+    };
+
+    // The owner entrusts management; the manager then sets one permission at a time for members.
+    expect(await change(owner, managerId, { permissions: 7 | 16 })).toEqual([200, { role: 'member', permissions: 23 }]);
+    expect(await change(manager, memberId, { permissions: 1 | 2 })).toEqual([200, { role: 'member', permissions: 3 }]);
+    expect(await change(manager, memberId, { permissions: 8 | 2 | 1 })).toEqual([
+      200,
+      { role: 'member', permissions: 11 },
+    ]);
+    // Management stays with the owner: a manager neither entrusts it, nor changes a manager, nor themselves.
+    expect(await change(manager, memberId, { permissions: 31 })).toEqual([403, { error: 'owner_only' }]);
+    expect(await change(manager, managerId, { permissions: 7 })).toEqual([403, { error: 'owner_only' }]);
+    expect(await change(manager, ownerId, { role: 'visitor' })).toEqual([403, { error: 'owner' }]);
+    expect(await change(owner, ownerId, { permissions: 0 })).toEqual([403, { error: 'owner' }]);
+    // Who does not manage changes nobody; what means nothing is refused.
+    expect(await change(member, managerId, { permissions: 0 })).toEqual([403, { error: 'not_allowed' }]);
+    expect(await change(owner, memberId, { role: 'visitor', permissions: 3 })).toEqual([
+      400,
+      { error: 'invalid_permissions' },
+    ]);
+    expect(await change(owner, memberId, { permissions: 64 })).toEqual([400, { error: 'invalid_permissions' }]);
+    expect(await change(owner, memberId, { permissions: '7' })).toEqual([400, { error: 'invalid_permissions' }]);
+    expect(await change(owner, memberId, {})).toEqual([400, { error: 'nothing_to_change' }]);
+    expect(await change(owner, stranger.accountId, { permissions: 7 })).toEqual([404, { error: 'not_found' }]);
+    expect((await listed()).map((m) => [m.characterName, m.role, m.permissions])).toEqual([
+      ['Rose', 'owner', 31],
+      ['Paul', 'member', 23],
+      ['Nina', 'member', 11],
+    ]);
+
+    // The register of extensions: every member reads who paid what, nobody else does.
+    const register = `/api/islands/${owner.islandId}/extensions`;
+    await db
+      .insertInto('island_modules')
+      .values({
+        island_id: owner.islandId,
+        mx: 0,
+        my: 1,
+        template_id: 'module.pond',
+        unlocked_by: manager.characterId,
+        cost: JSON.stringify([{ item: 'item.log', qty: 20 }]),
+        request_id: 'request-register',
+      })
+      .execute();
+    const read = await send('GET', register, member.cookie);
+    expect(read.status).toBe(200);
+    expect(((await read.json()) as { extensions: unknown[] }).extensions).toEqual([
+      expect.objectContaining({
+        mx: 0,
+        my: 1,
+        templateId: 'module.pond',
+        unlockedBy: 'Paul',
+        cost: [{ item: 'item.log', qty: 20 }],
+      }),
+    ]);
+    expect((await send('GET', register, stranger.cookie)).status).toBe(403);
+    expect((await fetch(`${base}${register}`)).status).toBe(401);
+    expect((await send('POST', register, owner.cookie, {})).status).toBe(405);
+
+    // Sending away: a manager removes a member, never the owner nor a manager; the owner removes a manager.
+    expect((await send('DELETE', `${members}/${ownerId}`, manager.cookie)).status).toBe(403);
+    expect((await send('DELETE', `${members}/${memberId}`, manager.cookie)).status).toBe(200);
+    expect((await send('DELETE', `${members}/${managerId}`, owner.cookie)).status).toBe(200);
+    expect((await listed()).map((m) => m.characterName)).toEqual(['Rose']);
   });
 
   it('creates exactly one island when the button is clicked twice at once', async () => {
