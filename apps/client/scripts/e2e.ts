@@ -265,6 +265,10 @@ try {
     readonly crafts: number;
     readonly objects: readonly { def: string; x: number; y: number }[];
     readonly modules: readonly string[];
+    readonly builds: number;
+    readonly preview: { key: string; valid: boolean } | undefined;
+    readonly building: boolean;
+    readonly carrying: string | undefined;
     readonly field: {
       soil: readonly { x: number; y: number; watered: boolean }[];
       crops: readonly { def: string; x: number; y: number; stage: number }[];
@@ -697,6 +701,7 @@ try {
   await giveItems(owner.player.characterId, [
     { item: 'item.log', qty: 40 },
     { item: 'item.stone', qty: 20 },
+    { item: 'item.fence', qty: 3 },
   ]);
   await page.focus('#a11y button:not([hidden]):text("Entrer sur l’île")');
   await page.keyboard.press('Enter');
@@ -739,6 +744,91 @@ try {
   if ((onNewLand.predicted?.y ?? 0) <= 10 * 16 * 16)
     throw new Error(`the player should walk onto the new land: ${JSON.stringify(onNewLand.predicted)}`);
   await page.screenshot({ path: `${outDir}/13-on-new-land.png` });
+
+  // Build mode (lot 4.4), with C: a fence chosen in its panel, placed three tiles away with the pointer
+  // (farther than the hand reaches), lifted and set down two tiles further, lifted again and put back with
+  // Escape (nothing sent), then taken back into the bag with X, without a tool. The server agrees each time.
+  await page.keyboard.press('KeyC');
+  await page.waitForSelector('#a11y p[role="status"]:text-matches("^Construire")', { state: 'attached' });
+  const fenceEntry = '#a11y button:not([hidden]):text-matches("^Objet [1-8] : Clôture")';
+  await page.focus(fenceEntry);
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('#a11y p[role="status"]:text-matches("^Construire. Clôture")', { state: 'attached' });
+  const fencesInBag = (a: Actions): number => a.slots.reduce((n, s) => n + (s?.item === 'item.fence' ? s.qty : 0), 0);
+  const fencesBefore = fencesInBag(await actions());
+  const builder = await probe();
+  const feet = {
+    x: Math.floor((builder.predicted?.x ?? 0) / 256),
+    y: Math.floor(((builder.predicted?.y ?? 0) - 1) / 256),
+  };
+  const onScreen = (tx: number, ty: number) => ({
+    x: builder.origin.x + (tx * 16 + 8 - builder.view.left) * builder.zoom,
+    y: builder.origin.y + (ty * 16 + 8 - builder.view.top) * builder.zoom,
+  });
+  const fenceAt = (a: Actions, x: number, y: number): boolean =>
+    a.objects.some((o) => o.def === 'object.fence' && o.x === x && o.y === y);
+  const settledBuild = (what: string, check: (a: Actions) => boolean) =>
+    poll(what, async () => {
+      const a = await actions();
+      return a.builds === 0 && check(a) ? a : undefined;
+    });
+  // Two free tiles, three and four tiles away, as the ghost shows them (the land around depends on the walk).
+  // No ghost over an object (it would be lifted): such a tile does not fit.
+  const fits = async (tile: { x: number; y: number }, key: string): Promise<boolean> => {
+    const at = onScreen(tile.x, tile.y);
+    await page.mouse.move(at.x, at.y);
+    const shown = await poll(
+      `the ghost at ${tile.x},${tile.y}`,
+      async () => {
+        const preview = (await actions()).preview;
+        return preview?.key === `${key}@${tile.x},${tile.y}` ? preview : undefined;
+      },
+      1_000,
+    ).catch(() => undefined);
+    return shown?.valid ?? false;
+  };
+  const candidates = [-3, 3]
+    .flatMap((dx) => [0, -1, 1, -2, 2].map((dy) => ({ x: feet.x + dx, y: feet.y + dy })))
+    .filter((tile) => tile.x >= 0);
+  let first: { x: number; y: number } | undefined;
+  for (const tile of candidates) if (!first && (await fits(tile, 'object.fence'))) first = tile;
+  if (!first) throw new Error(`no free tile for the fence around ${JSON.stringify(feet)}`);
+  const clickTile = async (tile: { x: number; y: number }): Promise<void> => {
+    const at = onScreen(tile.x, tile.y);
+    await page.mouse.move(at.x, at.y);
+    await page.waitForTimeout(150);
+    await page.mouse.down();
+    await page.mouse.up();
+  };
+  await clickTile(first);
+  const placed = await settledBuild('the fence placed', (a) => fenceAt(a, first.x, first.y));
+  if (fencesInBag(placed) !== fencesBefore - 1) throw new Error('placing a fence did not take one from the bag');
+  await page.screenshot({ path: `${outDir}/14-build-placed.png` });
+  await clickTile(first); // lifted
+  const carried = await poll('the fence lifted', async () => (await actions()).carrying);
+  let second: { x: number; y: number } | undefined;
+  for (const tile of candidates) {
+    if (!second && (tile.x !== first.x || tile.y !== first.y) && (await fits(tile, carried))) second = tile;
+  }
+  if (!second) throw new Error(`no free tile to set the fence down around ${JSON.stringify(feet)}`);
+  const ghost = onScreen(second.x, second.y);
+  await page.screenshot({ path: `${outDir}/15-build-carrying.png` });
+  await clickTile(second); // set down
+  await settledBuild('the fence moved', (a) => fenceAt(a, second.x, second.y) && !fenceAt(a, first.x, first.y));
+  await clickTile(second); // lifted again, then put back with Escape: nothing sent, build mode still open
+  await poll('the fence lifted again', async () => ((await actions()).carrying ? true : undefined));
+  await page.keyboard.press('Escape');
+  const putBack = await actions();
+  if (putBack.carrying || !putBack.building || !fenceAt(putBack, second.x, second.y) || putBack.builds !== 0)
+    throw new Error(`Escape should put the fence back and keep build mode: ${JSON.stringify(putBack)}`);
+  await page.mouse.move(ghost.x, ghost.y);
+  await page.waitForTimeout(300); // the hand's cadence
+  await page.keyboard.press('KeyX');
+  const takenBack = await settledBuild('the fence taken back', (a) => !fenceAt(a, second.x, second.y));
+  if (fencesInBag(takenBack) !== fencesBefore) throw new Error('taking the fence back did not return it to the bag');
+  await page.keyboard.press('KeyC');
+  await page.waitForSelector('#a11y p[role="status"]:text-matches("^Construire")', { state: 'detached' });
+  if ((await actions()).building) throw new Error('C did not close build mode');
   await page.keyboard.press('Escape');
   await page.focus('#a11y button:not([hidden]):text("Quitter l’île")');
   await page.keyboard.press('Enter');
@@ -755,7 +845,7 @@ try {
 
   if (errors.length > 0) throw new Error(`Browser errors:\n  - ${errors.join('\n  - ')}`);
   console.log(
-    `E2E passed: title screen and credits, link followed, island created once (asked twice), home after reload, island entered, walked on at 150 ms and 2 % loss (pebble picked once, a dropped connection resumed, toolbar and bag by keyboard, oak felled with the axe, a plot tilled, sown and watered, planks and a path made at the workbench, the path laid and taken back, prediction confirmed, a volume and the bag key changed in the settings and kept, a friend invited as a visitor who changed nothing and was sent home when removed after a confirmation, the island extended south and walked onto, crisp pixels, no pop-in at the edges), left, signed out (screenshots in build/client/)`,
+    `E2E passed: title screen and credits, link followed, island created once (asked twice), home after reload, island entered, walked on at 150 ms and 2 % loss (pebble picked once, a dropped connection resumed, toolbar and bag by keyboard, oak felled with the axe, a plot tilled, sown and watered, planks and a path made at the workbench, the path laid and taken back, prediction confirmed, a volume and the bag key changed in the settings and kept, a friend invited as a visitor who changed nothing and was sent home when removed after a confirmation, the island extended south and walked onto, a fence placed, moved, put back and taken back in build mode, crisp pixels, no pop-in at the edges), left, signed out (screenshots in build/client/)`,
   );
 } catch (error) {
   // The page as it was, and the server's side of the story (local test accounts only; the mail key is blanked).
