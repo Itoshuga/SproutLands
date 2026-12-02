@@ -27,5 +27,10 @@
   "item.fence.name": "Clôture",
   "item.path.stone.name": "Chemin de pierre",
   "item.chest.name": "Coffre",
-  "item.sign.name": "Panneau"
+  "item.sign.name": "Panneau",
+  "module.meadow.name": "Prairie",
+  "module.grove.name": "Bosquet",
+  "module.quarry.name": "Carrière",
+  "module.beach.name": "Plage",
+  "module.pond.name": "Étang"
 }

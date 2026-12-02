@@ -209,8 +209,8 @@ export function validateContent(raw: unknown, locale: Readonly<Record<string, st
       issues.push(`starter kit: ${stack.qty} x ${stack.item} exceeds its stack size`);
   }
 
-  // Every named thing has a French name; no translation points at nothing.
-  const named = [...items.keys(), ...stations.keys()];
+  // Every named thing (items, stations, extension modules) has a French name; no translation points at nothing.
+  const named = [...items.keys(), ...stations.keys(), ...extensions.keys()];
   for (const id of named) if (!locale[nameKey(id)]) issues.push(`${id}: missing translation ${nameKey(id)}`);
   const known = new Set(named.map(nameKey));
   for (const key of Object.keys(locale)) if (!known.has(key)) issues.push(`translation ${key} matches no content`);
