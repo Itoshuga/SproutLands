@@ -59,6 +59,8 @@ Le serveur refuse de démarrer si des migrations sont en attente, ou en producti
 | `pnpm devtools` | Visualiseur de sprites et d'animations sur http://127.0.0.1:5190 ; nécessite l'atlas construit |
 | `pnpm perf [--only client,server,game]` | Mesure les budgets de performance sur le vrai client et le vrai serveur, et écrit `build/perf/report.md` ; nécessite l'atlas et PostgreSQL |
 | `pnpm db:migrate` / `pnpm db:drill` | Applique les migrations ; exécute l'exercice de reprise ([procédures](operations/backup-and-restore.md)) |
+| `pnpm db:reset [--confirm]` | Vide la base de développement locale : comptes, connexions, personnages, sacs, îles, membres, points de restauration, journaux. Sans `--confirm`, montre seulement ce qui serait effacé. Refusé en production, sur une base distante, et tant qu'un serveur de jeu tient une île |
+| `pnpm island:restore <île> [<point> …]` | Liste les points de restauration d'une île, montre ce que ferait une restauration, la fait avec `--confirm` ([procédure](operations/backup-and-restore.md#2-restaurer-une-île-support)) |
 
 ### Voir l'essai de rendu (phase 1)
 
@@ -187,6 +189,7 @@ Dans le jeu, « Entrer sur l'île » demande un ticket à l'API, puis rejoint la
 docker compose up -d --wait     # PostgreSQL 18 sur 127.0.0.1:54329 (identifiants de développement)
 pnpm db:migrate                 # applique les migrations versionnées et affiche leur état
 pnpm db:drill                   # exercice de reprise : pg_dump, restauration dans une base neuve, comparaison
+pnpm db:reset                   # ce qu'effacerait la remise à zéro ; avec --confirm, vide comptes, îles et sacs
 pnpm test                       # inclut les tests d'intégration si DATABASE_URL est défini dans .env
 pnpm --filter @cozy/spike-island-room load -- --islands 10 --seconds 30 [--crash] [--colyseus]
 ```

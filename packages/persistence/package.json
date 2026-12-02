@@ -9,6 +9,7 @@
   "scripts": {
     "migrate": "node --env-file-if-exists=../../.env scripts/migrate.ts",
     "drill": "node --env-file-if-exists=../../.env scripts/restore-drill.ts",
+    "reset": "node --env-file-if-exists=../../.env scripts/reset.ts",
     "island:restore": "node --env-file-if-exists=../../.env scripts/island-restore.ts",
     "typecheck": "tsc --noEmit -p ."
   },

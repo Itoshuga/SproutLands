@@ -22,6 +22,7 @@
     "content:lock": "pnpm --filter @cozy/content run lock",
     "db:migrate": "pnpm --filter @cozy/persistence run migrate",
     "db:drill": "pnpm --filter @cozy/persistence run drill",
+    "db:reset": "pnpm --filter @cozy/persistence run reset",
     "island:restore": "pnpm --filter @cozy/persistence run island:restore",
     "devtools": "pnpm --filter @cozy/devtools run dev",
     "perf": "pnpm --filter @cozy/perf run perf",
