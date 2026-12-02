@@ -667,14 +667,42 @@ try {
     throw new Error('a visitor changed the island');
   await friend.screenshot({ path: `${outDir}/9-visitor.png` });
 
-  // The owner takes the access back: asked to confirm (Annuler first, and first focused), then the friend
-  // is sent home at once, told why.
+  // What the friend may do, set by the owner on the friend's page (lot 4.7): made a member, then building
+  // taken back alone. Each change reaches the friend's game at once, with no reconnection: their game menu
+  // offers "Construire", then no longer does.
   await page.keyboard.press('Escape');
   await page.focus('#a11y button:not([hidden]):text("Accès")');
   await page.keyboard.press('Enter');
   await page.focus('#a11y button:not([hidden]):text("Membres")');
   await page.keyboard.press('Enter');
-  await page.focus('#a11y button:not([hidden]):text("Retirer Lou")');
+  await page.focus('#a11y button:not([hidden]):text("Lou : visiteur")');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('#a11y h2:text-is("Lou")');
+  await page.focus('#a11y button:not([hidden]):text("Rendre membre")');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('#a11y button:not([hidden])[aria-pressed="true"]:text("Construire : oui")');
+  /** Whether the friend's game menu offers building now (opened afresh: it is made when it opens). */
+  const friendMayBuild = async (): Promise<boolean> => {
+    await friend.keyboard.press('Escape');
+    await friend.waitForSelector('#a11y button:not([hidden]):text("Reprendre")');
+    const offered = (await friend.locator('#a11y button:not([hidden]):text-is("Construire")').count()) > 0;
+    await friend.focus('#a11y button:not([hidden]):text("Reprendre")');
+    await friend.keyboard.press('Enter');
+    await friend.waitForSelector('#a11y button:not([hidden]):text("Reprendre")', { state: 'detached' });
+    return offered;
+  };
+  await poll('the friend allowed to build', async () => ((await friendMayBuild()) ? true : undefined));
+  await page.focus('#a11y button:not([hidden]):text("Construire : oui")');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('#a11y button:not([hidden])[aria-pressed="false"]:text("Construire : non")');
+  if ((await page.locator('#a11y button:not([hidden])[aria-pressed="true"]:text("Récolter : oui")').count()) !== 1)
+    throw new Error('taking building back should leave harvesting');
+  await poll('the friend no longer allowed to build', async () => ((await friendMayBuild()) ? undefined : true));
+  await page.screenshot({ path: `${outDir}/9c-member-permissions.png` });
+
+  // The owner takes the access back: asked to confirm (Annuler first, and first focused), then the friend
+  // is sent home at once, told why.
+  await page.focus('#a11y button:not([hidden]):text("Retirer de l’île")');
   await page.keyboard.press('Enter');
   await page.waitForSelector('#a11y h2:text("Retirer Lou ?")');
   const focused = await page.evaluate(() => document.activeElement?.textContent ?? '');
@@ -685,6 +713,9 @@ try {
   await friend.waitForSelector('#a11y section p:text("Ton accès à cette île a été retiré.")', { timeout: 10_000 });
   await friend.screenshot({ path: `${outDir}/10-revoked.png` });
   await friendContext.close();
+  await page.waitForSelector('#a11y h2:text-is("Membres")');
+  if ((await page.locator('#a11y button:not([hidden]):text("Lou :")').count()) !== 0)
+    throw new Error('Lou should be gone from the members');
   await page.focus('#a11y button:not([hidden]):text("Retour")');
   await page.keyboard.press('Enter');
   await page.focus('#a11y button:not([hidden]):text("Fermer")');
@@ -974,6 +1005,25 @@ try {
   });
   await walked('the walk away from the door', () => walkUntil('KeyD', 'x', '>=', (door.x + 2) * 16 + 8));
   await poll('the door shut behind the player', async () => ((await houseState())?.door === 'shut' ? true : undefined));
+
+  // The register of the island's extensions (lot 4.7), from the game menu: who paid what, and when.
+  await page.keyboard.press('Escape');
+  await page.focus('#a11y button:not([hidden]):text("Accès")');
+  await page.keyboard.press('Enter');
+  await page.focus('#a11y button:not([hidden]):text("Registre des extensions")');
+  await page.keyboard.press('Enter');
+  // The first entry: the module south of the arrival, paid by the owner in logs (among other things).
+  await page
+    .locator('#a11y section p', { hasText: /1\. sud \(0, 1\), .+, payée par Zoé : Bûche × \d+/ })
+    .first()
+    .waitFor({ state: 'attached' });
+  await page.screenshot({ path: `${outDir}/19-register.png` });
+  await page.focus('#a11y button:not([hidden]):text("Retour")');
+  await page.keyboard.press('Enter');
+  await page.focus('#a11y button:not([hidden]):text("Fermer")');
+  await page.keyboard.press('Enter');
+  await page.focus('#a11y button:not([hidden]):text("Reprendre")');
+  await page.keyboard.press('Enter');
   await page.keyboard.press('Escape');
   await page.focus('#a11y button:not([hidden]):text("Quitter l’île")');
   await page.keyboard.press('Enter');
@@ -990,7 +1040,7 @@ try {
 
   if (errors.length > 0) throw new Error(`Browser errors:\n  - ${errors.join('\n  - ')}`);
   console.log(
-    `E2E passed: title screen and credits, link followed, island created once (asked twice), home after reload, island entered, walked on at 150 ms and 2 % loss (pebble picked once, a dropped connection resumed, toolbar and bag by keyboard, oak felled with the axe, a plot tilled, sown and watered, planks and a path made at the workbench, the path laid and taken back, prediction confirmed, a volume and the bag key changed in the settings and kept, a friend invited as a visitor who changed nothing and was sent home when removed after a confirmation, the island extended south and walked onto, a fence placed, moved, put back and taken back in build mode, a table set on a rug and a chair turned, a house built and walked into, its roof faded and a chair set inside, crisp pixels, no pop-in at the edges), left, signed out (screenshots in build/client/)`,
+    `E2E passed: title screen and credits, link followed, island created once (asked twice), home after reload, island entered, walked on at 150 ms and 2 % loss (pebble picked once, a dropped connection resumed, toolbar and bag by keyboard, oak felled with the axe, a plot tilled, sown and watered, planks and a path made at the workbench, the path laid and taken back, prediction confirmed, a volume and the bag key changed in the settings and kept, a friend invited as a visitor who changed nothing, made a member then denied building alone (felt at once), and sent home when removed after a confirmation, the island extended south and walked onto, a fence placed, moved, put back and taken back in build mode, a table set on a rug and a chair turned, a house built and walked into, its roof faded and a chair set inside, the register of extensions read, crisp pixels, no pop-in at the edges), left, signed out (screenshots in build/client/)`,
   );
 } catch (error) {
   // The page as it was, and the server's side of the story (local test accounts only; the mail key is blanked).
