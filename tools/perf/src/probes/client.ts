@@ -310,6 +310,7 @@ async function initialDownload(
     await page.route('**/api/me', (route) => route.fulfill({ json: { signedIn: false } }));
     const files: { url: string; type: string; raw: number; compressed: number }[] = [];
     const pending: Promise<void>[] = [];
+    const unread: string[] = [];
     page.on('response', (response) => {
       if (response.url().includes('/api/')) return;
       pending.push(
@@ -322,16 +323,29 @@ async function initialDownload(
               : body.length;
             files.push({ url: new URL(response.url()).pathname, type, raw: body.length, compressed });
           },
-          () => undefined,
+          // A response not counted would make the download look lighter than it is: the probe says so.
+          (error: unknown) => void unread.push(`${new URL(response.url()).pathname}: ${String(error)}`),
         ),
       );
     });
+    // The sounds load behind the title screen, after it answers. "Network idle" alone does not wait for them:
+    // it is reached once and for all if the network rested half a second earlier (while the atlas decodes),
+    // and the sounds went uncounted. So every sound the index lists is awaited.
+    const audioIndex = page.waitForResponse((r) => new URL(r.url()).pathname === '/audio.json', { timeout: 30_000 });
     const started = performance.now();
     await page.goto(server.resolvedUrls?.local[0] ?? '');
     await page.waitForSelector(button('Jouer'), { state: 'attached', timeout: 30_000 });
     const ms = performance.now() - started;
-    await page.waitForLoadState('networkidle'); // the sounds and the made surf, loaded behind the title
+    const sounds = Object.keys(((await (await audioIndex).json()) as { sounds: Record<string, unknown> }).sounds);
+    const deadline = Date.now() + 30_000;
+    while (files.filter((f) => f.url.startsWith('/audio/')).length + unread.length < sounds.length) {
+      if (Date.now() > deadline) throw new Error(`initial download: not every one of the ${sounds.length} sounds came`);
+      await page.waitForTimeout(50);
+    }
+    await page.waitForLoadState('networkidle'); // and the made surf
     await Promise.all(pending);
+    if (unread.length > 0)
+      throw new Error(`initial download: ${unread.length} response(s) not read: ${unread.slice(0, 3).join('; ')}`);
     const mb = files.reduce((n, f) => n + f.compressed, 0) / 1048576;
     return { mb, files: files.sort((a, b) => b.compressed - a.compressed), ms };
   } finally {
