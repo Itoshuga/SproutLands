@@ -8,6 +8,7 @@ import {
   type ObjectThing,
   encodeLayer,
   footprintTiles,
+  type GroundDrop,
   houseDoorstep,
   INVENTORY_SLOTS,
   ISLAND_SCHEMA_VERSION,
@@ -23,6 +24,7 @@ import {
   type SoilTile,
   TERRAIN_LAYERS,
   type TerrainLayer,
+  TILE,
 } from '@cozy/shared';
 
 export const MAX_ISLAND = {
@@ -35,6 +37,11 @@ export const MAX_ISLAND = {
   stacksPerChest: 30,
   resources: 300,
   characters: 8,
+  /**
+   * Things lying on the ground (lot 4.9): as many as an island holds one by one (MAX_GROUND_DROPS), half of
+   * them about the arrival, where the camera starts, as if a forest had been felled there and left.
+   */
+  drops: 400,
 } as const;
 
 /** What the realistic island is built with: runs of fences and paths, signs, chests a third full of logs, a
@@ -45,6 +52,7 @@ export const PERF_PLACEABLES = {
   sign: 'object.sign',
   chest: 'object.chest',
   item: 'item.log',
+  ground: ['item.log', 'item.stick', 'item.stone'],
   house: 'object.house',
   furniture: [
     'object.chair.left',
@@ -177,7 +185,7 @@ export function fullInventory(seed: number): Record<string, unknown> {
  * since lot 3.4): 7 × 7 modules of land (4,900 tiles, three terrain layers), MAX_ISLAND.resources trees,
  * bushes, rocks and flowers, fields of tilled soil bearing MAX_ISLAND.crops crops (half of them watered, at
  * every stage), and lilies around it. A valid document: the real room loads it and the real client draws
- * it. Objects and chests are not in the schema yet; they will join it with their lots.
+ * it, with its placed objects, chests, house and furniture (phase 4) and what lies on its ground (lot 4.9).
  */
 export function maxIslandV1(
   catalog: PlacementCatalog,
@@ -191,6 +199,8 @@ export function maxIslandV1(
     sign?: string;
     chest?: string;
     item?: string;
+    /** Items lying on the ground (lot 4.9). */
+    ground?: readonly string[];
     house?: string;
     furniture?: readonly string[];
   } = {},
@@ -329,6 +339,19 @@ export function maxIslandV1(
   place(placeables.sign, 1, true, 100 - inHouse - outside);
   place(placeables.chest, 1, true, 50);
   for (let i = 0; i < outside; i++) place(single[Math.floor(next() * single.length)], 1, true, 1);
+  // Things lying on the ground (lot 4.9), on land, half within a dozen tiles of the arrival, ready long ago.
+  const drops: GroundDrop[] = [];
+  const ground = placeables.ground ?? [];
+  for (let i = 0; ground.length > 0 && drops.length < MAX_ISLAND.drops && i < 20_000; i++) {
+    const near = drops.length < MAX_ISLAND.drops / 2;
+    const tx = near ? spawn.x - Math.floor(next() * 24) : min + Math.floor(next() * span);
+    const ty = near ? spawn.y - 12 + Math.floor(next() * 24) : min + Math.floor(next() * span);
+    if (!final.isLand(tx, ty)) continue;
+    const item = ground[Math.floor(next() * ground.length)] ?? 'item.log';
+    const x = tx * TILE + 2 + Math.floor(next() * 12);
+    const y = ty * TILE + 2 + Math.floor(next() * 12);
+    drops.push({ id: `perf-g${drops.length + 1}`, item, qty: 1, x, y, readyAt: 0 });
+  }
   // Lilies on the water along the shore, within reach of the land.
   const decor: PlacedThing[] = [];
   for (let i = 0; i < 60; i++) {
@@ -358,7 +381,7 @@ export function maxIslandV1(
     crops,
     // The workbench of its starting module is given by the server when the island wakes, as for any island.
     objects,
-    drops: [],
+    drops,
   };
 }
 
@@ -417,5 +440,6 @@ export function withFreeSlot(
     objects: island.objects.filter(stands),
     soil: island.soil.filter(onGrass),
     crops: island.crops.filter(onGrass),
+    drops: island.drops.filter((d) => final.isLand(Math.floor(d.x / TILE), Math.floor(d.y / TILE))),
   };
 }

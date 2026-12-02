@@ -1,5 +1,11 @@
 import { loadContent, placementCatalog } from '@cozy/content';
-import { INVENTORY_SLOTS, IslandTerrain, RECENT_REQUESTS, validateIslandDocument } from '@cozy/shared';
+import {
+  INVENTORY_SLOTS,
+  IslandTerrain,
+  MAX_GROUND_DROPS,
+  RECENT_REQUESTS,
+  validateIslandDocument,
+} from '@cozy/shared';
 import { describe, expect, it } from 'vitest';
 import { fullInventory, MAX_ISLAND, maxIslandDocument, maxIslandV1, PERF_PLACEABLES } from '../src/max-island.ts';
 
@@ -46,6 +52,13 @@ describe('maxIslandV1', () => {
     expect(doc.objects.filter((o) => o.def === 'object.house')).toHaveLength(1);
     expect(doc.objects.filter((o) => o.id.startsWith('perf-h') && o.def !== 'object.house')).toHaveLength(8);
     expect(doc.objects.filter((o) => !o.id.startsWith('perf-h') && furniture.has(o.def)).length).toBe(41);
+    // What lies on the ground (lot 4.9): as many things as an island holds one by one, half about the arrival.
+    expect(doc.drops).toHaveLength(MAX_ISLAND.drops);
+    expect(MAX_ISLAND.drops).toBe(MAX_GROUND_DROPS);
+    const near = doc.drops.filter(
+      (d) => Math.abs(d.x / 16 - doc.spawn.x) <= 24 && Math.abs(d.y / 16 - doc.spawn.y) <= 12,
+    );
+    expect(near.length).toBeGreaterThanOrEqual(MAX_ISLAND.drops / 2);
   });
 
   it('is deterministic', () => {

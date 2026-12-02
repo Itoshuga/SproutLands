@@ -54,7 +54,7 @@ export async function startHarness(options: {
   /** Grace period of an empty room before it unloads. */
   readonly graceMs: number;
   /** Parts of the largest island left out, to tell their cost (profile-client.ts, lot 3.9). */
-  readonly without?: readonly ('crops' | 'objects')[];
+  readonly without?: readonly ('crops' | 'objects' | 'drops')[];
   /** Also an island one module short of the largest, its owner able to pay for that module (lot 4.3). */
   readonly growable?: boolean;
 }): Promise<Harness> {
@@ -83,6 +83,20 @@ export async function startHarness(options: {
     });
     return { accountId, characterId: created.characterId, characterName: name, islandId: created.islandId };
   };
+  const setBag = async (characterId: string, slots: readonly Slot[]): Promise<void> => {
+    await db
+      .updateTable('character_state')
+      .set({ inventory: JSON.stringify({ v: CHARACTER_DOCUMENT_VERSION, slots, recent: [] }) })
+      .where('character_id', '=', characterId)
+      .execute();
+  };
+  // The bags of those on the measured islands are full (of wheat, which never lies on the ground): 400 things
+  // stay on an island's ground only when nobody has room left to take them (lot 4.9). The probes then
+  // measure the ground as it lies, the same from one run to the next, and not a pickup spree that empties
+  // it as the bots walk (a passing burst, which would also count its messages in the bandwidth).
+  const wheat = content.items.get('item.wheat');
+  if (!wheat) throw new Error('content lacks item.wheat');
+  const fullBag: Slot[] = Array.from({ length: INVENTORY_SLOTS }, () => ({ item: wheat.id, qty: wheat.stackSize }));
 
   let child: ReturnType<typeof fork> | undefined;
   try {
@@ -95,14 +109,19 @@ export async function startHarness(options: {
         ...full,
         ...(without.has('crops') ? { crops: [], soil: [] } : {}),
         ...(without.has('objects') ? { objects: [] } : {}),
+        ...(without.has('drops') ? { drops: [] } : {}),
         contentVersion: content.contentVersion,
       };
       const owner = await account(`Hôte ${i + 1}`, document);
+      await setBag(owner.characterId, fullBag);
       const visitors: PerfAccount[] = [];
       for (let v = 0; v < options.visitorsPerIsland; v++) {
-        visitors.push(
-          await account(`Bot ${i + 1}-${v + 1}`, createIslandDocument(start, content.contentVersion, randomUUID)),
+        const visitor = await account(
+          `Bot ${i + 1}-${v + 1}`,
+          createIslandDocument(start, content.contentVersion, randomUUID),
         );
+        await setBag(visitor.characterId, fullBag);
+        visitors.push(visitor);
       }
       islands.push({ islandId: owner.islandId, islandName: `Île Hôte ${i + 1}`, document, owner, visitors });
     }
@@ -123,11 +142,7 @@ export async function startHarness(options: {
         for (let left = stack.qty; left > 0; left -= size)
           slots[at++] = { item: stack.item, qty: Math.min(size, left) };
       }
-      await db
-        .updateTable('character_state')
-        .set({ inventory: JSON.stringify({ v: CHARACTER_DOCUMENT_VERSION, slots, recent: [] }) })
-        .where('character_id', '=', owner.characterId)
-        .execute();
+      await setBag(owner.characterId, slots);
       growable = { islandId: owner.islandId, islandName: 'Île Bâtisseuse', document, owner, visitors: [] };
     }
 

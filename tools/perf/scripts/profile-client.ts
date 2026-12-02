@@ -1,4 +1,4 @@
-// `pnpm --filter @cozy/perf profile [software|hardware] [width]x[height] [--without crops,objects] [--cpu N]`: a CPU
+// `pnpm --filter @cozy/perf profile [software|hardware] [width]x[height] [--without crops,objects,drops] [--cpu N]`: a CPU
 // profile of the real game client in the conditions of the client probe (the largest island, seven bots
 // walking, the player walking around), to find where the frame's work goes when a budget is exceeded (lot
 // 3.9). Prints the frame times over 10 s, then the functions that take the most time on the page's main
@@ -17,7 +17,7 @@ const option = (name: string): string | undefined => {
   const at = args.indexOf(name);
   return at >= 0 ? args[at + 1] : undefined;
 };
-const without = (option('--without')?.split(',') ?? []) as ('crops' | 'objects')[];
+const without = (option('--without')?.split(',') ?? []) as ('crops' | 'objects' | 'drops')[];
 const cpu = Number(option('--cpu') ?? 1);
 const [mode = 'software', size = '1920x1080'] = args.filter(
   (arg, i) => !arg.startsWith('--') && !args[i - 1]?.startsWith('--'),
