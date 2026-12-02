@@ -21,6 +21,31 @@ async function play(on: Page): Promise<void> {
   await on.keyboard.press('Enter');
 }
 
+/**
+ * Test data: puts items in a character's bag, straight in the database (the character must not be on an
+ * island: its room would write over it). Run by the server's package, which holds the database client.
+ */
+async function giveItems(characterId: string, stacks: readonly { item: string; qty: number }[]): Promise<void> {
+  const script = `
+    import { createDatabase } from '@cozy/persistence';
+    const [id, given] = [process.argv[1], JSON.parse(process.argv[2])];
+    const db = createDatabase(process.env.DATABASE_URL);
+    const row = await db.selectFrom('character_state').select('inventory').where('character_id', '=', id).executeTakeFirstOrThrow();
+    const doc = row.inventory;
+    const slots = [...doc.slots];
+    for (const stack of given) slots[slots.findIndex((s) => s === null)] = stack;
+    await db.updateTable('character_state').set({ inventory: JSON.stringify({ ...doc, slots }) }).where('character_id', '=', id).execute();
+    await db.destroy();`;
+  await new Promise<void>((resolve, reject) => {
+    const child = spawn(
+      process.execPath,
+      ['--env-file-if-exists=../../.env', '--input-type=module', '-e', script, characterId, JSON.stringify(stacks)],
+      { cwd: `${root}apps/server`, stdio: ['ignore', 'inherit', 'inherit'] },
+    );
+    child.on('exit', (code) => (code === 0 ? resolve() : reject(new Error(`giveItems exited with ${code}`))));
+  });
+}
+
 const freePort = (): Promise<number> =>
   new Promise((resolve) => {
     const probe = createNetServer().listen(0, '127.0.0.1', () => {
@@ -239,6 +264,7 @@ try {
     readonly selected: number;
     readonly crafts: number;
     readonly objects: readonly { def: string; x: number; y: number }[];
+    readonly modules: readonly string[];
     readonly field: {
       soil: readonly { x: number; y: number; watered: boolean }[];
       crops: readonly { def: string; x: number; y: number; stage: number }[];
@@ -660,6 +686,64 @@ try {
   await page.keyboard.press('Enter');
   await page.waitForSelector('#a11y button:not([hidden]):text("Entrer sur l’île")');
 
+  // Extending the island (phase 4). The first extension costs more than a short scenario can gather: once
+  // the player has left (their bag saved and released), logs and stones are put in it straight in the
+  // database, as test data. Back on the island: the game menu, "Agrandir l'île", the place nearest the
+  // player (south of the arrival) shown half seen with its cost, a question, and the new land for good;
+  // the player then walks onto it (the client's and the server's collisions both know it).
+  const owner = (await page.evaluate(() => fetch('/api/me').then((r) => r.json() as Promise<unknown>))) as {
+    player: { characterId: string };
+  };
+  await giveItems(owner.player.characterId, [
+    { item: 'item.log', qty: 40 },
+    { item: 'item.stone', qty: 20 },
+  ]);
+  await page.focus('#a11y button:not([hidden]):text("Entrer sur l’île")');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('#a11y button:not([hidden]):text("Menu")', { timeout: 15_000 });
+  await poll('the character back', async () => ((await probe()).predicted ? true : undefined));
+  const modulesBefore = (await actions()).modules;
+  await page.keyboard.press('Escape');
+  await page.focus('#a11y button:not([hidden]):text("Agrandir l’île")');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('#a11y p[role="status"]:text("Emplacement")', { state: 'attached' });
+  await page.waitForTimeout(700); // the camera glides to the place
+  await page.screenshot({ path: `${outDir}/11-extension-plan.png` });
+  await page.focus('#a11y button:not([hidden]):text-is("Agrandir")');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('#a11y h2:text("Agrandir l’île ici ?")');
+  await page.focus('#a11y button:not([hidden]):text-is("Oui, agrandir")');
+  await page.keyboard.press('Enter');
+  const grown = await poll('the new module', async () => {
+    const a = await actions();
+    return a.modules.length === modulesBefore.length + 1 ? a : undefined;
+  });
+  const added = grown.modules.filter((key) => !modulesBefore.includes(key));
+  if (added.join() !== '0,1') throw new Error(`the island should have grown south of the arrival: ${added.join()}`);
+  // Answered (once saved): the panel goes, the camera stays on the new land while it appears, then returns.
+  await page.waitForSelector('#a11y p[role="status"]:text("Emplacement")', { state: 'detached', timeout: 10_000 });
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: `${outDir}/12-extended.png` });
+  await page.waitForTimeout(1200);
+  await page.keyboard.down('KeyS');
+  await page.waitForTimeout(2500);
+  await page.keyboard.up('KeyS');
+  const onNewLand = await poll('the server to confirm the walk', async () => {
+    const p = await probe();
+    const same = p.predicted && p.server && p.predicted.x === p.server.x && p.predicted.y === p.server.y;
+    return p.pending === 0 && same ? p : undefined;
+  }).catch(async (error: unknown) => {
+    console.error(JSON.stringify({ presence: await probe(), modules: (await actions()).modules, errors }));
+    throw error;
+  });
+  if ((onNewLand.predicted?.y ?? 0) <= 10 * 16 * 16)
+    throw new Error(`the player should walk onto the new land: ${JSON.stringify(onNewLand.predicted)}`);
+  await page.screenshot({ path: `${outDir}/13-on-new-land.png` });
+  await page.keyboard.press('Escape');
+  await page.focus('#a11y button:not([hidden]):text("Quitter l’île")');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('#a11y button:not([hidden]):text("Entrer sur l’île")');
+
   // Keyboard path through the semantic layer: Tab to the button, Enter to sign out.
   await page.focus('#a11y button:not([hidden]):text("Se déconnecter")');
   await page.keyboard.press('Enter');
@@ -671,7 +755,7 @@ try {
 
   if (errors.length > 0) throw new Error(`Browser errors:\n  - ${errors.join('\n  - ')}`);
   console.log(
-    `E2E passed: title screen and credits, link followed, island created once (asked twice), home after reload, island entered, walked on at 150 ms and 2 % loss (pebble picked once, a dropped connection resumed, toolbar and bag by keyboard, oak felled with the axe, a plot tilled, sown and watered, planks and a path made at the workbench, the path laid and taken back, prediction confirmed, a volume and the bag key changed in the settings and kept, a friend invited as a visitor who changed nothing and was sent home when removed after a confirmation, crisp pixels, no pop-in at the edges), left, signed out (screenshots in build/client/)`,
+    `E2E passed: title screen and credits, link followed, island created once (asked twice), home after reload, island entered, walked on at 150 ms and 2 % loss (pebble picked once, a dropped connection resumed, toolbar and bag by keyboard, oak felled with the axe, a plot tilled, sown and watered, planks and a path made at the workbench, the path laid and taken back, prediction confirmed, a volume and the bag key changed in the settings and kept, a friend invited as a visitor who changed nothing and was sent home when removed after a confirmation, the island extended south and walked onto, crisp pixels, no pop-in at the edges), left, signed out (screenshots in build/client/)`,
   );
 } catch (error) {
   // The page as it was, and the server's side of the story (local test accounts only; the mail key is blanked).

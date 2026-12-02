@@ -4,6 +4,9 @@ import {
   can,
   type ChestMoveRequest,
   type CraftRequest,
+  type ExtendRequest,
+  type IslandDocument,
+  type IslandShapeMessage,
   type RoleMessage,
   type Slot,
   type UseRequest,
@@ -30,6 +33,7 @@ import { Footsteps, type GroundState } from '../world/footsteps.ts';
 import { Presence } from '../world/presence.ts';
 import type { ShownResource } from '../world/resources.ts';
 import { accessMenu } from './access.ts';
+import { ExtensionPlanner } from './extension-planner.ts';
 import { currentMenu, type Game, hideMenu, openSettings, show, showIsland } from './screen.ts';
 
 export interface VisitExits {
@@ -66,6 +70,7 @@ export async function enterIsland(
     bag?: BagPanel;
     workbench?: WorkbenchPanel;
     chest?: ChestPanel;
+    planner?: ExtensionPlanner;
     menuButton?: Button;
     settings?: SettingsPanel | undefined;
     /** Forgets the game menu and what it opened (the connection dropped: the lost panel replaces them). */
@@ -81,11 +86,13 @@ export async function enterIsland(
       resources?: readonly ShownResource[];
       farm?: { soil: readonly ShownSoil[]; crops: readonly ShownCrop[] };
       objects?: readonly ShownObject[];
+      shape?: IslandShapeMessage;
       slots?: readonly Slot[];
     };
     leave: () => Promise<void>;
     use: (request: UseRequest) => void;
     craft: (request: CraftRequest) => void;
+    extend: (request: ExtendRequest) => void;
     chestMove: (request: ChestMoveRequest) => void;
     ended: boolean;
   } = {
@@ -93,6 +100,7 @@ export async function enterIsland(
     leave: () => Promise.resolve(),
     use: () => undefined,
     craft: () => undefined,
+    extend: () => undefined,
     chestMove: () => undefined,
     ended: false,
   };
@@ -103,6 +111,7 @@ export async function enterIsland(
     visit.bag?.destroy();
     visit.workbench?.destroy();
     visit.chest?.destroy();
+    visit.planner?.destroy();
     visit.presence?.destroy();
     visit.menuButton?.destroy();
     visit.settings?.destroy();
@@ -135,6 +144,13 @@ export async function enterIsland(
     onInventory(slots) {
       visit.latest = { ...visit.latest, slots };
       visit.actions?.setSlots(slots);
+      visit.planner?.refreshInventory();
+    },
+    onShape(message) {
+      // The island grew (phase 4): its land, shores, decor, collisions, and the places it may still grow.
+      visit.latest = { ...visit.latest, shape: message };
+      visit.actions?.setShape(message.modules, message.decor);
+      visit.planner?.reshape();
     },
     onRole(message) {
       visit.role = message;
@@ -145,6 +161,7 @@ export async function enterIsland(
       visit.actions?.chestContents(message);
     },
     onUseResult(result) {
+      if (visit.planner?.result(result)) return; // an extension's answer
       visit.actions?.result(result);
     },
     onReconnecting() {
@@ -169,6 +186,8 @@ export async function enterIsland(
       for (const request of visit.actions?.unanswered() ?? []) visit.use(request);
       for (const request of visit.actions?.unansweredCrafts() ?? []) visit.craft(request);
       for (const request of visit.actions?.unansweredChestMoves() ?? []) visit.chestMove(request);
+      const extension = visit.planner?.unanswered();
+      if (extension) visit.extend(extension);
     },
     onLost(reason) {
       if (reason !== 'signed-out') return end(t(FAILURES[reason]));
@@ -185,6 +204,7 @@ export async function enterIsland(
   visit.leave = () => session.leave();
   visit.use = (request) => session.use(request);
   visit.craft = (request) => session.craft(request);
+  visit.extend = (request) => session.extend(request);
   visit.chestMove = (request) => session.chestMove(request);
   hideMenu();
   showIsland(game, session.island);
@@ -194,18 +214,21 @@ export async function enterIsland(
   visit.presence.sync(visit.latest.characters, visit.latest.mine);
   const presence = visit.presence;
   // Footsteps (lot 3.8), on the ground the server shows: tilled soil, objects walked on, the terrain.
+  // The island as the client knows it now (grown by extensions): its terrain decides the surface.
+  const islandNow = (): IslandDocument => visit.actions?.island ?? session.island;
   let ground: GroundState = { island: session.island, soil: new Set(), underfoot: new Map() };
   let groundOf: readonly unknown[] = [];
   const groundNow = (): GroundState => {
     const { farm, objects } = visit.latest;
-    if (groundOf[0] !== farm || groundOf[1] !== objects) {
-      groundOf = [farm, objects];
+    const now = islandNow();
+    if (groundOf[0] !== farm || groundOf[1] !== objects || groundOf[2] !== now.modules) {
+      groundOf = [farm, objects, now.modules];
       const underfoot = new Map<string, Surface>();
       for (const object of objects ?? []) {
         const surface = game.content.objects.get(object.def)?.surface;
         if (surface) underfoot.set(`${object.x},${object.y}`, surface);
       }
-      ground = { island: session.island, soil: new Set(farm?.soil.map((s) => `${s.x},${s.y}`)), underfoot };
+      ground = { island: now, soil: new Set(farm?.soil.map((s) => `${s.x},${s.y}`)), underfoot };
     }
     return ground;
   };
@@ -337,7 +360,7 @@ export async function enterIsland(
   if (visit.latest.slots) actions.setSlots(visit.latest.slots);
   // The game menu (lot 3.8): resume, settings, access (codes and members, lot 3.7, for who may invite or
   // manage), leave. The game keeps running behind it: the island is shared, nothing is paused but the player.
-  let overlay: 'menu' | 'access' | 'settings' | undefined;
+  let overlay: 'menu' | 'access' | 'settings' | 'extend' | undefined;
   let gameMenu: MenuPanel | undefined;
   const resume = (): void => {
     overlay = undefined;
@@ -350,7 +373,7 @@ export async function enterIsland(
     game.sounds.play('sfx.bip.1', { bus: 'ui', volume: 0.5, vary: -200 });
   };
   const openGameMenu = (): void => {
-    if (bag.isOpen || workbench.isOpen || chest.isOpen || visit.ended) return;
+    if (bag.isOpen || workbench.isOpen || chest.isOpen || visit.planner?.busy || visit.ended) return;
     const permissions = visit.role?.permissions ?? 0;
     presence.paused = true;
     overlay = 'menu';
@@ -380,6 +403,19 @@ export async function enterIsland(
               },
             ]
           : []),
+        ...(can(permissions, 'manage')
+          ? [
+              {
+                label: t('menu.extend'),
+                action: () => {
+                  hideMenu();
+                  gameMenu = undefined;
+                  overlay = 'extend';
+                  planner.open();
+                },
+              },
+            ]
+          : []),
         { label: t('menu.leave'), action: () => void session.leave().then(() => end()) },
       ],
     });
@@ -390,6 +426,17 @@ export async function enterIsland(
     overlay = undefined;
     gameMenu = undefined;
   };
+  // Extensions (phase 4): planned from the game menu, for who may manage the island.
+  const planner = new ExtensionPlanner(
+    game,
+    presence,
+    actions,
+    island.islandId,
+    (request) => visit.extend(request),
+    resume,
+  );
+  visit.planner = planner;
+  if (visit.latest.shape) actions.setShape(visit.latest.shape.modules, visit.latest.shape.decor);
   const menuButton = new Button(game.assets, t('menu.button'), 70, () => {
     if (overlay === 'menu') closeGameMenu();
     else if (!currentMenu()) openGameMenu();

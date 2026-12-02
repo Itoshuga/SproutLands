@@ -27,6 +27,10 @@ import {
   type ChestContentsMessage,
   type ChestMoveRequest,
   ROLE_MESSAGE,
+  ISLAND_SHAPE_MESSAGE,
+  type IslandShapeMessage,
+  EXTEND_MESSAGE,
+  type ExtendRequest,
   type RoleMessage,
   MOVE_MESSAGE,
   type MoveItemsRequest,
@@ -69,6 +73,8 @@ export interface IslandSessionEvents {
   onObjects(objects: readonly ShownObject[]): void;
   /** What a chest the player opened holds (null: gone, or out of reach). */
   onChestContents(message: ChestContentsMessage): void;
+  /** The island's new shape, once a module was added (phase 4). */
+  onShape(message: IslandShapeMessage): void;
   /** The player's role and permissions here, on arrival and when they change (lot 3.7). */
   onRole(message: RoleMessage): void;
   /** The player's own slots, after joining and after each change. */
@@ -92,6 +98,8 @@ export interface IslandSession {
   /** Moves items between two slots of the player's inventory. */
   moveItems(request: MoveItemsRequest): void;
   craft(request: CraftRequest): void;
+  /** Asks to extend the island (phase 4); the result comes with the other results. */
+  extend(request: ExtendRequest): void;
   chestOpen(chest: string): void;
   chestClose(chest: string): void;
   chestMove(request: ChestMoveRequest): void;
@@ -274,6 +282,7 @@ export async function joinIsland(
       receive(() => events.onInventory(message.slots)),
     );
     current.onMessage(RESULT_MESSAGE, (message: ResultMessage) => receive(() => events.onUseResult(message)));
+    current.onMessage(ISLAND_SHAPE_MESSAGE, (message: IslandShapeMessage) => receive(() => events.onShape(message)));
     current.onMessage(CHEST_CONTENTS_MESSAGE, (message: ChestContentsMessage) =>
       receive(() => events.onChestContents(message)),
     );
@@ -325,6 +334,9 @@ export async function joinIsland(
     },
     craft(request) {
       transmit(() => room.send(CRAFT_MESSAGE, request));
+    },
+    extend(request) {
+      transmit(() => room.send(EXTEND_MESSAGE, request));
     },
     chestOpen(chest) {
       transmit(() => room.send(CHEST_OPEN_MESSAGE, { chest }));
