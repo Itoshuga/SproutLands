@@ -8,9 +8,7 @@
 //   old connection's window closing later never takes the character from it (it used to leave a ghost);
 // - a restart and a cold island: the server stops cleanly, the island unloads, a new process wakes it hours
 //   later (its clock runs ahead): everything is as it was, and the crops grew by the server's clock.
-import { type ChildProcess, fork } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { fileURLToPath } from 'node:url';
 import { Client, type Room } from '@colyseus/sdk';
 import { loadContent } from '@cozy/content';
 import {
@@ -45,7 +43,7 @@ import {
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { RoomTimings } from '../src/game/game-server.ts';
-import type { ProcessReply, ProcessRequest } from './support/game-process.ts';
+import { type Host, Hosts } from './support/hosts.ts';
 
 const DATABASE_URL = process.env['DATABASE_URL'];
 const content = loadContent();
@@ -62,17 +60,6 @@ const until = async <T>(what: string, probe: () => T | undefined | Promise<T | u
 
 /** Short timings: a checkpoint every 200 ms, a lease of 1.5 s (a dead process lets go of it quickly). */
 const TIMINGS: RoomTimings = { checkpointMs: 200, leaseTtlMs: 1500, graceMs: 400, reconnectSeconds: 1 };
-
-interface Host {
-  readonly endpoint: string;
-  /** What the process wrote to its error output, line by line. */
-  readonly logs: string[];
-  rooms(): Promise<number>;
-  /** A clean stop: final checkpoints, leases released. */
-  close(): Promise<void>;
-  /** A crash: the process is killed outright. */
-  kill(): Promise<void>;
-}
 
 interface ResourceView {
   readonly def: string;
@@ -97,7 +84,8 @@ describe.skipIf(!DATABASE_URL)('robustness of the slice, with game server proces
   let db: Db;
   let admin: Db;
   let schema = '';
-  const children = new Set<ChildProcess>();
+  let hosts: Hosts;
+  const startHost = (holderId: string, clockOffsetMs = 0): Promise<Host> => hosts.start(holderId, clockOffsetMs);
 
   async function newPlayer(name: string): Promise<{ accountId: string; characterId: string; islandId: string }> {
     const accountId = randomUUID();
@@ -112,47 +100,6 @@ describe.skipIf(!DATABASE_URL)('robustness of the slice, with game server proces
       versions: { schemaVersion: ISLAND_SCHEMA_VERSION, contentVersion: content.contentVersion },
     });
     return { accountId, characterId: created.characterId, islandId: created.islandId };
-  }
-
-  async function startHost(holderId: string, clockOffsetMs = 0): Promise<Host> {
-    const child = fork(fileURLToPath(new URL('./support/game-process.ts', import.meta.url)), {
-      stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
-    });
-    children.add(child);
-    const logs: string[] = [];
-    child.stderr?.setEncoding('utf8');
-    child.stderr?.on('data', (text: string) => logs.push(...text.split(/\r?\n/).filter((line) => line.trim())));
-    const exited = new Promise<void>((resolve) => child.once('exit', () => resolve()));
-    const ask = <T extends ProcessReply['type']>(request: ProcessRequest, expected: T) =>
-      new Promise<Extract<ProcessReply, { type: T }>>((resolve, reject) => {
-        const listener = (message: ProcessReply): void => {
-          if (message.type === 'error') reject(new Error(message.message));
-          else if (message.type === expected) resolve(message as Extract<ProcessReply, { type: T }>);
-          else return;
-          child.off('message', listener);
-        };
-        child.on('message', listener);
-        child.send(request);
-      });
-    const started = await ask(
-      { type: 'start', databaseUrl: DATABASE_URL ?? '', schema, holderId, timings: TIMINGS, clockOffsetMs },
-      'started',
-    );
-    return {
-      endpoint: `http://127.0.0.1:${started.port}`,
-      logs,
-      rooms: async () => (await ask({ type: 'rooms' }, 'rooms')).count,
-      close: async () => {
-        await ask({ type: 'close' }, 'closed');
-        await exited;
-        children.delete(child);
-      },
-      kill: async () => {
-        child.kill('SIGKILL');
-        await exited;
-        children.delete(child);
-      },
-    };
   }
 
   /** Enters an island with a fresh ticket; a new process takes it once a dead one's lease expires. */
@@ -225,9 +172,10 @@ describe.skipIf(!DATABASE_URL)('robustness of the slice, with game server proces
     await sql`CREATE SCHEMA ${sql.id(schema)}`.execute(admin);
     db = createDatabase(DATABASE_URL ?? '', schema);
     await migrateToLatest(db, schema);
+    hosts = new Hosts(DATABASE_URL ?? '', schema, TIMINGS);
   });
   afterAll(async () => {
-    for (const child of children) child.kill('SIGKILL');
+    hosts.killAll();
     await db.destroy();
     await admin.destroy();
   });
