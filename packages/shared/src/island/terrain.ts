@@ -64,46 +64,93 @@ export function parseModuleKey(key: string): { mx: number; my: number } | null {
   return match ? { mx: Number(match[1]), my: Number(match[2]) } : null;
 }
 
-/** Decoded terrain of a whole island, for lookups by global tile. */
-export class IslandTerrain {
-  readonly #cells = new Map<string, number>(); // tile key -> bit per layer
+type ModuleTerrain = Readonly<Record<TerrainLayer, string>>;
 
-  constructor(modules: Readonly<Record<string, { readonly terrain: Readonly<Record<TerrainLayer, string>> }>>) {
+/** The bit of each layer in a tile's byte. */
+const LAYER_BIT: Readonly<Record<TerrainLayer, number>> = Object.fromEntries(
+  TERRAIN_LAYERS.map((layer, bit) => [layer, 1 << bit]),
+) as Record<TerrainLayer, number>;
+
+/** A module's number, for lookups without building text (modules lie well within ±32767). */
+const slotOf = (mx: number, my: number): number => mx * 0x10000 + my;
+
+interface DecodedModule {
+  readonly mx: number;
+  readonly my: number;
+  readonly source: ModuleTerrain;
+  /** One byte per tile, row by row: a bit per layer. */
+  readonly cells: Uint8Array;
+}
+
+/**
+ * Decoded terrain of a whole island, for lookups by global tile: per module, a byte per tile (a bit per
+ * layer), found by the module's number. Lookups are what the autotiles, the foam, the collisions and the
+ * checks do by the hundred thousand on the largest island: they build no text (lot 4.3). Built again after
+ * a change (an extension), it reuses the modules of the previous terrain whose layers are the same.
+ */
+export class IslandTerrain {
+  readonly #modules = new Map<number, DecodedModule>();
+
+  constructor(modules: Readonly<Record<string, { readonly terrain: ModuleTerrain }>>, previous?: IslandTerrain) {
     for (const [key, module] of Object.entries(modules)) {
       const origin = parseModuleKey(key);
       if (!origin) throw new Error(`invalid module key "${key}"`);
-      TERRAIN_LAYERS.forEach((layer, bit) => {
+      const { mx, my } = origin;
+      if (Math.abs(mx) > 0x7fff || Math.abs(my) > 0x7fff) throw new Error(`module ${key} out of range`);
+      const slot = slotOf(mx, my);
+      const known = previous ? previous.#modules.get(slot) : undefined;
+      if (known && TERRAIN_LAYERS.every((layer) => known.source[layer] === module.terrain[layer])) {
+        this.#modules.set(slot, known); // never written after construction: shared safely
+        continue;
+      }
+      const cells = new Uint8Array(MODULE_SIZE * MODULE_SIZE);
+      for (const layer of TERRAIN_LAYERS) {
+        const bit = LAYER_BIT[layer];
         decodeLayer(module.terrain[layer]).forEach((on, i) => {
-          if (!on) return;
-          const tile = `${origin.mx * MODULE_SIZE + (i % MODULE_SIZE)},${origin.my * MODULE_SIZE + Math.floor(i / MODULE_SIZE)}`;
-          this.#cells.set(tile, (this.#cells.get(tile) ?? 0) | (1 << bit));
+          if (on) cells[i] = (cells[i] ?? 0) | bit;
         });
-      });
+      }
+      this.#modules.set(slot, { mx, my, source: module.terrain, cells });
     }
   }
 
   has(layer: TerrainLayer, x: number, y: number): boolean {
-    return (((this.#cells.get(`${x},${y}`) ?? 0) >> TERRAIN_LAYERS.indexOf(layer)) & 1) === 1;
+    const mx = Math.floor(x / MODULE_SIZE);
+    const my = Math.floor(y / MODULE_SIZE);
+    const module = this.#modules.get(slotOf(mx, my));
+    if (!module) return false;
+    return (
+      ((module.cells[(y - my * MODULE_SIZE) * MODULE_SIZE + (x - mx * MODULE_SIZE)] ?? 0) & LAYER_BIT[layer]) !== 0
+    );
   }
 
   isLand(x: number, y: number): boolean {
     return this.has('ground', x, y);
   }
 
-  /** Every tile that holds at least one layer. */
-  *tiles(): Generator<{ x: number; y: number }> {
-    for (const key of this.#cells.keys()) {
-      const [x = 0, y = 0] = key.split(',').map(Number);
-      yield { x, y };
-    }
+  /** Every tile that holds at least one layer (of the modules listed, "mx,my", when given). */
+  *tiles(modules?: ReadonlySet<string>): Generator<{ x: number; y: number }> {
+    yield* this.#where(0xff, modules);
   }
 
-  /** Every land tile. */
-  *landTiles(): Generator<{ x: number; y: number }> {
-    for (const [key, bits] of this.#cells) {
-      if ((bits & 1) === 0) continue;
-      const [x = 0, y = 0] = key.split(',').map(Number);
-      yield { x, y };
+  /** Every land tile (of the modules listed, when given). */
+  *landTiles(modules?: ReadonlySet<string>): Generator<{ x: number; y: number }> {
+    yield* this.#where(LAYER_BIT.ground, modules);
+  }
+
+  *#where(bits: number, only?: ReadonlySet<string>): Generator<{ x: number; y: number }> {
+    const chosen = only
+      ? [...only].flatMap((key) => {
+          const at = parseModuleKey(key);
+          const module = at ? this.#modules.get(slotOf(at.mx, at.my)) : undefined;
+          return module ? [module] : [];
+        })
+      : this.#modules.values();
+    for (const { mx, my, cells } of chosen) {
+      for (let i = 0; i < cells.length; i++) {
+        if (((cells[i] ?? 0) & bits) === 0) continue;
+        yield { x: mx * MODULE_SIZE + (i % MODULE_SIZE), y: my * MODULE_SIZE + Math.floor(i / MODULE_SIZE) };
+      }
     }
   }
 }

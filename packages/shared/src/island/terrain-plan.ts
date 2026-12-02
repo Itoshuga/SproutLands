@@ -23,9 +23,17 @@ function tileHash(x: number, y: number, salt: number): number {
 /** Share of full tiles drawn with a decorative variant (tufts, flowers, moss). */
 export const VARIANT_SHARE = 0.18;
 
-export function planTerrain(terrain: IslandTerrain, tables: Readonly<Record<TerrainLayer, BlobTable>>): TerrainTile[] {
+/**
+ * The tiles to draw, bottom layer first, row by row. `modules` ("mx,my") limits the plan to their tiles
+ * (around an extension, lot 4.3): their frames still look at the whole island around them.
+ */
+export function planTerrain(
+  terrain: IslandTerrain,
+  tables: Readonly<Record<TerrainLayer, BlobTable>>,
+  modules?: ReadonlySet<string>,
+): TerrainTile[] {
   const tiles: TerrainTile[] = [];
-  const all = [...terrain.tiles()].sort((a, b) => a.y - b.y || a.x - b.x);
+  const all = [...terrain.tiles(modules)].sort((a, b) => a.y - b.y || a.x - b.x);
   TERRAIN_LAYERS.forEach((layer, salt) => {
     const filled = (x: number, y: number): boolean => terrain.has(layer, x, y);
     for (const { x, y } of all) {

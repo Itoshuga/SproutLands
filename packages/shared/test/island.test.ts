@@ -84,6 +84,39 @@ describe('terrain encoding', () => {
       false,
     ]);
   });
+
+  it('agrees with the layers tile by tile, in every quarter, and lists each tile once', () => {
+    const terrain = encodeTemplateTerrain(START);
+    const keys = ['0,0', '-1,0', '0,-1', '-1,-1', '3,-3', '-3,3'];
+    const map = new IslandTerrain(Object.fromEntries(keys.map((key) => [key, { terrain }])));
+    const ground = decodeLayer(terrain.ground);
+    const grass = decodeLayer(terrain.grass);
+    for (const key of keys) {
+      const { mx, my } = parseModuleKey(key) ?? { mx: 0, my: 0 };
+      for (let i = 0; i < 100; i++) {
+        const [x, y] = [mx * 10 + (i % 10), my * 10 + Math.floor(i / 10)];
+        expect([map.isLand(x, y), map.has('grass', x, y)]).toEqual([ground[i], grass[i]]);
+      }
+    }
+    expect(map.isLand(2 * 10, 0)).toBe(false); // no module there
+    const land = [...map.landTiles()].map((t) => `${t.x},${t.y}`);
+    expect(new Set(land).size).toBe(land.length);
+    expect(land).toHaveLength(keys.length * ground.filter(Boolean).length);
+  });
+
+  it('reuses the modules of a previous terrain that did not change, and reads the ones that did', () => {
+    const terrain = encodeTemplateTerrain(START);
+    const before = new IslandTerrain({ '0,0': { terrain } });
+    const bare = { ...terrain, grass: encodeLayer(Array.from({ length: 100 }, () => false)) };
+    const after = new IslandTerrain({ '0,0': { terrain: bare }, '0,1': { terrain } }, before);
+    expect([before.has('grass', 4, 4), after.has('grass', 4, 4), after.has('grass', 4, 14)]).toEqual([
+      true,
+      false,
+      true,
+    ]);
+    const again = new IslandTerrain({ '0,0': { terrain }, '0,1': { terrain } }, after);
+    expect(again.has('grass', 4, 4)).toBe(true);
+  });
 });
 
 describe('validateIslandDocument', () => {
