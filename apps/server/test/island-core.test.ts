@@ -897,6 +897,59 @@ describe.skipIf(!DATABASE_URL)('island room core on PostgreSQL', () => {
         await core.close();
       });
 
+      it('lets eight players share the house, some inside and some out, each walking freely (lot 4.6)', async () => {
+        const zoe = await newPlayer('Zoé');
+        await giveSlots(zoe.characterId, ...enough(), { item: 'item.house', qty: 1 });
+        let now = T0;
+        const core = await IslandCore.open(db, zoe.islandId, { ...options('room'), clock: () => now });
+        const bodies = [await core.join(zoe.characterId, 'Zoé')];
+        expect(core.extend(zoe.characterId, extendRequest(0, 1)).outcome).toBe('extended');
+        standOn(core, zoe.characterId, 6, 19);
+        now += 500;
+        const placed = core.build(zoe.characterId, {
+          id: `build-${randomUUID()}`,
+          kind: 'place',
+          item: 'item.house',
+          x: 4,
+          y: 18,
+        });
+        expect(placed.outcome).toBe('placed');
+        const ids = [zoe.characterId];
+        for (let i = 1; i < MAX_PLAYERS; i++) {
+          const friend = await newPlayer(`Ami ${i}`);
+          bodies.push(await core.join(friend.characterId, `Ami ${i}`, ROLE_PERMISSIONS.member));
+          ids.push(friend.characterId);
+        }
+        let seq = 0;
+        const walk = (who: string, dx: -1 | 0 | 1, dy: -1 | 0 | 1, steps: number): void => {
+          for (let i = 0; i < steps; i++) core.move(who, { seq: ++seq, dx, dy, run: false }, (now += MOVEMENT.stepMs));
+        };
+        const tile = (body: { x: number; y: number }) => ({
+          x: Math.floor(body.x / (16 * SUBPIXELS)),
+          y: Math.floor((body.y - 1) / (16 * SUBPIXELS)),
+        });
+        // All eight in through the door, one after the other; then four walk out again, two of those inside
+        // go to the left wall, two to the right.
+        for (const id of ids) {
+          standOn(core, id, 6, 19);
+          walk(id, 0, -1, 200);
+        }
+        expect(bodies.map((b) => tile(b))).toEqual(Array.from({ length: MAX_PLAYERS }, () => ({ x: 6, y: 15 })));
+        ids.slice(4).forEach((id) => walk(id, 0, 1, 200));
+        ids.slice(0, 2).forEach((id) => walk(id, -1, 0, 200));
+        ids.slice(2, 4).forEach((id) => walk(id, 1, 0, 200));
+        expect(bodies.map((b) => tile(b))).toEqual([
+          { x: 4, y: 15 },
+          { x: 4, y: 15 },
+          { x: 8, y: 15 },
+          { x: 8, y: 15 },
+          ...Array.from({ length: 4 }, () => ({ x: 6, y: 19 })), // out on the doorstep, stopped by the shore
+        ]);
+        for (const body of bodies) expect(collides(core.collisions, body.x, body.y)).toBe(false);
+        expect(core.players.size).toBe(MAX_PLAYERS); // nobody left the room going in or out
+        await core.close();
+      });
+
       it('refuses an extension the bag cannot pay, taking nothing', async () => {
         const zoe = await newPlayer('Zoé');
         await giveSlots(zoe.characterId, { item: 'item.log', qty: 3 });
