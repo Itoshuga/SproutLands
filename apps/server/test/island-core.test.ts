@@ -850,6 +850,53 @@ describe.skipIf(!DATABASE_URL)('island room core on PostgreSQL', () => {
         await core.close();
       });
 
+      it('builds one house on new land, walks in through its door, and keeps it furnished after a save (lot 4.6)', async () => {
+        const zoe = await newPlayer('Zoé');
+        await giveSlots(
+          zoe.characterId,
+          ...enough(),
+          { item: 'item.house', qty: 1 },
+          { item: 'item.house', qty: 1 },
+          { item: 'item.table', qty: 1 },
+        );
+        let now = T0;
+        let core = await IslandCore.open(db, zoe.islandId, { ...options('room'), clock: () => now });
+        const me = await core.join(zoe.characterId, 'Zoé');
+        expect(core.extend(zoe.characterId, extendRequest(0, 1)).outcome).toBe('extended');
+        type Request = Parameters<IslandCore['build']>[1];
+        type WithoutId<T> = T extends unknown ? Omit<T, 'id'> : never;
+        const send = (request: WithoutId<Request>) => {
+          now += 500;
+          return core.build(zoe.characterId, { id: `build-${randomUUID()}`, ...request });
+        };
+        // On the plot the new land keeps clear: walls on rows 14 to 18, columns 4 to 8, the door at (6, 18).
+        standOn(core, zoe.characterId, 6, 19);
+        expect(send({ kind: 'place', item: 'item.house', x: 4, y: 18 })).toMatchObject({
+          outcome: 'placed',
+          spent: [{ item: 'item.house', qty: 1 }],
+        });
+        expect(send({ kind: 'place', item: 'item.house', x: 1, y: 18 }).outcome).toBe('limit'); // one per island
+        expect(countItem(core.slotsOf(zoe.characterId) ?? [], 'item.house')).toBe(1);
+        // Up through the door, until the back wall stops the feet on the first row inside.
+        let seq = 0;
+        for (let i = 0; i < 200; i++)
+          core.move(zoe.characterId, { seq: ++seq, dx: 0, dy: -1, run: false }, (now += MOVEMENT.stepMs));
+        expect(Math.floor((me.y - 1) / (16 * SUBPIXELS))).toBe(15);
+        expect(Math.floor(me.x / (16 * SUBPIXELS))).toBe(6);
+        expect(collides(core.collisions, me.x, me.y)).toBe(false);
+        expect(send({ kind: 'place', item: 'item.table', x: 4, y: 16 }).outcome).toBe('placed');
+        const house = core.document.objects.find((o) => o.def === 'object.house');
+        await core.close(); // saved with the requests
+        core = await IslandCore.open(db, zoe.islandId, { ...options('room-2'), clock: () => now });
+        await core.join(zoe.characterId, 'Zoé');
+        expect(core.document.objects.find((o) => o.def === 'object.house')).toEqual(house);
+        expect(core.document.objects.find((o) => o.def === 'object.table')).toMatchObject({ x: 4, y: 16 });
+        expect(core.collisions.isBlocked(4, 14)).toBe(true); // the back wall
+        expect(core.collisions.isBlocked(6, 18)).toBe(false); // the door
+        expect(core.collisions.isBlocked(5, 16)).toBe(false); // the floor inside
+        await core.close();
+      });
+
       it('refuses an extension the bag cannot pay, taking nothing', async () => {
         const zoe = await newPlayer('Zoé');
         await giveSlots(zoe.characterId, { item: 'item.log', qty: 3 });
