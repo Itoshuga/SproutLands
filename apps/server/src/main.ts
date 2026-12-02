@@ -83,9 +83,10 @@ const game = await startGameServer(config.host, config.gamePort, {
 });
 console.log(`Game server on ws://${config.host}:${game.port} (players reach it through ${config.publicOrigin}/game)`);
 const metricsServer = config.metricsPort === null ? null : await startMetricsServer(config.metricsPort, registry);
-// Data kept only for a while is deleted on time (lot 3.9, decision D-18).
+// Data kept only for a while is deleted on time (lot 3.9, decision D-18; restore points, lot 4.8, H-22).
 const housekeeping = startHousekeeping(db, {
   chestJournalRetentionDays: config.chestJournalRetentionDays,
+  restorePointsKept: config.restorePointsKept,
   log: (message) => console.log(message),
 });
 if (metricsServer) console.log(`Metrics on http://127.0.0.1:${config.metricsPort}/metrics (loopback only)`);

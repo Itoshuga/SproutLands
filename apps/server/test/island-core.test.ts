@@ -218,6 +218,28 @@ describe.skipIf(!DATABASE_URL)('island room core on PostgreSQL', () => {
     console.log(`island wake: p95 ${p95.toFixed(1)} ms over 20 cold opens (lease, load, validation, first join)`);
     expect(p95).toBeLessThan(1500);
   });
+
+  it('keeps a restore point of the island at its wake, then one per period while it is played (lot 4.8)', async () => {
+    // In the current version: an island migrated at its wake gets its "before migration" point instead.
+    const { islandId } = await newPlayer('Zoé', ISLAND_SCHEMA_VERSION);
+    const points = async () => (await listSnapshots(db, islandId)).map((s) => `${s.reason} ${s.state_version}`);
+    const every = { ...options('points'), restorePointMs: 300 };
+    const core = await IslandCore.open(db, islandId, every);
+    expect(await points()).toEqual(['periodic 0']); // the island as it was stored, at its wake
+    core.markIslandDirty();
+    await core.checkpoint();
+    expect(await points()).toEqual(['periodic 0']); // saved, no point due yet
+    await wait(350);
+    core.markIslandDirty();
+    await core.checkpoint(); // a period of play later: a point of what was just saved
+    expect(await points()).toEqual(['periodic 2', 'periodic 0']);
+    await core.close();
+    await (await IslandCore.open(db, islandId, every)).close(); // woken again at once: none due
+    await wait(350);
+    await (await IslandCore.open(db, islandId, every)).close(); // due, but unchanged since its last point
+    expect(await points()).toEqual(['periodic 2', 'periodic 0']);
+  });
+
   describe('actions', () => {
     const T0 = 1_900_000_000_000;
     /** Puts a present character with their feet on a tile (tests only: players otherwise walk). */

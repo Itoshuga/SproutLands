@@ -1,11 +1,14 @@
-// Housekeeping of the database (lot 3.9): the data kept only for a while is deleted on time. Run once at
-// start, then every hour, by every server process (each delete is safe to run twice): expired connection
-// tickets, and the chest journal past its retention (decision D-18, 180 days by default). A failure is
+// Housekeeping of the database (lots 3.9 and 4.8): the data kept only for a while is deleted on time. Run
+// once at start, then every hour, by every server process (each delete is safe to run twice): expired
+// connection tickets, the chest journal past its retention (decision D-18, 180 days by default), and the
+// periodic restore points of each island beyond its most recent ones (H-22, 7 by default). A failure is
 // logged and tried again at the next round: it never stops the server.
-import { type Db, purgeChestTransfers, purgeConnectionTickets } from '@cozy/persistence';
+import { type Db, purgeChestTransfers, purgeConnectionTickets, purgePeriodicSnapshots } from '@cozy/persistence';
 
 export interface HousekeepingOptions {
   readonly chestJournalRetentionDays: number;
+  /** Periodic restore points kept per island, the most recent. */
+  readonly restorePointsKept: number;
   /** Between two rounds (an hour by default). */
   readonly intervalMs?: number;
   readonly log: (message: string) => void;
@@ -23,8 +26,12 @@ export function startHousekeeping(db: Db, options: HousekeepingOptions): Houseke
     try {
       const tickets = await purgeConnectionTickets(db);
       const transfers = await purgeChestTransfers(db, options.chestJournalRetentionDays);
-      if (tickets + transfers > 0)
-        options.log(`housekeeping: ${tickets} expired ticket(s), ${transfers} chest journal row(s) deleted`);
+      const points = await purgePeriodicSnapshots(db, options.restorePointsKept);
+      if (tickets + transfers + points > 0)
+        options.log(
+          `housekeeping: ${tickets} expired ticket(s), ${transfers} chest journal row(s), ` +
+            `${points} old restore point(s) deleted`,
+        );
     } catch (error) {
       options.log(
         `housekeeping failed, tried again next round: ${error instanceof Error ? error.message : String(error)}`,

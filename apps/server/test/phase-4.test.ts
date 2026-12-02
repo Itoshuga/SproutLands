@@ -18,6 +18,7 @@ import {
   type Db,
   issueConnectionTicket,
   listIslandModules,
+  listSnapshots,
   loadInventory,
   loadIslandState,
   migrateToLatest,
@@ -446,7 +447,8 @@ describe.skipIf(!DATABASE_URL)('validation of phase 4, with game server processe
     await visit.room.leave();
     await until('the island unloaded', async () => ((await first.rooms()) === 0 ? true : undefined));
 
-    // The restore point, as support makes one; what it holds.
+    // The game kept a restore point of the island at its wake; support makes one of the island now.
+    expect((await listSnapshots(db, owner.islandId)).map((s) => s.reason)).toEqual(['periodic']);
     const point = await createSnapshot(db, owner.islandId, 'manual');
     const saved = await savedIsland(owner.islandId);
     const register = (await listIslandModules(db, owner.islandId)).map((m) => `${m.mx},${m.my} ${m.templateId}`);

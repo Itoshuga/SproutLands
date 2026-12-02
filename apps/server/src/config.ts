@@ -16,6 +16,8 @@ export interface ServerConfig {
   readonly authSecret: string;
   /** Days the chest journal is kept before the housekeeping deletes it (decision D-18). */
   readonly chestJournalRetentionDays: number;
+  /** Periodic restore points kept per island (H-22). */
+  readonly restorePointsKept: number;
   /** Transactional e-mail (Brevo, decision D-14); null in development prints sign-in links instead. */
   readonly mail: { readonly apiKey: string; readonly senderEmail: string; readonly senderName: string } | null;
 }
@@ -72,6 +74,12 @@ export function readConfig(env: NodeJS.ProcessEnv): ServerConfig {
   if (!Number.isInteger(chestJournalRetentionDays) || chestJournalRetentionDays < 1 || chestJournalRetentionDays > 3650)
     problems.push(`CHEST_JOURNAL_RETENTION_DAYS must be a whole number of days from 1 to 3650, got "${retentionRaw}"`);
 
+  // How many periodic restore points each island keeps (H-22): 7 unless set, from 1 to 365.
+  const keptRaw = env['ISLAND_RESTORE_POINTS_KEPT'] ?? '7';
+  const restorePointsKept = Number(keptRaw);
+  if (!Number.isInteger(restorePointsKept) || restorePointsKept < 1 || restorePointsKept > 365)
+    problems.push(`ISLAND_RESTORE_POINTS_KEPT must be a whole number from 1 to 365, got "${keptRaw}"`);
+
   if (problems.length > 0) throw new ConfigError(`Invalid configuration:\n  - ${problems.join('\n  - ')}`);
   return {
     environment,
@@ -84,6 +92,7 @@ export function readConfig(env: NodeJS.ProcessEnv): ServerConfig {
     databaseUrl,
     authSecret,
     chestJournalRetentionDays,
+    restorePointsKept,
     mail: apiKey ? { apiKey, senderEmail, senderName: env['MAIL_FROM_NAME'] || 'Cozy Island' } : null,
   };
 }

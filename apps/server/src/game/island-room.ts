@@ -59,6 +59,8 @@ export interface RoomTimings {
   readonly graceMs: number;
   /** How long a dropped player keeps their place (network blip, tab reloaded). */
   readonly reconnectSeconds: number;
+  /** How often a played island gets a periodic restore point (a day unless set, H-22). */
+  readonly restorePointMs?: number;
 }
 
 export const DEFAULT_TIMINGS: RoomTimings = {
@@ -250,6 +252,7 @@ export function islandRoomClass(deps: IslandRoomDependencies, registry: RoomRegi
           holderId: deps.holderId,
           leaseTtlMs: deps.timings.leaseTtlMs,
           content: deps.content,
+          ...(deps.timings.restorePointMs ? { restorePointMs: deps.timings.restorePointMs } : {}),
           ...(deps.clock ? { clock: deps.clock } : {}),
         });
       } catch (error) {

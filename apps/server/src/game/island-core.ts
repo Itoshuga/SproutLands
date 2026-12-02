@@ -30,6 +30,7 @@ import {
   releaseIslandLease,
   renewCharacterSessions,
   renewIslandLease,
+  snapshotIfDue,
 } from '@cozy/persistence';
 import {
   type CharacterAction,
@@ -95,7 +96,12 @@ export interface CoreOptions {
   readonly clock?: () => number;
   /** Random numbers in [0, 1) for the quantities of drops (fixed in tests). */
   readonly random?: () => number;
+  /** How often the island gets a periodic restore point while it is played (a day by default, H-22). */
+  readonly restorePointMs?: number;
 }
+
+/** A periodic restore point a day at most (H-22): at each wake, and during a long session. */
+const RESTORE_POINT_MS = 24 * 3_600_000;
 
 /** The bare hand is quick, tools take their own time (content); a short burst absorbs network jitter. */
 const HAND_COOLDOWN_MS = 250;
@@ -181,6 +187,8 @@ export class IslandCore {
   #islandDirty = false;
   #closed = false;
   #saving: Promise<void> = Promise.resolve();
+  /** When the island, still played, is due its next periodic restore point. */
+  #nextRestorePointAt: number;
 
   private constructor(
     db: Db,
@@ -199,6 +207,7 @@ export class IslandCore {
     this.catalog = gameCatalog(options.content);
     this.#collisions = collisionsOf(document, this.catalog);
     this.#clock = options.clock ?? Date.now;
+    this.#nextRestorePointAt = this.#clock() + (options.restorePointMs ?? RESTORE_POINT_MS);
     this.#random = options.random ?? Math.random;
   }
 
@@ -253,6 +262,9 @@ export class IslandCore {
       if (migrated.from < ISLAND_SCHEMA_VERSION) {
         await createSnapshot(db, islandId, 'before_migration'); // the stored version stays restorable
       }
+      // A restore point of the island as it was stored, unless a recent one exists (lot 4.8): support can put
+      // a damaged island back to it (docs/operations/backup-and-restore.md).
+      await snapshotIfDue(db, islandId, options.restorePointMs ?? RESTORE_POINT_MS);
       // Saved in the current version, with what it was given, at the next checkpoint.
       core.#islandDirty = migrated.from < ISLAND_SCHEMA_VERSION || provided.placed.length > 0;
       return core;
@@ -785,6 +797,18 @@ export class IslandCore {
         this.#unlocks.unshift(...unlocks);
       }
       throw error;
+    }
+    // A long session gets its periodic restore point too, of what was just saved (lot 4.8).
+    const now = this.#clock();
+    if (now >= this.#nextRestorePointAt) {
+      const every = this.#options.restorePointMs ?? RESTORE_POINT_MS;
+      this.#nextRestorePointAt = now + every;
+      try {
+        await snapshotIfDue(this.#db, this.islandId, every);
+      } catch (error) {
+        this.#nextRestorePointAt = now; // tried again at the next save
+        throw new Error(`saved, but the periodic restore point failed: ${String(error)}`, { cause: error });
+      }
     }
   }
 
