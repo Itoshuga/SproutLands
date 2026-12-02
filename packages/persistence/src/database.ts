@@ -25,7 +25,7 @@ export interface Database {
     id: string;
     status: string;
     locale: Generated<string>;
-    created_at: Generated<Timestamp>;
+    created_at: Timestamp; // optional on insert: the database's now()
     deleted_at: Timestamp | null;
   };
   characters: {
@@ -33,7 +33,7 @@ export interface Database {
     account_id: string;
     display_name: string;
     appearance: Generated<Json<unknown>>;
-    created_at: Generated<Timestamp>;
+    created_at: Timestamp; // optional on insert: the database's now()
   };
   character_state: {
     character_id: string;
@@ -48,7 +48,7 @@ export interface Database {
     name: string;
     seed: string;
     status: string;
-    created_at: Generated<Timestamp>;
+    created_at: Timestamp; // optional on insert: the database's now()
   };
   island_state: {
     island_id: string;
@@ -66,7 +66,7 @@ export interface Database {
     content_version: string;
     document: Json<unknown>;
     reason: 'periodic' | 'before_migration' | 'before_restore' | 'manual';
-    created_at: Generated<Timestamp>;
+    created_at: Timestamp; // optional on insert: the database's now()
   };
   island_modules: {
     island_id: string;
@@ -92,7 +92,7 @@ export interface Database {
     island_id: string;
     expires_at: Timestamp;
     consumed_at: Timestamp | null;
-    created_at: Generated<Timestamp>;
+    created_at: Timestamp; // optional on insert: the database's now()
   };
   island_members: {
     island_id: string;
@@ -131,7 +131,7 @@ export interface Database {
     actor: string;
     action: string;
     details: Json<unknown>;
-    occurred_at: Generated<Timestamp>;
+    occurred_at: Timestamp; // optional on insert: the database's now()
   };
 }
 
