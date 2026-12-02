@@ -15,6 +15,24 @@ describe('shipped content', () => {
     expect(content.crops.get('crop.carrot')?.seedItem).toBe('item.carrot.seeds');
     expect(content.items.get('item.hoe')?.stackSize).toBe(1);
   });
+
+  it('lets a player without a pickaxe make one, from what they gather without it', () => {
+    const content = loadContent();
+    // What comes from the island without a pickaxe, then everything the workbench makes from it.
+    const reachable = new Set<string>();
+    for (const resource of content.resources.values())
+      if (resource.harvest && resource.harvest.tool !== 'pickaxe')
+        for (const drop of resource.harvest.drops) reachable.add(drop.item);
+    for (let grew = true; grew;) {
+      grew = false;
+      for (const recipe of content.recipes.values())
+        if (recipe.inputs.every((input) => reachable.has(input.item)))
+          for (const output of recipe.outputs)
+            if (!reachable.has(output.item)) grew = reachable.add(output.item) !== null;
+    }
+    expect(reachable.has('item.pickaxe')).toBe(true);
+    expect(content.recipes.get('recipe.pickaxe')?.category).toBe('tool');
+  });
 });
 
 describe('validateContent', () => {
@@ -159,7 +177,7 @@ describe('validateContent', () => {
 
   it('files every recipe under a known category', () => {
     const content = raw();
-    (content['recipes'] as { category: string }[])[0]!.category = 'tools';
+    (content['recipes'] as { category: string }[])[0]!.category = 'weapons';
     expect(issuesOf(content)[0]).toMatch(/^recipes\.0\.category: /);
   });
 

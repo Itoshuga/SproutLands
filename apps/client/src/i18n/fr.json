@@ -54,6 +54,7 @@
   "workbench.help": "Choisis une recette, puis fabrique-la.",
   "workbench.crafted": "Fabriqué : {item} ({qty})",
   "workbench.category.material": "Matériaux",
+  "workbench.category.tool": "Outils",
   "workbench.category.building": "Construction",
   "workbench.category.furniture": "Mobilier",
   "workbench.category.decoration": "Décoration",

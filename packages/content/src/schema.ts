@@ -49,7 +49,7 @@ export const HOUSE_ROOF_PARTS = [
 ] as const;
 
 /** The tabs of a station, in their order (lot 4.5). */
-export const RECIPE_CATEGORIES = ['material', 'building', 'furniture', 'decoration'] as const;
+export const RECIPE_CATEGORIES = ['material', 'tool', 'building', 'furniture', 'decoration'] as const;
 export type RecipeCategory = (typeof RECIPE_CATEGORIES)[number];
 
 export const Item = z.strictObject({

@@ -36,6 +36,28 @@
     "durationMs": 0
   },
   {
+    "id": "recipe.pickaxe",
+    "category": "tool",
+    "station": "station.workbench",
+    "inputs": [
+      {
+        "item": "item.stick",
+        "qty": 2
+      },
+      {
+        "item": "item.stone",
+        "qty": 1
+      }
+    ],
+    "outputs": [
+      {
+        "item": "item.pickaxe",
+        "qty": 1
+      }
+    ],
+    "durationMs": 0
+  },
+  {
     "id": "recipe.fence",
     "category": "building",
     "station": "station.workbench",
