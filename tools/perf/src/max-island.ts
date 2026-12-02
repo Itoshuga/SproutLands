@@ -290,3 +290,62 @@ export function maxIslandV1(
     objects,
   };
 }
+
+/**
+ * The largest island less one module on its edge, (0, R) by default: the place left free for an extension
+ * (lot 4.3, the appearance of the 49th module). The grass keeps its sandy margin along the new shore, and
+ * whatever stood where the land went, or no longer stands on its ground, goes (the sea decor stays: the
+ * hole is sea); the island stays valid.
+ */
+export function withFreeSlot(
+  island: IslandDocument,
+  catalog: PlacementCatalog,
+  mx = 0,
+  my = MAX_ISLAND.radius,
+): IslandDocument {
+  const kept = Object.fromEntries(Object.entries(island.modules).filter(([key]) => key !== moduleKey(mx, my)));
+  const land = new IslandTerrain(kept);
+  const around = (layer: TerrainLayer, x: number, y: number): boolean =>
+    [-1, 0, 1].every((dy) => [-1, 0, 1].every((dx) => land.has(layer, x + dx, y + dy)));
+  const modules: Record<string, IslandModule> = {};
+  for (const [key, module] of Object.entries(kept)) {
+    const at = parseModuleKey(key);
+    if (!at) continue;
+    const cell = (i: number): [number, number] => [
+      at.mx * MODULE_SIZE + (i % MODULE_SIZE),
+      at.my * MODULE_SIZE + Math.floor(i / MODULE_SIZE),
+    ];
+    const grass = decodeLayer(module.terrain.grass).map((on, i) => on && around('ground', ...cell(i)));
+    modules[key] = { ...module, terrain: { ...module.terrain, grass: encodeLayer(grass) } };
+  }
+  const withGrass = new IslandTerrain(modules);
+  const darkModules: Record<string, IslandModule> = {};
+  for (const [key, module] of Object.entries(modules)) {
+    const at = parseModuleKey(key);
+    if (!at) continue;
+    const dark = decodeLayer(module.terrain.darkGrass).map((on, i) => {
+      const x = at.mx * MODULE_SIZE + (i % MODULE_SIZE);
+      const y = at.my * MODULE_SIZE + Math.floor(i / MODULE_SIZE);
+      return on && [-1, 0, 1].every((dy) => [-1, 0, 1].every((dx) => withGrass.has('grass', x + dx, y + dy)));
+    });
+    darkModules[key] = { ...module, terrain: { ...module.terrain, darkGrass: encodeLayer(dark) } };
+  }
+  const final = new IslandTerrain(darkModules);
+  const stands = (thing: { def: string; x: number; y: number }): boolean => {
+    const rule = catalog(thing.def);
+    if (!rule) return false;
+    const on = rule.on;
+    return footprintTiles(thing, rule).every((t) =>
+      on === 'water' ? !final.isLand(t.x, t.y) : final.has(on, t.x, t.y),
+    );
+  };
+  const onGrass = (t: { x: number; y: number }): boolean => final.has('grass', t.x, t.y);
+  return {
+    ...island,
+    modules: darkModules,
+    resources: island.resources.filter(stands),
+    objects: island.objects.filter(stands),
+    soil: island.soil.filter(onGrass),
+    crops: island.crops.filter(onGrass),
+  };
+}

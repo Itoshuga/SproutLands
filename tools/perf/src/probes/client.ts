@@ -7,7 +7,10 @@
 //   consecutive frames, reduced motion, the bots gone);
 // - memory: JavaScript heap after the measurement plus the atlas textures;
 // - initial download: the production build, every byte until the title screen answers, compressed;
-// - camera and terrain cache (lot 3.9): no jolt of the camera, no terrain texture made again while walking.
+// - camera and terrain cache (lot 3.9): no jolt of the camera, no terrain texture made again while walking;
+// - an extension's appearance (lot 4.3): the largest island less one module gets it through the game's
+//   interface (menu, planner, confirmation); no frame longer than the frame budget from the confirmation
+//   until the new land has appeared and the camera is back on the player.
 // The game server and the bots are real (game-harness.ts); the HTTP API is answered by the probe (signed-in
 // player, tickets straight from the database): sign-in is not what is measured.
 import { existsSync, readFileSync } from 'node:fs';
@@ -15,7 +18,7 @@ import { brotliCompressSync, constants } from 'node:zlib';
 import { chromium, type Page } from 'playwright';
 import { build, createServer, preview } from 'vite';
 import { Bot } from '../bots.ts';
-import { type Harness, startHarness } from '../game-harness.ts';
+import { type Harness, type PerfIsland, startHarness } from '../game-harness.ts';
 import { type Probe, round } from '../probe.ts';
 
 const WARMUP_MS = 5_000;
@@ -90,6 +93,10 @@ interface Run<T> {
   readonly viewport: Viewport;
   readonly reducedMotion?: boolean;
   readonly screenshot?: string | undefined;
+  /** The island entered (the harness's first by default). */
+  readonly island?: PerfIsland | undefined;
+  /** Whether the player walks around during the warm-up and the measure (by default). */
+  readonly walk?: boolean;
   /** What is measured while the player walks around, after the warm-up. */
   measure(page: Page): Promise<T | undefined>;
 }
@@ -105,7 +112,7 @@ async function press(page: Page, name: string, timeout: number): Promise<void> {
 
 /** The player enters the island, walks around while `run.measure` runs, then leaves on purpose. */
 async function onIsland<T>(url: string, harness: Harness, run: Run<T>): Promise<{ result: T; renderer: string }> {
-  const island = harness.islands[0];
+  const island = run.island ?? harness.islands[0];
   if (!island) throw new Error('no island');
   const browser = await chromium.launch({ args: run.args });
   try {
@@ -142,7 +149,7 @@ async function onIsland<T>(url: string, harness: Harness, run: Run<T>): Promise<
     });
     const cdp = await context.newCDPSession(page);
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: run.cpuThrottling });
-    const walking = { stop: false };
+    const walking = { stop: run.walk === false };
     const walk = walkAround(page, walking);
     await page.waitForTimeout(WARMUP_MS);
     const result = await run.measure(page);
@@ -161,6 +168,28 @@ async function onIsland<T>(url: string, harness: Harness, run: Run<T>): Promise<
   } finally {
     await browser.close();
   }
+}
+
+/** From the confirmation until the new land has appeared and the camera is back (fade, celebration). */
+const APPEARANCE_MS = 3_500;
+
+/**
+ * Extends the island through the game's interface (the game menu, the planner on the only free place, the
+ * question) and measures the frames from the confirmation on; checks that the module did arrive.
+ */
+async function extensionAppearance(page: Page): Promise<FrameStats> {
+  const modules = (): Promise<number> => page.evaluate(() => window.__cozyActions?.().modules.length ?? 0);
+  const before = await modules();
+  await press(page, 'Menu', 10_000);
+  await press(page, 'Agrandir l’île', 10_000);
+  await press(page, 'Agrandir', 10_000);
+  await page.waitForSelector(button('Oui, agrandir'), { state: 'attached', timeout: 10_000 });
+  const measuring = page.evaluate((ms) => window.__cozyFrames?.measure(ms) as Promise<FrameStats>, APPEARANCE_MS);
+  await press(page, 'Oui, agrandir', 10_000);
+  const stats = await measuring;
+  const after = await modules();
+  if (after !== before + 1) throw new Error(`extension: ${before} modules before, ${after} after`);
+  return stats;
 }
 
 const COMPRESSIBLE = /javascript|css|json|html|svg|xml|text/;
@@ -242,6 +271,7 @@ export const clientProbe: Probe = {
     'client.edges',
     'client.camera',
     'client.terrainCache',
+    'client.extension.frame.max',
     'client.memory',
     'client.initialLoad',
   ],
@@ -253,7 +283,7 @@ export const clientProbe: Probe = {
     const textureMb = (atlas.width * atlas.height * 4) / 1048576;
     const clientRoot = `${repoRoot}apps/client/`;
 
-    const harness = await startHarness({ islands: 1, visitorsPerIsland: 7, graceMs: 60_000 });
+    const harness = await startHarness({ islands: 1, visitorsPerIsland: 7, graceMs: 60_000, growable: true });
     const bots: Bot[] = [];
     const server = await createServer({
       root: clientRoot,
@@ -316,6 +346,17 @@ export const clientProbe: Probe = {
       ).result;
       if (edges.movingFrames < 60)
         throw new Error(`edges check: the camera moved in ${edges.movingFrames} frames only`);
+      const extension = (
+        await onIsland(url, harness, {
+          island: harness.growable,
+          walk: false,
+          args: HARDWARE_GPU,
+          cpuThrottling: CPU_THROTTLING,
+          viewport: FULL_HD,
+          screenshot: `${repoRoot}build/perf/client-extension.png`,
+          measure: extensionAppearance,
+        })
+      ).result;
       // Last: the production build changes NODE_ENV for the whole process while it runs.
       const download = await initialDownload(clientRoot, `${repoRoot}build/perf/dist`);
       const source = `vrai client, île maximale H-09, 8 joueurs qui marchent, caméra en mouvement, CPU ×${CPU_THROTTLING}`;
@@ -357,6 +398,12 @@ export const clientProbe: Probe = {
             source: 'mêmes images que client.edges, île maximale cultivée avec ses chemins',
             note: `${edges.terrainCacheBuilds} faite(s), ${edges.terrainCacheRefreshes} refaite(s)`,
           },
+          'client.extension.frame.max': {
+            value: extension.maxMs,
+            source:
+              'vrai client, île maximale H-09 moins un module, qui le reçoit par l’interface, GPU réel, CPU ×4, 1920×1080',
+            note: `${extension.frames} images, médiane ${extension.medianMs} ms, p99 ${extension.p99Ms} ms, ${extension.over20Ms} > 20 ms ; calcul p99 ${extension.workP99Ms} ms`,
+          },
           ...(stats.heapMb === null
             ? {}
             : {
@@ -381,6 +428,7 @@ export const clientProbe: Probe = {
           softwareGpu720p: { renderer: software720.renderer, cpuThrottling: 1, ...software720.result },
           softwareGpu1080p: { renderer: software.renderer, cpuThrottling: 1, ...software.result },
           edges,
+          extension,
           initialDownload: {
             mb: round(download.mb),
             rawMb: round(download.files.reduce((n, f) => n + f.raw, 0) / 1048576),
@@ -402,5 +450,6 @@ declare global {
   interface Window {
     __cozyFrames?: { measure(durationMs: number): Promise<unknown> };
     __cozyContinuity?: (durationMs: number) => Promise<unknown>;
+    __cozyActions?: () => { readonly modules: readonly string[] };
   }
 }

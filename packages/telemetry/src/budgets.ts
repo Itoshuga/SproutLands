@@ -89,6 +89,14 @@ export const BUDGETS = [
     conditions: 'Mêmes images que client.edges : terrain, terre labourée et chemins restent en cache (lot 3.9)',
   },
   {
+    id: 'client.extension.frame.max',
+    label: 'Image la plus longue pendant l’apparition d’une extension',
+    limit: 20,
+    unit: 'ms',
+    conditions:
+      'Île maximale H-09 qui reçoit son 49e module par l’interface du jeu, GPU réel, CPU ×4, 1920×1080 : de la confirmation à la fin de l’apparition, aucune image au-delà du budget de frame (lot 4.3)',
+  },
+  {
     id: 'client.memory',
     label: 'Mémoire client (tas JS et textures)',
     limit: 300,

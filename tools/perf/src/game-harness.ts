@@ -5,12 +5,20 @@
 import { fork } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { loadContent, placementCatalog } from '@cozy/content';
+import { extensionCostOf, loadContent, placementCatalog } from '@cozy/content';
 import { createDatabase, createIsland, type Db, issueConnectionTicket, migrateToLatest } from '@cozy/persistence';
-import { createIslandDocument, ISLAND_SCHEMA_VERSION, type IslandDocument } from '@cozy/shared';
+import {
+  CHARACTER_DOCUMENT_VERSION,
+  createIslandDocument,
+  INVENTORY_SLOTS,
+  ISLAND_SCHEMA_VERSION,
+  type IslandDocument,
+  type Slot,
+  validateIslandDocument,
+} from '@cozy/shared';
 import { sql } from 'kysely';
 import type { HostReply, HostRequest, HostStats } from './game-host-protocol.ts';
-import { maxIslandV1 } from './max-island.ts';
+import { maxIslandV1, withFreeSlot } from './max-island.ts';
 
 export interface PerfAccount {
   readonly accountId: string;
@@ -31,6 +39,8 @@ export interface Harness {
   /** Port of the game server (the endpoint of the Colyseus clients). */
   readonly port: number;
   readonly islands: readonly PerfIsland[];
+  /** The island one module short of the largest, when asked for (lot 4.3). */
+  readonly growable: PerfIsland | undefined;
   ticket(accountId: string, islandId: string): Promise<string>;
   stats(): Promise<HostStats>;
   /** Leases still valid (an unloaded island holds none). */
@@ -45,6 +55,8 @@ export async function startHarness(options: {
   readonly graceMs: number;
   /** Parts of the largest island left out, to tell their cost (profile-client.ts, lot 3.9). */
   readonly without?: readonly ('crops' | 'objects')[];
+  /** Also an island one module short of the largest, its owner able to pay for that module (lot 4.3). */
+  readonly growable?: boolean;
 }): Promise<Harness> {
   const url = process.env['DATABASE_URL'];
   if (!url) throw new Error('DATABASE_URL is required (see .env.example)');
@@ -100,6 +112,34 @@ export async function startHarness(options: {
       }
       islands.push({ islandId: owner.islandId, islandName: `Île Hôte ${i + 1}`, document, owner, visitors });
     }
+    let growable: PerfIsland | undefined;
+    if (options.growable) {
+      const full = maxIslandV1(catalog, defs, 99, [...content.crops.keys()], {
+        fence: 'object.fence',
+        path: 'object.path.stone',
+        sign: 'object.sign',
+        chest: 'object.chest',
+        item: 'item.log',
+      });
+      const document = { ...withFreeSlot(full, catalog), contentVersion: content.contentVersion };
+      const problems = validateIslandDocument(document, catalog);
+      if (problems.length > 0) throw new Error(`growable island: ${problems.slice(0, 3).join('; ')}`);
+      const owner = await account('Bâtisseuse', document);
+      // Its owner holds the price of the next module, in stacks.
+      const slots: Slot[] = Array.from({ length: INVENTORY_SLOTS }, () => null);
+      let at = 0;
+      for (const stack of extensionCostOf(content, Object.keys(document.modules).length)) {
+        const size = content.items.get(stack.item)?.stackSize ?? 1;
+        for (let left = stack.qty; left > 0; left -= size)
+          slots[at++] = { item: stack.item, qty: Math.min(size, left) };
+      }
+      await db
+        .updateTable('character_state')
+        .set({ inventory: JSON.stringify({ v: CHARACTER_DOCUMENT_VERSION, slots, recent: [] }) })
+        .where('character_id', '=', owner.characterId)
+        .execute();
+      growable = { islandId: owner.islandId, islandName: 'Île Bâtisseuse', document, owner, visitors: [] };
+    }
 
     child = fork(fileURLToPath(new URL('./game-host.ts', import.meta.url)), {
       stdio: ['ignore', 'inherit', 'inherit', 'ipc'],
@@ -131,6 +171,7 @@ export async function startHarness(options: {
       db,
       port: started.port,
       islands,
+      growable,
       ticket: async (accountId, islandId) => (await issueConnectionTicket(db, { accountId, islandId })).token,
       async stats() {
         const reply = await ask({ type: 'stats' }, 'stats');
