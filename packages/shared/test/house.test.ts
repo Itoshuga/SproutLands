@@ -174,6 +174,31 @@ describe('house: what goes inside and around', () => {
     expect(canPlace(start, catalog, 'object.house', 1, 7, at(3, 7))).toBe(true); // in the doorway
   });
 
+  it('opens its door onto ground one can stand on, kept clear of what stands', () => {
+    expect(canPlace(start, catalog, 'object.house', 1, 8)).toBe(true); // the door onto the sand of row 9
+    expect(canPlace(start, catalog, 'object.house', 1, 9)).toBe(false); // the door onto the sea
+    // A tree before the door, even one cut down and growing back: no house there.
+    const tree = (regrowAt?: number) => ({
+      ...start,
+      resources: [...start.resources, { id: 'r', def: 'tree', x: 3, y: 8, ...(regrowAt ? { regrowAt } : {}) }],
+    });
+    expect(canPlace(tree(), catalog, 'object.house', 1, 7)).toBe(false);
+    expect(canPlace(tree(1_000), catalog, 'object.house', 1, 7)).toBe(false);
+    expect(
+      canPlace({ ...start, objects: [{ id: 't', def: 'object.table', x: 3, y: 8 }] }, catalog, 'object.house', 1, 7),
+    ).toBe(false);
+    expect(
+      canPlace({ ...start, objects: [{ id: 'r', def: 'object.rug', x: 3, y: 8 }] }, catalog, 'object.house', 1, 7),
+    ).toBe(true);
+    // Once it stands, nothing standing goes before its door (no one is shut in), a rug does.
+    expect(canPlace(island, catalog, 'object.table', 3, 8)).toBe(false);
+    expect(canPlace(island, catalog, 'object.table', 2, 8)).toBe(true);
+    expect(canPlace(island, catalog, 'object.rug', 3, 8)).toBe(true);
+    expect(
+      validateIslandDocument(with_({ id: 't', def: 'object.table', x: 3, y: 8 }), catalog.placement),
+    ).toContainEqual(expect.stringContaining('overlaps house-1'));
+  });
+
   it('keeps tilling out of a house', () => {
     expect(tillable(island, catalog, 2, 5)).toBe(false);
     expect(tillable(island, catalog, 7, 5)).toBe(true);

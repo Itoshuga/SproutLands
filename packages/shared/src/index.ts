@@ -25,6 +25,7 @@ export {
   footprintRect,
   type HouseRule,
   houseDoor,
+  houseDoorstep,
   houseEntrance,
   houseInterior,
   inRect,

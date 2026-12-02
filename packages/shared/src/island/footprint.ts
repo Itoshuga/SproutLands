@@ -78,6 +78,11 @@ export function houseEntrance(thing: TilePoint, rule: PlacementRule): TilePoint 
   return rule.house ? { x: thing.x + rule.house.door, y: thing.y - 1 } : undefined;
 }
 
+/** The tile in front of a house's door, outside: the door opens onto it, so nothing standing goes there. */
+export function houseDoorstep(thing: TilePoint, rule: PlacementRule): TilePoint | undefined {
+  return rule.house ? { x: thing.x + rule.house.door, y: thing.y + 1 } : undefined;
+}
+
 /** The tiles a thing is made of: its footprint, except a house's interior (its walls and its door). */
 export function structureTiles(thing: TilePoint, rule: PlacementRule): TilePoint[] {
   const interior = houseInterior(thing, rule);

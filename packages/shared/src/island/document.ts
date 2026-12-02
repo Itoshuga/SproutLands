@@ -5,7 +5,14 @@
 // (migrations.ts).
 // `validateIslandDocument` enforces the joining rules that keep shores coherent.
 import type { Slot } from '../inventory.ts';
-import { footprintTiles, houseEntrance, type PlacementCatalog, structureTiles, type TilePoint } from './footprint.ts';
+import {
+  footprintTiles,
+  houseDoorstep,
+  houseEntrance,
+  type PlacementCatalog,
+  structureTiles,
+  type TilePoint,
+} from './footprint.ts';
 import {
   IslandTerrain,
   MAX_MODULE_RADIUS,
@@ -270,8 +277,8 @@ export function validateIslandDocument(doc: IslandDocument, catalog: PlacementCa
     };
     if (rule?.house) {
       for (const t of structureTiles(thing, rule)) for (const layer of ['standing', 'floor']) layered(layer, t);
-      const entrance = houseEntrance(thing, rule);
-      if (entrance) layered('standing', entrance);
+      // Its door stays usable: nothing stands just inside it, nor just outside it.
+      for (const t of [houseEntrance(thing, rule), houseDoorstep(thing, rule)]) if (t) layered('standing', t);
     } else {
       for (const t of rule ? footprintTiles(thing, rule) : []) layered(rule?.layer ?? 'standing', t);
     }

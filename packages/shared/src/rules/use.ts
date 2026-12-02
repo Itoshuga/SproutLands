@@ -14,7 +14,14 @@ import {
   type ResourceThing,
   type SoilTile,
 } from '../island/document.ts';
-import { besideHouse, blockingTiles, houseEntrance, structureTiles, type TilePoint } from '../island/footprint.ts';
+import {
+  besideHouse,
+  blockingTiles,
+  houseDoorstep,
+  houseEntrance,
+  structureTiles,
+  type TilePoint,
+} from '../island/footprint.ts';
 import { IslandTerrain } from '../island/terrain.ts';
 import { objectAt, type RecipeRule } from './craft.ts';
 import { houseCovering, limitReached } from './house.ts';
@@ -291,8 +298,9 @@ export interface ObjectRule {
  * Whether an object may stand at a tile: its whole footprint on its land, free of resources (even growing
  * back, even a flower), other objects, tilled soil, the spawn and the dock, and, when it blocks, of any
  * character (it would trap them). Objects share a tile only across layers (a table on a rug). A house's
- * walls and door take every layer, and the tile inside its door is kept free of what stands; its interior
- * is free. A house itself needs its whole footprint free, interior included, and traps no character in its
+ * walls and door take every layer, and the tiles just inside and just outside its door are kept free of
+ * what stands (no one is ever shut in); its interior is free. A house itself needs its whole footprint
+ * free, interior included, a door opening onto ground one can stand on, and traps no character in its
  * walls, the thin side walls included (lot 4.6).
  */
 export function canPlace(
@@ -318,8 +326,8 @@ export function canPlace(
     if (rule.house) footprintTiles(thing, other).forEach(take);
     else if (other.house) {
       structureTiles(thing, other).forEach(take);
-      const entrance = houseEntrance(thing, other);
-      if (entrance && rule.layer !== 'floor') take(entrance);
+      if (rule.layer !== 'floor')
+        for (const t of [houseEntrance(thing, other), houseDoorstep(thing, other)]) if (t) take(t);
     }
     // Objects take their tiles in their own layer only: a table goes on a rug, a rug under a table (lot 4.5).
     else if ((other.layer === 'floor') === (rule.layer === 'floor')) footprintTiles(thing, other).forEach(take);
@@ -331,10 +339,28 @@ export function canPlace(
     : rule.blocking
       ? tiles
       : [];
+  const doorstep = houseDoorstep({ x, y }, rule);
   return (
     tiles.every((t) => terrain.has(rule.on as 'ground' | 'grass', t.x, t.y) && !taken.has(`${t.x},${t.y}`)) &&
-    !trapping.some((t) => occupied(t.x, t.y))
+    !trapping.some((t) => occupied(t.x, t.y)) &&
+    (!doorstep || opensOnto(island, catalog, doorstep))
   );
+}
+
+/**
+ * Whether a door may open onto a tile: one can stand there (land or the pier, nothing blocking it, not even
+ * a tree growing back) and nothing stands there (lot 4.6).
+ */
+function opensOnto(island: IslandDocument, catalog: GameCatalog, tile: TilePoint): boolean {
+  if (createCollisionMap(island, catalog.placement, () => true).isBlocked(tile.x, tile.y)) return false;
+  return !island.objects.some((thing) => {
+    const rule = catalog.placement(thing.def);
+    return (
+      rule !== undefined &&
+      rule.layer !== 'floor' &&
+      footprintTiles(thing, rule).some((t) => t.x === tile.x && t.y === tile.y)
+    );
+  });
 }
 
 /** A placed object taken back with the right tool: its item returns to the bag; a chest must be empty. */
