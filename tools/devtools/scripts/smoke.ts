@@ -98,7 +98,16 @@ try {
     ...Object.keys(atlas.tilesets),
     ...Object.keys(atlas.fonts),
     ...loadContent().modules.keys(),
+    ...loadContent().extensions.keys(),
   ];
+  // Every extension template joined to the island, captured for review (phase 4).
+  for (const id of loadContent().extensions.keys()) {
+    await page.evaluate((hash) => (location.hash = hash), encodeURIComponent(id));
+    await page.waitForFunction((entry) => document.querySelector('#details')?.textContent?.startsWith(entry), id);
+    await page.click('#toolbar button:text("Avec voisins")');
+    await page.waitForTimeout(200);
+    await page.locator('#stage canvas').screenshot({ path: `${outDir}/extension-${id.slice('module.'.length)}.png` });
+  }
   for (const id of allIds) {
     await page.evaluate((hash) => (location.hash = hash), encodeURIComponent(id));
     await page.waitForFunction((entry) => document.querySelector('#details')?.textContent?.startsWith(entry), id);

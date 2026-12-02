@@ -6,6 +6,7 @@ import { loadContent, placementCatalog } from '@cozy/content';
 import {
   type BlobTable,
   createIslandDocument,
+  extendIsland,
   FACING_STEP,
   type IslandDocument,
   IslandTerrain,
@@ -33,7 +34,11 @@ function neighbours(facing: IslandDocument['dock']['facing']): string[] {
   return [moduleKey(dx, 0), moduleKey(0, dy), moduleKey(dx, dy)];
 }
 
-export const MODULE_TEMPLATES = (): string[] => [...loadContent().modules.keys()].sort();
+/** The starting module, then the extension modules (phase 4). */
+export const MODULE_TEMPLATES = (): string[] => {
+  const content = loadContent();
+  return [...[...content.modules.keys()].sort(), ...[...content.extensions.keys()].sort()];
+};
 
 export interface ModulePreview {
   readonly canvas: HTMLCanvasElement;
@@ -48,22 +53,34 @@ export function previewModule(
   zoom: number,
 ): ModulePreview {
   const content = loadContent();
-  const template = content.modules.get(templateId);
+  const extension = content.extensions.get(templateId);
+  const template = content.modules.get(extension ? 'module.start' : templateId);
   if (!template) throw new Error(`Unknown module template ${templateId}`);
   let counter = 0;
-  const base = createIslandDocument(template, content.contentVersion, () => `${templateId}#${++counter}`);
-  const start = base.modules[moduleKey(0, 0)];
-  if (!start) throw new Error('template produced no starting module');
-  const extended = joined
-    ? { ...base.modules, ...Object.fromEntries(neighbours(base.dock.facing).map((key) => [key, start])) }
-    : base.modules;
-  // Sea decor covered by a new module disappears with the water it stood on (data model §4, rule 6).
-  const covered = new IslandTerrain(extended);
-  const island: IslandDocument = {
-    ...base,
-    modules: extended,
-    decor: base.decor.filter((d) => !covered.isLand(d.x, d.y)),
-  };
+  const newId = (): string => `${templateId}#${++counter}`;
+  const base = createIslandDocument(template, content.contentVersion, newId);
+  let island: IslandDocument;
+  if (extension) {
+    // An extension joined to the starting module by the game's own rule (seams blended), alone to the north,
+    // or closing a corner between two copies of itself.
+    const steps: [number, number][] = joined
+      ? [
+          [0, -1],
+          [-1, 0],
+          [-1, -1],
+        ]
+      : [[0, -1]];
+    island = steps.reduce((doc, [mx, my]) => extendIsland(doc, mx, my, extension, newId), base);
+  } else {
+    const start = base.modules[moduleKey(0, 0)];
+    if (!start) throw new Error('template produced no starting module');
+    const extended = joined
+      ? { ...base.modules, ...Object.fromEntries(neighbours(base.dock.facing).map((key) => [key, start])) }
+      : base.modules;
+    // Sea decor covered by a new module disappears with the water it stood on (data model §4, rule 6).
+    const covered = new IslandTerrain(extended);
+    island = { ...base, modules: extended, decor: base.decor.filter((d) => !covered.isLand(d.x, d.y)) };
+  }
 
   // The game's own placement rules (resources, decor, stations, objects): the same check as the server's.
   const problems = validateIslandDocument(island, placementCatalog(content));
@@ -149,7 +166,15 @@ export function previewModule(
   );
 
   const details = [
-    `${templateId} — ${joined ? 'avec 3 modules voisins du côté opposé au ponton (terrain seul), raccords aux pointillés' : 'module seul'} · ${land.length} cases de terre`,
+    `${templateId} — ${
+      extension
+        ? joined
+          ? 'extension au nord du départ, à l’ouest, et refermant le coin, raccords aux pointillés'
+          : 'extension au nord du module de départ, raccord aux pointillés'
+        : joined
+          ? 'avec 3 modules voisins du côté opposé au ponton (terrain seul), raccords aux pointillés'
+          : 'module seul'
+    } · ${land.length} cases de terre`,
     problems.length === 0
       ? 'règles de raccord : aucun problème'
       : `règles de raccord : ${problems.length} problème(s)\n- ${problems.join('\n- ')}`,
