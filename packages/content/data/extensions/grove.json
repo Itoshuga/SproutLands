@@ -15,23 +15,23 @@
   "resources": [
     {
       "def": "resource.tree.oak",
-      "x": 3,
-      "y": 3
+      "x": 2,
+      "y": 2
     },
     {
       "def": "resource.tree.apple",
-      "x": 6,
-      "y": 3
+      "x": 4,
+      "y": 1
     },
     {
       "def": "resource.tree.oak",
-      "x": 4,
-      "y": 6
+      "x": 1,
+      "y": 7
     },
     {
       "def": "resource.tree.pear",
-      "x": 7,
-      "y": 6
+      "x": 6,
+      "y": 1
     },
     {
       "def": "resource.tree.young",
@@ -41,32 +41,32 @@
     {
       "def": "resource.bush.plain",
       "x": 1,
-      "y": 2
+      "y": 3
     },
     {
       "def": "resource.bush.berries-red",
-      "x": 8,
+      "x": 2,
       "y": 8
     },
     {
       "def": "resource.mushroom.red",
-      "x": 5,
-      "y": 4
+      "x": 1,
+      "y": 5
     },
     {
       "def": "resource.mushroom.purple",
-      "x": 3,
-      "y": 7
+      "x": 2,
+      "y": 6
     },
     {
       "def": "resource.flower.white",
-      "x": 8,
+      "x": 7,
       "y": 1
     },
     {
       "def": "resource.tuft.large",
-      "x": 6,
-      "y": 8
+      "x": 3,
+      "y": 1
     }
   ],
   "decor": []

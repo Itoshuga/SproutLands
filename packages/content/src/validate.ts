@@ -14,6 +14,8 @@ import {
   type Decor,
   type ExtensionCost,
   type ExtensionTemplate,
+  HOUSE_ROOF_PARTS,
+  HOUSE_WALL_PARTS,
   type Item,
   type ModuleTemplate,
   type Placeable,
@@ -186,7 +188,7 @@ export function validateContent(raw: unknown, locale: Readonly<Record<string, st
   // changes the room it takes, whether it blocks, what it holds or what takes it back.
   const placedBy = new Map<string, (typeof data.objects)[number]>();
   const rulesOf = (o: (typeof data.objects)[number]): string =>
-    JSON.stringify([o.footprint, o.blocking, o.on, o.removedWith, o.storage, o.layer, o.surface]);
+    JSON.stringify([o.footprint, o.blocking, o.on, o.removedWith, o.storage, o.layer, o.surface, o.house, o.limit]);
   for (const object of data.objects) {
     const found = item(object.id, object.item);
     if (found && found.category !== 'placeable') issues.push(`${object.id}: ${object.item} is not a placeable item`);
@@ -199,6 +201,9 @@ export function validateContent(raw: unknown, locale: Readonly<Record<string, st
     const flat = object.look.kind === 'blob' || object.look.kind === 'flat';
     if (flat !== (object.layer === 'floor')) issues.push(`${object.id}: a flat look lies on the floor, and only it`);
     if (object.layer === 'floor' && object.blocking) issues.push(`${object.id}: what lies on the floor never blocks`);
+    // Removed with no tool: build mode only, for a house; anything else is taken back with its tool.
+    if (object.removedWith.length === 0 && !object.house) issues.push(`${object.id}: needs a tool that takes it back`);
+    issues.push(...houseIssues(object));
   }
   for (const placeable of data.items.filter((i) => i.category === 'placeable')) {
     if (!placedBy.has(placeable.id)) issues.push(`${placeable.id}: no object is placed from this item`);
@@ -249,6 +254,25 @@ export function validateContent(raw: unknown, locale: Readonly<Record<string, st
 }
 
 /** Atlas references used by the content, for the cross-check against the asset manifest. */
+/** A house's rules and look agree, and its door, windows and chimney are in its front wall (lot 4.6). */
+function houseIssues(object: RawContent['objects'][number]): string[] {
+  const { id, footprint, house, look } = object;
+  if (!house) {
+    const issues = look.kind === 'house' ? [`${id}: a house look needs house rules`] : [];
+    if (footprint.width > 3 || footprint.height > 3) issues.push(`${id}: only a house is wider or deeper than 3`);
+    return issues;
+  }
+  if (look.kind !== 'house') return [`${id}: a house needs a house look`];
+  const issues: string[] = [];
+  if (footprint.height < 3) issues.push(`${id}: a house has a back wall, an interior and a front wall`);
+  if (!object.blocking || object.layer || object.storage !== undefined)
+    issues.push(`${id}: a house blocks by its walls, stands, and stores nothing`);
+  const columns = [house.door, ...look.windows, ...(look.chimney === undefined ? [] : [look.chimney])];
+  if (columns.some((c) => c >= footprint.width)) issues.push(`${id}: door, windows and chimney stand within its width`);
+  if (look.windows.includes(house.door)) issues.push(`${id}: a window where the door is`);
+  return issues;
+}
+
 export function spriteReferences(raw: RawContent): {
   frames: Map<string, string>;
   animations: Map<string, string>;
@@ -273,6 +297,11 @@ export function spriteReferences(raw: RawContent): {
     if (o.look.kind === 'sprite' || o.look.kind === 'flat') frames.set(o.look.sprite, o.id);
     if (o.look.kind === 'connected' || o.look.kind === 'blob') tilesets.set(o.look.tileset, o.id);
     if (o.look.kind === 'chest') plainAnimations.set(o.look.animation, o.id);
+    if (o.look.kind === 'house') {
+      for (const part of HOUSE_WALL_PARTS) frames.set(`${o.look.walls}/${part}`, o.id);
+      for (const part of HOUSE_ROOF_PARTS) frames.set(`${o.look.roof}/${part}`, o.id);
+      plainAnimations.set(o.look.door, o.id);
+    }
   }
   return { frames, animations, plainAnimations, tilesets };
 }

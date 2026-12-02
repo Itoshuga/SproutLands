@@ -120,6 +120,32 @@
     "durationMs": 0
   },
   {
+    "id": "recipe.house",
+    "category": "building",
+    "station": "station.workbench",
+    "inputs": [
+      {
+        "item": "item.plank",
+        "qty": 30
+      },
+      {
+        "item": "item.log",
+        "qty": 10
+      },
+      {
+        "item": "item.stone",
+        "qty": 15
+      }
+    ],
+    "outputs": [
+      {
+        "item": "item.house",
+        "qty": 1
+      }
+    ],
+    "durationMs": 0
+  },
+  {
     "id": "recipe.bed.green",
     "category": "furniture",
     "station": "station.workbench",

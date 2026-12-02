@@ -39,7 +39,13 @@ export type {
   Station,
   Tool,
 } from './schema.ts';
-export { RECIPE_CATEGORIES } from './schema.ts';
+export {
+  HOUSE_ROOF_PARTS,
+  HOUSE_ROOF_ROWS,
+  HOUSE_ROOF_VARIANTS,
+  HOUSE_WALL_PARTS,
+  RECIPE_CATEGORIES,
+} from './schema.ts';
 export { extensionCostOf, gameCatalog, placementCatalog } from './placement.ts';
 export { type Content, nameKey, spriteReferences, validateContent, type ValidationResult } from './validate.ts';
 

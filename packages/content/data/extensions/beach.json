@@ -15,17 +15,17 @@
   "resources": [
     {
       "def": "resource.tree.oak",
-      "x": 5,
-      "y": 3
-    },
-    {
-      "def": "resource.flower.blue",
-      "x": 3,
+      "x": 2,
       "y": 4
     },
     {
+      "def": "resource.flower.blue",
+      "x": 2,
+      "y": 3
+    },
+    {
       "def": "resource.tuft.large",
-      "x": 6,
+      "x": 2,
       "y": 5
     },
     {
@@ -36,7 +36,7 @@
     {
       "def": "resource.pebble",
       "x": 8,
-      "y": 8
+      "y": 1
     },
     {
       "def": "resource.pebble",
@@ -55,8 +55,8 @@
     },
     {
       "def": "resource.rock.small",
-      "x": 8,
-      "y": 3
+      "x": 1,
+      "y": 7
     }
   ],
   "decor": []

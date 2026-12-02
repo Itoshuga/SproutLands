@@ -12,13 +12,14 @@ export function placementCatalog(content: Content): PlacementCatalog {
     if (station) return { footprint: station.footprint, blocking: station.blocking, on: station.on };
     const object = content.objects.get(def);
     if (object) {
-      const { footprint, blocking, on, storage, layer } = object;
+      const { footprint, blocking, on, storage, layer, house } = object;
       return {
         footprint,
         blocking,
         on,
         ...(storage === undefined ? {} : { storage }),
         ...(layer === 'floor' ? { layer } : {}),
+        ...(house === undefined ? {} : { house }),
       };
     }
     // Crops stand on tilled grass and block nothing.
@@ -72,6 +73,7 @@ export function gameCatalog(content: Content): GameCatalog {
           item: object.item,
           removedWith: object.removedWith,
           ...(object.storage === undefined ? {} : { storage: object.storage }),
+          ...(object.limit === undefined ? {} : { limit: object.limit }),
         }
       );
     },

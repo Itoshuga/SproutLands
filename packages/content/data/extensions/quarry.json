@@ -15,38 +15,28 @@
   "resources": [
     {
       "def": "resource.rock.medium",
-      "x": 2,
-      "y": 5
+      "x": 1,
+      "y": 4
     },
     {
       "def": "resource.rock.medium",
-      "x": 6,
+      "x": 1,
       "y": 7
     },
     {
       "def": "resource.rock.small",
-      "x": 5,
+      "x": 0,
       "y": 5
     },
     {
       "def": "resource.rock.small",
       "x": 8,
-      "y": 5
+      "y": 1
     },
     {
       "def": "resource.rock.small",
       "x": 2,
-      "y": 8
-    },
-    {
-      "def": "resource.pebble",
-      "x": 4,
-      "y": 7
-    },
-    {
-      "def": "resource.pebble",
-      "x": 7,
-      "y": 4
+      "y": 9
     },
     {
       "def": "resource.pebble",
@@ -54,24 +44,34 @@
       "y": 6
     },
     {
-      "def": "resource.tuft.small",
-      "x": 4,
+      "def": "resource.pebble",
+      "x": 2,
+      "y": 5
+    },
+    {
+      "def": "resource.pebble",
+      "x": 0,
       "y": 8
     },
     {
       "def": "resource.tuft.small",
-      "x": 8,
-      "y": 8
+      "x": 0,
+      "y": 7
+    },
+    {
+      "def": "resource.tuft.small",
+      "x": 1,
+      "y": 1
     },
     {
       "def": "resource.flower.yellow",
       "x": 4,
-      "y": 2
+      "y": 1
     },
     {
       "def": "resource.tree.young",
       "x": 7,
-      "y": 2
+      "y": 1
     }
   ],
   "decor": []

@@ -162,6 +162,12 @@
     "stackSize": 10
   },
   {
+    "id": "item.house",
+    "category": "placeable",
+    "icon": "icons.house/house",
+    "stackSize": 1
+  },
+  {
     "id": "item.sign",
     "category": "placeable",
     "icon": "icons.signs/blank",

@@ -1,5 +1,6 @@
+import { canPlace, createIslandDocument, extendIsland, extensionRefusal, MODULE_SIZE } from '@cozy/shared';
 import { describe, expect, it } from 'vitest';
-import { extensionCostOf, LOCALES, loadContent, RAW_CONTENT, validateContent } from '../src/index.ts';
+import { extensionCostOf, gameCatalog, LOCALES, loadContent, RAW_CONTENT, validateContent } from '../src/index.ts';
 
 const fr = LOCALES['fr'] ?? {};
 /** Deep copy of the real content, to break one rule at a time. */
@@ -160,6 +161,74 @@ describe('validateContent', () => {
     const content = raw();
     (content['recipes'] as { category: string }[])[0]!.category = 'tools';
     expect(issuesOf(content)[0]).toMatch(/^recipes\.0\.category: /);
+  });
+
+  it('keeps a house whole and its door, windows and chimney on its front (lot 4.6)', () => {
+    type House = {
+      id: string;
+      footprint: { width: number; height: number };
+      blocking: boolean;
+      layer?: string;
+      look: { kind: string; windows?: number[]; chimney?: number };
+      house?: { door: number };
+    };
+    const houseOf = (content: ReturnType<typeof raw>): House =>
+      (content['objects'] as House[]).find((o) => o.id === 'object.house')!;
+    expect(issuesOf(raw())).toEqual([]);
+    const flat = raw();
+    houseOf(flat).footprint.height = 2;
+    houseOf(flat).blocking = false;
+    expect(issuesOf(flat)).toEqual(
+      expect.arrayContaining([
+        'object.house: a house has a back wall, an interior and a front wall',
+        'object.house: a house blocks by its walls, stands, and stores nothing',
+      ]),
+    );
+    const windowed = raw();
+    houseOf(windowed).look.windows = [2, 7];
+    expect(issuesOf(windowed)).toEqual(
+      expect.arrayContaining([
+        'object.house: door, windows and chimney stand within its width',
+        'object.house: a window where the door is',
+      ]),
+    );
+    const plain = raw();
+    delete houseOf(plain).house;
+    expect(issuesOf(plain)).toEqual(
+      expect.arrayContaining([
+        'object.house: a house look needs house rules',
+        'object.house: only a house is wider or deeper than 3',
+      ]),
+    );
+    const big = raw();
+    (big['objects'] as House[]).find((o) => o.id === 'object.table')!.footprint.width = 4;
+    expect(issuesOf(big)).toContain('object.table: only a house is wider or deeper than 3');
+  });
+
+  it('leaves room for the house on every extension, whichever side it joins (lot 4.6)', () => {
+    const content = loadContent();
+    const catalog = gameCatalog(content);
+    const start = content.modules.get('module.start');
+    if (!start) throw new Error('no start module');
+    let n = 0;
+    const island = createIslandDocument(start, content.contentVersion, () => `t${++n}`);
+    for (const template of content.extensions.values()) {
+      for (const [mx, my] of [
+        [0, -1],
+        [1, 0],
+        [0, 1],
+        [-1, 0],
+      ] as const) {
+        if (extensionRefusal(island, mx, my)) continue;
+        const grown = extendIsland(island, mx, my, template, () => `t${++n}`);
+        const anchors = Array.from({ length: MODULE_SIZE * MODULE_SIZE }, (_, i) => ({
+          x: mx * MODULE_SIZE + (i % MODULE_SIZE),
+          y: my * MODULE_SIZE + Math.floor(i / MODULE_SIZE),
+        }));
+        const fits = anchors.some(({ x, y }) => canPlace(grown, catalog, 'object.house', x, y));
+        expect(fits, `${template.id} at ${mx},${my}`).toBe(true);
+      }
+    }
   });
 
   it('rejects recipes whose output is one of their inputs', () => {

@@ -20,6 +20,33 @@ export const SpriteRef = z.string().regex(new RegExp(`^${SLUG}/${SLUG}(/\\d+)?$`
 export const AnimationRef = z.string().regex(new RegExp(`^${SLUG}/${SLUG}$`), 'must be an atlas animation prefix');
 
 const positiveInt = z.number().int().positive();
+/** A sheet of named sprites in the atlas, e.g. "buildings.house-walls" (frames "buildings.house-walls/floor"). */
+const SheetRef = z.string().regex(new RegExp(`^${SLUG}$`), 'must be an atlas sheet id');
+
+/**
+ * The parts a house is composed of (lot 4.6), named frames of its sheets: the walls round the floor (their
+ * corners and edges, the floor, a window of the front wall), and the roof by rows (top edge, shingles above
+ * the ridge, the ridge, shingles below it, the eaves), with plain variants and a chimney.
+ */
+export const HOUSE_WALL_PARTS = [
+  'top-left',
+  'top',
+  'top-right',
+  'left',
+  'floor',
+  'right',
+  'bottom-left',
+  'bottom',
+  'bottom-right',
+  'window',
+] as const;
+export const HOUSE_ROOF_ROWS = ['top', 'upper', 'ridge', 'lower', 'bottom'] as const;
+export const HOUSE_ROOF_VARIANTS = 4;
+export const HOUSE_ROOF_PARTS = [
+  ...HOUSE_ROOF_ROWS.flatMap((row) => [`${row}-left`, row, `${row}-right`]),
+  ...Array.from({ length: HOUSE_ROOF_VARIANTS }, (_, i) => [`upper-${i + 1}`, `lower-${i + 1}`]).flat(),
+  'chimney',
+] as const;
 
 /** The tabs of a station, in their order (lot 4.5). */
 export const RECIPE_CATEGORIES = ['material', 'building', 'furniture', 'decoration'] as const;
@@ -97,6 +124,17 @@ export const ObjectLook = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('blob'), tileset: TilesetRef }),
   z.strictObject({ kind: z.literal('chest'), animation: AnimationRef }),
   z.strictObject({ kind: z.literal('flat'), sprite: SpriteRef }),
+  z.strictObject({
+    kind: z.literal('house'),
+    walls: SheetRef,
+    roof: SheetRef,
+    /** Its animation, from open to closed. */
+    door: AnimationRef,
+    /** Columns of the front wall with a window. */
+    windows: z.array(z.number().int().min(0)),
+    /** The column the chimney stands over. */
+    chimney: z.number().int().min(0).optional(),
+  }),
 ]);
 
 /** An object the player places from an item, and takes back with a tool (lot 3.6). */
@@ -105,11 +143,12 @@ export const Placeable = z.strictObject({
   /** The item that places it, and that it gives back when taken. */
   item: ItemId,
   look: ObjectLook,
-  footprint: z.strictObject({ width: positiveInt.max(3), height: positiveInt.max(3) }),
+  /** Three tiles at most each way; a house up to eight (lot 4.6). */
+  footprint: z.strictObject({ width: positiveInt.max(8), height: positiveInt.max(8) }),
   blocking: z.boolean(),
   on: z.enum(['ground', 'grass']),
-  /** The tool actions that take it back: the axe for wood, the pickaxe for stone. */
-  removedWith: z.array(z.enum(['chop', 'mine'])).min(1),
+  /** The tool actions that take it back: the axe for wood, the pickaxe for stone; none: build mode only. */
+  removedWith: z.array(z.enum(['chop', 'mine'])),
   /** Slots it stores (a chest); it is taken back only when empty. */
   storage: positiveInt.max(64).optional(),
   /** What it sounds like underfoot, for an object one walks on (a path, lot 3.8). */
@@ -119,6 +158,13 @@ export const Placeable = z.strictObject({
    * floor, and only they; they never block.
    */
   layer: z.literal('floor').optional(),
+  /**
+   * A house (lot 4.6): walls round an interior, the door in the front wall at this column, side walls this
+   * many pixels thick over the tiles beside it.
+   */
+  house: z.strictObject({ door: z.number().int().min(0), sideWall: positiveInt.max(15) }).optional(),
+  /** How many an island may hold (one house). */
+  limit: positiveInt.max(99).optional(),
 });
 
 /** Natural resource placed on an island (trees, rocks, flowers...). Harvest data arrives in phase 3. */

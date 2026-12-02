@@ -2,63 +2,63 @@
   "id": "module.pond",
   "terrain": [
     "ssssssssss",
+    "sssssggggs",
+    "s~~ssggggs",
+    "s~~~sggggs",
+    "s~~ssggggs",
+    "sssssggggs",
     "sggggggggs",
-    "sggssssggs",
-    "sgss~~ssgs",
-    "sgs~~~~sgs",
-    "sgs~~~~sgs",
-    "sgss~~ssgs",
-    "sggssssggs",
+    "sggggggggs",
     "sggggggggs",
     "ssssssssss"
   ],
   "resources": [
     {
       "def": "resource.tree.apple",
-      "x": 1,
+      "x": 6,
       "y": 1
     },
     {
       "def": "resource.flower.pink",
-      "x": 8,
-      "y": 2
+      "x": 1,
+      "y": 6
     },
     {
       "def": "resource.flower.lavender",
-      "x": 1,
+      "x": 2,
       "y": 8
     },
     {
       "def": "resource.mushroom.red",
-      "x": 8,
-      "y": 7
+      "x": 1,
+      "y": 8
     },
     {
       "def": "resource.pebble",
-      "x": 3,
-      "y": 2
+      "x": 0,
+      "y": 7
     },
     {
       "def": "resource.tuft.large",
-      "x": 6,
-      "y": 8
+      "x": 2,
+      "y": 7
     }
   ],
   "decor": [
     {
       "def": "decor.lily",
-      "x": 4,
-      "y": 4
+      "x": 2,
+      "y": 3
     },
     {
       "def": "decor.lily-flower",
-      "x": 5,
-      "y": 5
+      "x": 1,
+      "y": 2
     },
     {
       "def": "decor.reeds",
       "x": 3,
-      "y": 5
+      "y": 3
     }
   ]
 }

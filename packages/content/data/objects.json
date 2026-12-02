@@ -410,5 +410,30 @@
     "blocking": true,
     "on": "ground",
     "removedWith": ["chop"]
+  },
+  {
+    "id": "object.house",
+    "item": "item.house",
+    "look": {
+      "kind": "house",
+      "walls": "buildings.house-walls",
+      "roof": "buildings.house-roof",
+      "door": "buildings.house-door/close",
+      "windows": [1, 3],
+      "chimney": 3
+    },
+    "footprint": {
+      "width": 5,
+      "height": 5
+    },
+    "blocking": true,
+    "on": "ground",
+    "removedWith": [],
+    "surface": "wood",
+    "house": {
+      "door": 2,
+      "sideWall": 5
+    },
+    "limit": 1
   }
 ]
