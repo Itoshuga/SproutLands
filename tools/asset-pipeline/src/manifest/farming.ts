@@ -78,12 +78,16 @@ function materialIcons(): Record<string, Sprite> {
 }
 
 /**
- * The pickaxe the pack lacks as an item (lot 3.3; only the character's mining animation holds one): the
- * hoe's handle, and a pick head drawn by the project, in the hoe's own colours. The rows below are the
- * project's original pixels (overlay.ts); the handle stays the pack's.
+ * The pickaxe the pack lacks as an item (lot 3.3; only the character's mining animation holds one), redrawn on
+ * 2026-12-02 after the owner found the first one weak: a crescent head with two points curving toward the
+ * hand, set across the handle at its middle, as the pack draws it in the mining animation. It is shaded like
+ * the pack's axe and hoe: a mid-grey contour on the edges facing the light (top, left), a light band just
+ * inside it, dark grey on the side of the handle and on the right. Every pixel is the project's (overlay.ts),
+ * the handle redrawn one pixel up on the hoe's own pattern (light, middle, dark, dark foot); only colours are
+ * sampled, all of them on the hoe icon.
  */
 const PICKAXE_OVERLAY = {
-  // Outline, metal (mid, light, dark, lit), wood: sampled on the hoe icon.
+  // Outline, metal (contour, light, dark, body), wood (light, middle, dark): sampled on the hoe icon.
   palette: {
     A: { x: 7, y: 0 },
     B: { x: 7, y: 1 },
@@ -95,15 +99,22 @@ const PICKAXE_OVERLAY = {
     H: { x: 11, y: 6 },
   },
   rows: [
-    '..AAA...........',
-    '.ACEBAA.........',
-    '.ADEECBAA.......',
-    '..ADDEECBAA.....',
-    '...AADDEECBAA...',
-    '.....AADDEEEBA..',
-    '.......AFADDEBA.',
-    '......AFGHAADDA.',
-    '......AFGHA.AAA.',
+    '.......AAA......',
+    '......ABBBAA....',
+    '.....ABDCCBBA...',
+    '......AADCCCBA..',
+    '........ADCECBA.',
+    '........AFGDEDA.',
+    '.......AFGHDEEBA',
+    '......AFGHAABCDA',
+    '.....AFGHA..ABDA',
+    '....AFGHA...ADA.',
+    '...AFGHA.....A..',
+    '..AFGHA.........',
+    '.AFGHA..........',
+    '.AHHA...........',
+    '..AA............',
+    '................',
   ],
 };
 

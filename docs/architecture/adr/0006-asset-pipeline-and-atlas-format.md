@@ -24,7 +24,7 @@
 
 ## Conséquences
 
-- **Calques de pixels originaux** (lot 3.3, `src/overlay.ts`). Quand le pack n'a pas une petite pièce que ses propres éléments forment presque, le projet la dessine : une grille de lettres, un pixel par lettre, chaque lettre étant une couleur prélevée dans le sprite de base. Le résultat garde ainsi exactement la palette du pack. Seule la grille, création du projet, est versionnée ; les pixels du pack sont combinés au build. Premier usage : la pioche, sur le manche de la houe.
+- **Calques de pixels originaux** (lot 3.3, `src/overlay.ts`). Quand le pack n'a pas une petite pièce que ses propres éléments forment presque, le projet la dessine : une grille de lettres, un pixel par lettre, chaque lettre étant une couleur prélevée dans le sprite de base. Le résultat garde ainsi exactement la palette du pack. Seule la grille, création du projet, est versionnée ; les pixels du pack sont combinés au build. Premier usage : la pioche, dessinée sur l'icône de la houe avec ses couleurs (sa tête au lot 3.3, l'icône entière depuis le 2026-12-02).
 
 - Un identifiant de sprite renommé ou supprimé est une modification visible et revue dans le manifeste.
 - Le build complet n'est possible qu'avec les packs en local (poste de développement ou environnement privé). La CI publique teste le pipeline uniquement sur des packs synthétiques.
