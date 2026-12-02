@@ -180,6 +180,8 @@ export const Harvest = z.strictObject({
   regrowMs: positiveInt.optional(),
   /** What stays while it grows back (a felled tree's stump), and whether it blocks the way. */
   remains: z.strictObject({ sprite: SpriteRef, blocking: z.boolean() }).optional(),
+  /** How it falls when felled (an animation, lot 4.9): its wood then lies along its trunk. */
+  fall: SpriteRef.optional(),
 });
 
 export const Resource = z.strictObject({

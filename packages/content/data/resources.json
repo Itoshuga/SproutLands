@@ -27,7 +27,8 @@
       "remains": {
         "sprite": "nature.stumps/medium",
         "blocking": true
-      }
+      },
+      "fall": "nature.tree-fall/fall"
     }
   },
   {

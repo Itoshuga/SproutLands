@@ -73,6 +73,15 @@ export const OBJECT_DECLARATIONS: readonly AssetDeclaration[] = [
   },
   {
     kind: 'sprites',
+    id: 'objects.ground',
+    pack: 'sprout-lands.asset-pack',
+    image: { kind: 'png', file: 'Objects/Items/item shadow.png' },
+    // The shadow of an item lying on the ground (lot 4.9): the pack's 16 px cell, drawn at the same place as
+    // the item's icon, whose bottom rests on it (opaque rows 12-15).
+    sprites: { shadow: { x: 0, y: 0, width: 16, height: 16, pivot: { x: 8, y: 15 } } },
+  },
+  {
+    kind: 'sprites',
     id: 'objects.signs',
     pack: 'sprout-lands.asset-pack',
     image: { kind: 'png', file: 'Objects/signs.png' },

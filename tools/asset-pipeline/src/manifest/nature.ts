@@ -28,14 +28,30 @@ export const NATURE_DECLARATIONS: readonly AssetDeclaration[] = [
     },
   },
   {
+    kind: 'sheet',
+    id: 'nature.tree-fall',
+    pack: 'sprout-lands.asset-pack',
+    image: { kind: 'png', file: 'Objects/Tree animations/tree_fall_animation_sprite_sheet.png' },
+    // A felled tree falls to the left, its crown bursts into leaves, its stump stays (lot 4.9): 13 cells of
+    // 64 x 48. Its first cell holds the oak of nature.trees/oak exactly, at x 28-51, y 13-43 (measured on
+    // 2026-12-02), hence the pivot: the same base pixel. Falling right is its mirror. 100 ms a frame, as the
+    // pack's preview. Its crown is the oak's: fruit trees, whose crowns bear fruit, do not use it.
+    cell: { width: 64, height: 48 },
+    pivot: { x: 40, y: 43 },
+    animations: { fall: { row: 0, frames: 13, frameMs: 100, loop: false } },
+  },
+  {
     kind: 'sprites',
     id: 'nature.stumps',
     pack: 'sprout-lands.asset-pack',
     image: { kind: 'png', file: 'Objects/Trees, stumps and bushes.png' },
     // What a felled tree leaves until it grows back (lot 3.3): measured connected regions of the bottom row.
+    // The medium stump stands one pixel above the bottom of a tree's trunk, as in the pack's own fall
+    // (nature.tree-fall, whose last cell holds this very stump, rows 33-42 over a trunk ending at 43): its
+    // pivot is the row below it, so that the end of the fall and the stump left meet without a jump.
     sprites: {
       small: base(4, 99, 8, 10),
-      medium: base(19, 100, 10, 10),
+      medium: { ...base(19, 100, 10, 10), pivot: { x: 5, y: 10 } },
       roots: base(38, 99, 18, 12),
     },
   },

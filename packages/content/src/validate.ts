@@ -290,6 +290,7 @@ export function spriteReferences(raw: RawContent): {
   for (const r of raw.resources) {
     frames.set(r.sprite, r.id);
     if (r.harvest?.remains) frames.set(r.harvest.remains.sprite, r.id);
+    if (r.harvest?.fall) plainAnimations.set(r.harvest.fall, r.id);
   }
   for (const d of raw.decor) frames.set(d.sprite, d.id);
   for (const t of raw.tools) animations.set(t.animation, t.id);
