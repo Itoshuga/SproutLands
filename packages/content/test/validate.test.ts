@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LOCALES, loadContent, RAW_CONTENT, validateContent } from '../src/index.ts';
+import { extensionCostOf, LOCALES, loadContent, RAW_CONTENT, validateContent } from '../src/index.ts';
 
 const fr = LOCALES['fr'] ?? {};
 /** Deep copy of the real content, to break one rule at a time. */
@@ -88,6 +88,35 @@ describe('validateContent', () => {
       ]),
     );
     expect(issues.some((i) => /resource\.mystery\): unknown definition$/.test(i))).toBe(true);
+  });
+
+  it('joins every extension template to the island, and reports one that cannot face the sea', () => {
+    const content = loadContent();
+    expect([...content.extensions.keys()].sort()).toEqual([
+      'module.beach',
+      'module.grove',
+      'module.meadow',
+      'module.pond',
+      'module.quarry',
+    ]);
+    const broken = raw();
+    const extensions = broken['extensions'] as { id: string; terrain: string[] }[];
+    const meadow = extensions.find((e) => e.id === 'module.meadow');
+    if (!meadow) throw new Error('no meadow');
+    meadow.terrain[4] = 'sggggggggg'; // grass on its east edge: it would touch the water
+    const issues = issuesOf(broken);
+    expect(issues.some((i) => i.startsWith('module.meadow at') && /grass/.test(i))).toBe(true);
+  });
+
+  it('prices the n-th extension higher than the one before, in items that exist', () => {
+    const content = loadContent();
+    const first = extensionCostOf(content, 1);
+    const tenth = extensionCostOf(content, 10);
+    expect(first.length).toBeGreaterThan(0);
+    for (const stack of tenth) {
+      expect(content.items.has(stack.item)).toBe(true);
+      expect(stack.qty).toBeGreaterThanOrEqual(first.find((s) => s.item === stack.item)?.qty ?? 0);
+    }
   });
 
   it('requires the starting module and well-formed terrain text', () => {

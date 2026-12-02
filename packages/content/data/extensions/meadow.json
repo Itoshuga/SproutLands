@@ -1,0 +1,68 @@
+{
+  "id": "module.meadow",
+  "terrain": [
+    "ssssssssss",
+    "sggggggggs",
+    "sgddgggggs",
+    "sgdddggggs",
+    "sggdggddgs",
+    "sggggdddgs",
+    "sggggddggs",
+    "sggggggggs",
+    "sggggggggs",
+    "ssssssssss"
+  ],
+  "resources": [
+    {
+      "def": "resource.tree.pear",
+      "x": 7,
+      "y": 2
+    },
+    {
+      "def": "resource.tree.young",
+      "x": 3,
+      "y": 7
+    },
+    {
+      "def": "resource.flower.yellow",
+      "x": 2,
+      "y": 1
+    },
+    {
+      "def": "resource.flower.pink",
+      "x": 5,
+      "y": 1
+    },
+    {
+      "def": "resource.flower.white",
+      "x": 8,
+      "y": 7
+    },
+    {
+      "def": "resource.flower.blue",
+      "x": 6,
+      "y": 8
+    },
+    {
+      "def": "resource.flower.lavender",
+      "x": 1,
+      "y": 6
+    },
+    {
+      "def": "resource.tuft.large",
+      "x": 4,
+      "y": 4
+    },
+    {
+      "def": "resource.tuft.small",
+      "x": 8,
+      "y": 9
+    },
+    {
+      "def": "resource.pebble",
+      "x": 1,
+      "y": 9
+    }
+  ],
+  "decor": []
+}

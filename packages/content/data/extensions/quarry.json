@@ -1,0 +1,78 @@
+{
+  "id": "module.quarry",
+  "terrain": [
+    "ssssssssss",
+    "sggggggggs",
+    "sggggggggs",
+    "ssggggggss",
+    "ssssssssss",
+    "ssssssssss",
+    "ssssssssss",
+    "ssssssssss",
+    "ssssssssss",
+    "ssssssssss"
+  ],
+  "resources": [
+    {
+      "def": "resource.rock.medium",
+      "x": 2,
+      "y": 5
+    },
+    {
+      "def": "resource.rock.medium",
+      "x": 6,
+      "y": 7
+    },
+    {
+      "def": "resource.rock.small",
+      "x": 5,
+      "y": 5
+    },
+    {
+      "def": "resource.rock.small",
+      "x": 8,
+      "y": 5
+    },
+    {
+      "def": "resource.rock.small",
+      "x": 2,
+      "y": 8
+    },
+    {
+      "def": "resource.pebble",
+      "x": 4,
+      "y": 7
+    },
+    {
+      "def": "resource.pebble",
+      "x": 7,
+      "y": 4
+    },
+    {
+      "def": "resource.pebble",
+      "x": 1,
+      "y": 6
+    },
+    {
+      "def": "resource.tuft.small",
+      "x": 4,
+      "y": 8
+    },
+    {
+      "def": "resource.tuft.small",
+      "x": 8,
+      "y": 8
+    },
+    {
+      "def": "resource.flower.yellow",
+      "x": 4,
+      "y": 2
+    },
+    {
+      "def": "resource.tree.young",
+      "x": 7,
+      "y": 2
+    }
+  ],
+  "decor": []
+}

@@ -2,6 +2,9 @@
 // between files, crop stages, stack sizes, translations). Every problem is reported, not just the first.
 import {
   createIslandDocument,
+  extendIsland,
+  extensionRefusal,
+  extensionSlots,
   type PlacementRule,
   templateTerrainProblems,
   validateIslandDocument,
@@ -9,6 +12,8 @@ import {
 import {
   type Crop,
   type Decor,
+  type ExtensionCost,
+  type ExtensionTemplate,
   type Item,
   type ModuleTemplate,
   type Placeable,
@@ -31,6 +36,9 @@ export interface Content {
   readonly resources: ReadonlyMap<string, Resource>;
   readonly decor: ReadonlyMap<string, Decor>;
   readonly modules: ReadonlyMap<string, ModuleTemplate>;
+  /** Extension modules (phase 4), and what each one costs. */
+  readonly extensions: ReadonlyMap<string, ExtensionTemplate>;
+  readonly extensionCost: ExtensionCost;
   readonly starterKit: readonly Stack[];
   readonly farming: { readonly waterLastsMs: number };
 }
@@ -68,6 +76,7 @@ export function validateContent(raw: unknown, locale: Readonly<Record<string, st
   const resources = index(data.resources);
   const decor = index(data.decor);
   const modules = index(data.modules);
+  const extensions = index(data.extensions);
 
   // Module templates: terrain text first, then the joining rules on the island they would create.
   const catalog = (def: string): PlacementRule | undefined => {
@@ -91,6 +100,50 @@ export function validateContent(raw: unknown, locale: Readonly<Record<string, st
   }
   if (!modules.has('module.start')) issues.push('module.start: the starting module template is missing');
 
+  // Extension templates: their terrain, then joined to the island on every side the rules allow, to one
+  // another, and a module closing a corner between two (data model §4): every island they make is valid.
+  for (const template of data.extensions) {
+    if (modules.has(template.id)) issues.push(`${template.id}: also a starting module id`);
+    const problems = templateTerrainProblems(template);
+    if (problems.length > 0) issues.push(...problems.map((p) => `${template.id}: ${p}`));
+  }
+  const startTemplate = data.modules.find((m) => m.id === 'module.start');
+  if (startTemplate && issues.length === 0) {
+    let counter = 0;
+    const newId = (): string => `check#${++counter}`;
+    const start = createIslandDocument(startTemplate, data.version.contentVersion, newId);
+    const check = (label: string, steps: readonly (readonly [number, number, ExtensionTemplate])[]): void => {
+      let island = start;
+      for (const [mx, my, template] of steps) {
+        const refusal = extensionRefusal(island, mx, my);
+        if (refusal) {
+          issues.push(`${label}: module ${mx},${my} refused (${refusal})`);
+          return;
+        }
+        island = extendIsland(island, mx, my, template, newId);
+      }
+      issues.push(...validateIslandDocument(island, catalog).map((p) => `${label}: ${p}`));
+    };
+    for (const a of data.extensions) {
+      for (const { mx, my } of extensionSlots(start)) check(`${a.id} at ${mx},${my}`, [[mx, my, a]]);
+      for (const b of data.extensions) {
+        check(`${a.id} then ${b.id} north of it`, [
+          [0, -1, a],
+          [0, -2, b],
+        ]);
+        check(`${a.id} then ${b.id} west of it`, [
+          [-1, 0, a],
+          [-2, 0, b],
+        ]);
+        check(`${a.id} and ${b.id} closing a corner`, [
+          [0, -1, a],
+          [-1, 0, b],
+          [-1, -1, a],
+        ]);
+      }
+    }
+  }
+
   const item = (owner: string, itemId: string, category?: Item['category']): Item | undefined => {
     const found = items.get(itemId);
     if (!found) issues.push(`${owner}: unknown item ${itemId}`);
@@ -100,6 +153,7 @@ export function validateContent(raw: unknown, locale: Readonly<Record<string, st
   };
 
   for (const tool of data.tools) item(tool.id, tool.item, 'tool');
+  for (const cost of data.extensionCost.items) item('extension cost', cost.item);
 
   for (const crop of data.crops) {
     item(crop.id, crop.seedItem, 'seed');
@@ -175,6 +229,8 @@ export function validateContent(raw: unknown, locale: Readonly<Record<string, st
             resources,
             decor,
             modules,
+            extensions,
+            extensionCost: data.extensionCost,
             starterKit: data.starterKit,
             farming: data.farming,
           }

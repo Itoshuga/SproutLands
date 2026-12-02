@@ -4,6 +4,12 @@ import crops from '../data/crops.json' with { type: 'json' };
 import decor from '../data/decor.json' with { type: 'json' };
 import farming from '../data/farming.json' with { type: 'json' };
 import items from '../data/items.json' with { type: 'json' };
+import extensionCost from '../data/extension-cost.json' with { type: 'json' };
+import extensionBeach from '../data/extensions/beach.json' with { type: 'json' };
+import extensionGrove from '../data/extensions/grove.json' with { type: 'json' };
+import extensionMeadow from '../data/extensions/meadow.json' with { type: 'json' };
+import extensionPond from '../data/extensions/pond.json' with { type: 'json' };
+import extensionQuarry from '../data/extensions/quarry.json' with { type: 'json' };
 import moduleStart from '../data/modules/start.json' with { type: 'json' };
 import recipes from '../data/recipes.json' with { type: 'json' };
 import resources from '../data/resources.json' with { type: 'json' };
@@ -18,6 +24,8 @@ import { type Content, validateContent } from './validate.ts';
 export type {
   Crop,
   Decor,
+  ExtensionCost,
+  ExtensionTemplate,
   Harvest,
   Item,
   ModuleTemplate,
@@ -30,7 +38,7 @@ export type {
   Station,
   Tool,
 } from './schema.ts';
-export { gameCatalog, placementCatalog } from './placement.ts';
+export { extensionCostOf, gameCatalog, placementCatalog } from './placement.ts';
 export { type Content, nameKey, spriteReferences, validateContent, type ValidationResult } from './validate.ts';
 
 /** Content files as stored, before validation. */
@@ -45,6 +53,8 @@ export const RAW_CONTENT: unknown = {
   resources,
   decor,
   modules: [moduleStart],
+  extensions: [extensionMeadow, extensionGrove, extensionQuarry, extensionBeach, extensionPond],
+  extensionCost,
   farming,
   starterKit,
 };

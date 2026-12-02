@@ -1,6 +1,6 @@
 // Placement rules of content definitions (@cozy/shared): footprint, whether it blocks, where it stands.
 // Used to validate island documents and to build the collision map, by the server and the client alike.
-import type { GameCatalog, PlacementCatalog } from '@cozy/shared';
+import type { GameCatalog, PlacementCatalog, Stack } from '@cozy/shared';
 import type { Content } from './validate.ts';
 
 export function placementCatalog(content: Content): PlacementCatalog {
@@ -18,6 +18,13 @@ export function placementCatalog(content: Content): PlacementCatalog {
     // Crops stand on tilled grass and block nothing.
     return content.crops.has(def) ? { footprint: { width: 1, height: 1 }, blocking: false, on: 'grass' } : undefined;
   };
+}
+
+/** What the n-th extension of an island costs (n from 1): of each item, base + step × (n − 1), H-15. */
+export function extensionCostOf(content: Content, nth: number): Stack[] {
+  return content.extensionCost.items
+    .map(({ item, base, step }) => ({ item, qty: base + step * Math.max(0, nth - 1) }))
+    .filter((stack) => stack.qty > 0);
 }
 
 /** What the game rules (@cozy/shared, rules/use.ts) need to know about the content. */

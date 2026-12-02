@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "item": "item.log",
+      "base": 20,
+      "step": 10
+    },
+    {
+      "item": "item.stone",
+      "base": 10,
+      "step": 5
+    },
+    {
+      "item": "item.plank",
+      "base": 0,
+      "step": 6
+    }
+  ]
+}

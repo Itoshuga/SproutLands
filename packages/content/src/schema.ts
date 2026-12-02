@@ -158,6 +158,22 @@ export const ModuleTemplate = z.strictObject({
   objects: z.array(Placement(StationId)),
 });
 
+/**
+ * A hand-made extension module (phase 4, data model §4): terrain and natural things, positions local to
+ * the module. Its sand ring lets it face the sea on any side; it is checked joined to the island.
+ */
+export const ExtensionTemplate = z.strictObject({
+  id: ModuleTemplateId,
+  terrain: z.array(z.string()),
+  resources: z.array(Placement(ResourceId)),
+  decor: z.array(Placement(DecorId)),
+});
+
+/** What the n-th extension costs: of each item, `base + step × (n − 1)` (hypothesis H-15). */
+export const ExtensionCost = z.strictObject({
+  items: z.array(z.strictObject({ item: ItemId, base: z.number().int().min(0), step: z.number().int().min(0) })).min(1),
+});
+
 /** Semantic version of the content: saves record it, and migrations key on it. */
 export const ContentVersion = z.strictObject({ contentVersion: z.string().regex(/^\d+\.\d+\.\d+$/) });
 
@@ -172,6 +188,9 @@ export const RawContent = z.strictObject({
   resources: z.array(Resource),
   decor: z.array(Decor),
   modules: z.array(ModuleTemplate),
+  /** Extension modules (phase 4). */
+  extensions: z.array(ExtensionTemplate),
+  extensionCost: ExtensionCost,
   /** Farming rules (balance values, hypothesis H-08): how long a watering keeps the soil wet. */
   farming: z.strictObject({ waterLastsMs: positiveInt }),
   /** What every new character starts with, in this order (tools first: they land in the toolbar). */
@@ -190,4 +209,6 @@ export type Harvest = z.infer<typeof Harvest>;
 export type Stack = z.infer<typeof Stack>;
 export type Decor = z.infer<typeof Decor>;
 export type ModuleTemplate = z.infer<typeof ModuleTemplate>;
+export type ExtensionTemplate = z.infer<typeof ExtensionTemplate>;
+export type ExtensionCost = z.infer<typeof ExtensionCost>;
 export type RawContent = z.infer<typeof RawContent>;

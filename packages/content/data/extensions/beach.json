@@ -1,0 +1,63 @@
+{
+  "id": "module.beach",
+  "terrain": [
+    "ssssssssss",
+    "ssssssssss",
+    "sssggggsss",
+    "ssggggggss",
+    "ssgggdggss",
+    "ssggggggss",
+    "sssggggsss",
+    "ssssssssss",
+    "ssssssssss",
+    "ssssssssss"
+  ],
+  "resources": [
+    {
+      "def": "resource.tree.oak",
+      "x": 5,
+      "y": 3
+    },
+    {
+      "def": "resource.flower.blue",
+      "x": 3,
+      "y": 4
+    },
+    {
+      "def": "resource.tuft.large",
+      "x": 6,
+      "y": 5
+    },
+    {
+      "def": "resource.pebble",
+      "x": 1,
+      "y": 1
+    },
+    {
+      "def": "resource.pebble",
+      "x": 8,
+      "y": 8
+    },
+    {
+      "def": "resource.pebble",
+      "x": 2,
+      "y": 8
+    },
+    {
+      "def": "resource.tuft.small",
+      "x": 7,
+      "y": 1
+    },
+    {
+      "def": "resource.tuft.small",
+      "x": 1,
+      "y": 5
+    },
+    {
+      "def": "resource.rock.small",
+      "x": 8,
+      "y": 3
+    }
+  ],
+  "decor": []
+}
