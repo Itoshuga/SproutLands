@@ -14,8 +14,10 @@ import {
   type ResourceThing,
   type SoilTile,
 } from '../island/document.ts';
+import { besideHouse, blockingTiles, houseEntrance, structureTiles, type TilePoint } from '../island/footprint.ts';
 import { IslandTerrain } from '../island/terrain.ts';
 import { objectAt, type RecipeRule } from './craft.ts';
+import { houseCovering, limitReached } from './house.ts';
 import { cropProgress, type CropRule, isRipe, settleCrop } from './farming.ts';
 import {
   addItem,
@@ -81,6 +83,7 @@ export type UseOutcome =
   | 'placed' // an object placed from the held item
   | 'removed' // a placed object taken back with its tool
   | 'occupied' // no room to place it there
+  | 'limit' // the island holds as many as it may (one house)
   | 'not-empty' // a chest is emptied before it is taken back
   | 'hit' // a hit landed; more are needed
   | 'nothing' // nothing to do there with this
@@ -277,14 +280,20 @@ function water(context: UseContext, x: number, y: number): UseResult {
 /** What a placed object needs to be taken back: the item it gives, the tool actions that take it. */
 export interface ObjectRule {
   readonly item: string;
+  /** The tool actions that take it back; none: only build mode does (a house, lot 4.6). */
   readonly removedWith: readonly ('chop' | 'mine')[];
   readonly storage?: number;
+  /** How many an island may hold, of every way its item places it (one house, lot 4.6). */
+  readonly limit?: number;
 }
 
 /**
  * Whether an object may stand at a tile: its whole footprint on its land, free of resources (even growing
  * back, even a flower), other objects, tilled soil, the spawn and the dock, and, when it blocks, of any
- * character (it would trap them).
+ * character (it would trap them). Objects share a tile only across layers (a table on a rug). A house's
+ * walls and door take every layer, and the tile inside its door is kept free of what stands; its interior
+ * is free. A house itself needs its whole footprint free, interior included, and traps no character in its
+ * walls, the thin side walls included (lot 4.6).
  */
 export function canPlace(
   island: IslandDocument,
@@ -302,18 +311,29 @@ export function canPlace(
     const other = catalog.placement(thing.def);
     for (const t of other ? footprintTiles(thing, other) : []) taken.add(`${t.x},${t.y}`);
   }
-  // Objects take their tiles in their own layer only: a table goes on a rug, a rug under a table (lot 4.5).
   for (const thing of island.objects) {
     const other = catalog.placement(thing.def);
-    if (!other || (other.layer === 'floor') !== (rule.layer === 'floor')) continue;
-    for (const t of footprintTiles(thing, other)) taken.add(`${t.x},${t.y}`);
+    if (!other) continue;
+    const take = (t: TilePoint): void => void taken.add(`${t.x},${t.y}`);
+    if (rule.house) footprintTiles(thing, other).forEach(take);
+    else if (other.house) {
+      structureTiles(thing, other).forEach(take);
+      const entrance = houseEntrance(thing, other);
+      if (entrance && rule.layer !== 'floor') take(entrance);
+    }
+    // Objects take their tiles in their own layer only: a table goes on a rug, a rug under a table (lot 4.5).
+    else if ((other.layer === 'floor') === (rule.layer === 'floor')) footprintTiles(thing, other).forEach(take);
   }
   for (const tile of island.soil) taken.add(`${tile.x},${tile.y}`);
-  return footprintTiles({ x, y }, rule).every(
-    (t) =>
-      terrain.has(rule.on as 'ground' | 'grass', t.x, t.y) &&
-      !taken.has(`${t.x},${t.y}`) &&
-      !(rule.blocking && occupied(t.x, t.y)),
+  const tiles = footprintTiles({ x, y }, rule);
+  const trapping = rule.house
+    ? [...blockingTiles({ x, y }, rule), ...besideHouse({ x, y }, rule)]
+    : rule.blocking
+      ? tiles
+      : [];
+  return (
+    tiles.every((t) => terrain.has(rule.on as 'ground' | 'grass', t.x, t.y) && !taken.has(`${t.x},${t.y}`)) &&
+    !trapping.some((t) => occupied(t.x, t.y))
   );
 }
 
@@ -362,6 +382,7 @@ export function newObject(catalog: GameCatalog, def: string, x: number, y: numbe
 function place(context: UseContext, request: UseRequest, def: string, held: Stack): UseResult {
   const { island, character, catalog } = context;
   const { x, y, slot } = request;
+  if (limitReached(island, catalog, def)) return { outcome: 'limit' };
   if (!canPlace(island, catalog, def, x, y, context.occupied)) return { outcome: 'occupied' };
   const placed = newObject(catalog, def, x, y, context.newId());
   const slots = [...character.slots];
@@ -386,11 +407,11 @@ export function terrainOf(island: IslandDocument): IslandTerrain {
   return terrain;
 }
 
-/** Grass not tilled yet, and free of any resource (standing or growing back) and of any object. */
+/** Grass not tilled yet, and free of any resource (standing or growing back), of any object and of a house. */
 export function tillable(island: IslandDocument, catalog: GameCatalog, x: number, y: number): boolean {
   if (!terrainOf(island).has('grass', x, y)) return false;
   if (island.soil.some((s) => s.x === x && s.y === y)) return false;
-  if (objectAt(island, catalog, x, y)) return false;
+  if (objectAt(island, catalog, x, y) || houseCovering(island, catalog, x, y)) return false;
   return !island.resources.some((thing) => {
     const rule = catalog.placement(thing.def);
     return rule !== undefined && footprintTiles(thing, rule).some((t) => t.x === x && t.y === y);

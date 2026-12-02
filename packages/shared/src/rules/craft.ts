@@ -3,7 +3,8 @@
 // its own position of the character, and records the request with the character, saved with the island:
 // a request sent again (after a timeout, a reconnection or a crash) is never applied twice. The client asks
 // the same question to show the result at once.
-import { footprintTiles, type IslandDocument, type ObjectThing, type PlacedThing } from '../island/document.ts';
+import type { IslandDocument, ObjectThing, PlacedThing } from '../island/document.ts';
+import { structureTiles } from '../island/footprint.ts';
 import {
   addItem,
   type CharacterDocument,
@@ -51,13 +52,16 @@ export interface CraftResult {
   readonly spent?: readonly Stack[];
 }
 
-/** The placed object whose footprint covers a tile, if any (a station to open, for the client). */
+/**
+ * The placed object at a tile, if any (a station to open, for the client): one whose structure covers it,
+ * a house by its walls and door, never by its interior, where its furniture stands (lot 4.6).
+ */
 export function objectAt(island: IslandDocument, catalog: GameCatalog, x: number, y: number): ObjectThing | undefined {
   // What stands comes first: the table, not the rug under it (lot 4.5).
   let floor: ObjectThing | undefined;
   for (const thing of island.objects) {
     const rule = catalog.placement(thing.def);
-    if (!rule || !footprintTiles(thing, rule).some((t) => t.x === x && t.y === y)) continue;
+    if (!rule || !structureTiles(thing, rule).some((t) => t.x === x && t.y === y)) continue;
     if (rule.layer !== 'floor') return thing;
     floor ??= thing;
   }
@@ -67,7 +71,7 @@ export function objectAt(island: IslandDocument, catalog: GameCatalog, x: number
 /** Whether a character stands within reach of any tile of a placed object. */
 export function withinReachOf(body: Body, thing: PlacedThing, catalog: GameCatalog): boolean {
   const rule = catalog.placement(thing.def);
-  return rule !== undefined && footprintTiles(thing, rule).some((t) => withinReach(body, t));
+  return rule !== undefined && structureTiles(thing, rule).some((t) => withinReach(body, t));
 }
 
 export function craft(context: CraftContext, request: CraftRequest): CraftResult {

@@ -5,11 +5,14 @@
 // player lifted it: if someone moved or took it meanwhile, the move is refused rather than applied to an
 // object the player no longer sees there. An object that can be turned (a chair facing right or left, lot
 // 4.5) is placed or moved facing the way the request names, one of the ways its item places it; turning it
-// where it stands is a move to the same place. Pure, like the other rules: the server applies it with its
-// own position of the character.
+// where it stands is a move to the same place. A house (lot 4.6) moves with its furniture, which keeps its
+// place inside; it is taken back only empty, and an island holds one. Pure, like the other rules: the server
+// applies it with its own position of the character.
 import { feetTile, type Body } from '../movement.ts';
-import { footprintTiles, type IslandDocument, type ObjectThing } from '../island/document.ts';
+import type { IslandDocument, ObjectThing } from '../island/document.ts';
+import { structureTiles } from '../island/footprint.ts';
 import { type CharacterDocument, countItem, removeItem, type Slot, type Stack } from '../inventory.ts';
+import { limitReached, objectsInside } from './house.ts';
 import { canPlace, type GameCatalog, newObject, takeBack } from './use.ts';
 
 /**
@@ -46,9 +49,10 @@ export type BuildOutcome =
   | 'moved'
   | 'removed'
   | 'occupied' // no room for it there
+  | 'limit' // the island holds as many as it may (one house)
   | 'gone' // the object is no longer where the player lifted it (moved or taken by someone else)
   | 'not-removable' // a station: it moves, it is not taken back
-  | 'not-empty' // a chest is emptied before it is taken back
+  | 'not-empty' // a chest is emptied, a house cleared of its furniture, before it is taken back
   | 'missing-item'
   | 'inventory-full'
   | 'out-of-reach'
@@ -98,6 +102,7 @@ function placeFromBag(context: BuildContext, item: string, x: number, y: number,
   if (!def || !catalog.placeables(item).includes(def)) return { outcome: 'invalid' };
   if (countItem(character.slots, item) < 1) return { outcome: 'missing-item' };
   if (!withinBuildReach(context.body, { x, y })) return { outcome: 'out-of-reach' };
+  if (limitReached(island, catalog, def)) return { outcome: 'limit' };
   if (!canPlace(island, catalog, def, x, y, context.occupied)) return { outcome: 'occupied' };
   const slots = removeItem(character.slots, item, 1);
   if (!slots) return { outcome: 'missing-item' };
@@ -129,15 +134,15 @@ function move(
     return { outcome: 'invalid', target: id };
   if (!withinBuildReach(context.body, { x, y })) return { outcome: 'out-of-reach', target: id };
   if (x === thing.x && y === thing.y && def === thing.def) return { outcome: 'moved', target: id }; // set down where it was
-  // Its own tiles do not stand in its way (a workbench shifted by one tile, a chair turned where it stands).
-  const without = { ...island, objects: island.objects.filter((o) => o.id !== id) };
+  // Its own tiles do not stand in its way (a workbench shifted by one tile, a chair turned where it stands),
+  // nor, for a house, its furniture, which moves with it and keeps its place inside.
+  const inside = new Set(objectsInside(island, catalog, thing).map((o) => o.id));
+  const without = { ...island, objects: island.objects.filter((o) => o.id !== id && !inside.has(o.id)) };
   if (!canPlace(without, catalog, def, x, y, context.occupied)) return { outcome: 'occupied', target: id };
-  const moved: ObjectThing = { ...thing, def, x, y };
-  return {
-    outcome: 'moved',
-    target: id,
-    island: { ...island, objects: island.objects.map((o) => (o.id === id ? moved : o)) },
-  };
+  const [dx, dy] = [x - thing.x, y - thing.y];
+  const moved = (o: ObjectThing): ObjectThing =>
+    o.id === id ? { ...thing, def, x, y } : inside.has(o.id) ? { ...o, x: o.x + dx, y: o.y + dy } : o;
+  return { outcome: 'moved', target: id, island: { ...island, objects: island.objects.map(moved) } };
 }
 
 function take(context: BuildContext, id: string): BuildResult {
@@ -147,7 +152,9 @@ function take(context: BuildContext, id: string): BuildResult {
   const rule = catalog.object(thing.def);
   if (!rule) return { outcome: 'not-removable', target: id };
   const placement = catalog.placement(thing.def);
-  if (!placement || !footprintTiles(thing, placement).some((t) => withinBuildReach(context.body, t)))
+  if (!placement || !structureTiles(thing, placement).some((t) => withinBuildReach(context.body, t)))
     return { outcome: 'out-of-reach', target: id };
+  // A house is cleared of its furniture first: nothing in it is ever lost with it.
+  if (objectsInside(island, catalog, thing).length > 0) return { outcome: 'not-empty', target: id };
   return { ...takeBack(island, character.slots, catalog, thing, rule), target: id };
 }

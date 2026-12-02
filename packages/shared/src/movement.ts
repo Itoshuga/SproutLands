@@ -2,13 +2,8 @@
 // pure function, so a prediction replayed from the server's position lands exactly where the server does.
 // Integer arithmetic in sixteenths of a source pixel: exact on every JavaScript engine, no drift of the
 // speed, and a character stops in contact with an obstacle instead of a fraction of a pixel short of it.
-import {
-  FACING_STEP,
-  footprintTiles,
-  type IslandDocument,
-  isPresent,
-  type PlacementCatalog,
-} from './island/document.ts';
+import { FACING_STEP, type IslandDocument, isPresent, type PlacementCatalog } from './island/document.ts';
+import { blockingTiles, footprintTiles, type PlacementRule, type TilePoint } from './island/footprint.ts';
 import { IslandTerrain, TILE } from './island/terrain.ts';
 
 /** Positions are integers in sixteenths of a source pixel (exact in the state, the network and replays). */
@@ -46,9 +41,35 @@ export interface Body {
   readonly facing: Direction;
 }
 
-/** Which tiles stop a character: water (except the pier) and blocking resources. */
+/** A box in sixteenths of a source pixel, the unit of positions: right and bottom excluded. */
+export interface Box {
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+}
+
+/**
+ * What stops a character: tiles (water except the pier, blocking resources and objects), and boxes finer
+ * than a tile (a house's thin side walls, lot 4.6).
+ */
 export interface CollisionMap {
   isBlocked(tx: number, ty: number): boolean;
+  readonly boxes?: readonly Box[];
+}
+
+/** A house's side walls: over the edge of the tiles beside it, along its whole depth. */
+export function houseWallBoxes(thing: TilePoint, rule: PlacementRule): Box[] {
+  if (!rule.house) return [];
+  const wall = rule.house.sideWall * SUBPIXELS;
+  const top = (thing.y - rule.footprint.height + 1) * TILE_SUB;
+  const bottom = (thing.y + 1) * TILE_SUB;
+  const left = thing.x * TILE_SUB;
+  const right = (thing.x + rule.footprint.width) * TILE_SUB;
+  return [
+    { left: left - wall, top, right: left, bottom },
+    { left: right, top, right: right + wall, bottom },
+  ];
 }
 
 /**
@@ -68,9 +89,12 @@ export function createCollisionMap(
     const blocks = rule?.blocking === true && (isPresent(thing) || blocksWhileGone(thing.def));
     if (rule && blocks) for (const t of footprintTiles(thing, rule)) blocked.add(`${t.x},${t.y}`);
   }
+  const boxes: Box[] = [];
   for (const thing of island.objects) {
     const rule = catalog(thing.def);
-    if (rule?.blocking) for (const t of footprintTiles(thing, rule)) blocked.add(`${t.x},${t.y}`);
+    if (!rule) continue;
+    for (const t of blockingTiles(thing, rule)) blocked.add(`${t.x},${t.y}`);
+    boxes.push(...houseWallBoxes(thing, rule));
   }
   // The pier is walkable: two tiles over the water beyond the dock tile (the boat beyond it is not).
   const pier = new Set<string>();
@@ -81,19 +105,24 @@ export function createCollisionMap(
       const key = `${tx},${ty}`;
       return blocked.has(key) || (!terrain.isLand(tx, ty) && !pier.has(key));
     },
+    boxes,
   };
 }
 
 const FEET_HALF = MOVEMENT.feet.halfWidth * SUBPIXELS;
 const FEET_HEIGHT = MOVEMENT.feet.height * SUBPIXELS;
 
-/** Whether the feet box at (x, y), in sixteenths, overlaps a blocked tile. */
+/** Whether the feet box at (x, y), in sixteenths, overlaps a blocked tile or a box. */
 export function collides(map: CollisionMap, x: number, y: number): boolean {
   const left = Math.floor((x - FEET_HALF) / TILE_SUB);
   const right = Math.floor((x + FEET_HALF - 1) / TILE_SUB);
   const top = Math.floor((y - FEET_HEIGHT) / TILE_SUB);
   const bottom = Math.floor((y - 1) / TILE_SUB);
   for (let ty = top; ty <= bottom; ty++) for (let tx = left; tx <= right; tx++) if (map.isBlocked(tx, ty)) return true;
+  for (const box of map.boxes ?? []) {
+    if (x - FEET_HALF < box.right && x + FEET_HALF > box.left && y - FEET_HEIGHT < box.bottom && y > box.top)
+      return true;
+  }
   return false;
 }
 

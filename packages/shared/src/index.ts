@@ -19,6 +19,19 @@ export {
   type TilePoint,
   validateIslandDocument,
 } from './island/document.ts';
+export {
+  besideHouse,
+  blockingTiles,
+  footprintRect,
+  type HouseRule,
+  houseDoor,
+  houseEntrance,
+  houseInterior,
+  inRect,
+  structureTiles,
+  type TileRect,
+} from './island/footprint.ts';
+export { houseAround, houseCovering, limitReached, objectsInside } from './rules/house.ts';
 export { IslandMigrationError, migrateIslandDocument } from './island/migrations.ts';
 export {
   createIslandDocument,
@@ -80,6 +93,7 @@ export {
 } from './protocol.ts';
 export {
   type Body,
+  type Box,
   type CollisionMap,
   collides,
   createCollisionMap,
@@ -88,6 +102,7 @@ export {
   facingOf,
   facingTile,
   feetTile,
+  houseWallBoxes,
   type Motion,
   motionOf,
   MOTIONS,

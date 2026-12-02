@@ -5,6 +5,7 @@
 // (migrations.ts).
 // `validateIslandDocument` enforces the joining rules that keep shores coherent.
 import type { Slot } from '../inventory.ts';
+import { footprintTiles, houseEntrance, type PlacementCatalog, structureTiles, type TilePoint } from './footprint.ts';
 import {
   IslandTerrain,
   MAX_MODULE_RADIUS,
@@ -14,6 +15,9 @@ import {
   type TerrainLayer,
 } from './terrain.ts';
 
+export type { PlacementCatalog, PlacementRule, TilePoint } from './footprint.ts';
+export { footprintTiles } from './footprint.ts';
+
 export type Facing = 'north' | 'east' | 'south' | 'west';
 export const FACING_STEP: Readonly<Record<Facing, readonly [number, number]>> = {
   north: [0, -1],
@@ -21,11 +25,6 @@ export const FACING_STEP: Readonly<Record<Facing, readonly [number, number]>> = 
   south: [0, 1],
   west: [-1, 0],
 };
-
-export interface TilePoint {
-  readonly x: number;
-  readonly y: number;
-}
 
 export interface IslandModule {
   readonly templateId: string;
@@ -90,22 +89,6 @@ export interface IslandDocument {
   readonly objects: readonly ObjectThing[];
 }
 
-/** What validation needs to know about a definition (from @cozy/content). */
-export interface PlacementRule {
-  readonly footprint: { readonly width: number; readonly height: number };
-  readonly blocking: boolean;
-  /** Where it may stand: any land, grass only, or open water near the island. */
-  readonly on: 'ground' | 'grass' | 'water';
-  /** Slots it stores (a chest, lot 3.6). */
-  readonly storage?: number;
-  /**
-   * Laid flat on the floor (a path, a rug, lot 4.5): something standing may be placed over it, and it under
-   * something standing. Absent: it stands, alone on its tiles among standing things.
-   */
-  readonly layer?: 'floor';
-}
-export type PlacementCatalog = (def: string) => PlacementRule | undefined;
-
 /** Tiles of the pier and the moored boat beyond the dock tile: they must stay open water. */
 export const DOCK_WATER_TILES = 3;
 /** Sea decor stays within this many tiles of the land (Chebyshev distance). */
@@ -114,13 +97,6 @@ export const DECOR_REACH = 4;
 const NEIGHBOURS_8 = [-1, 0, 1]
   .flatMap((dy) => [-1, 0, 1].map((dx) => [dx, dy] as const))
   .filter(([dx, dy]) => dx || dy);
-
-export function footprintTiles(thing: TilePoint, rule: PlacementRule): TilePoint[] {
-  const tiles: TilePoint[] = [];
-  for (let dy = 0; dy < rule.footprint.height; dy++)
-    for (let dx = 0; dx < rule.footprint.width; dx++) tiles.push({ x: thing.x + dx, y: thing.y - dy });
-  return tiles;
-}
 
 export function validateIslandDocument(doc: IslandDocument, catalog: PlacementCatalog): string[] {
   const problems: string[] = [];
@@ -245,11 +221,13 @@ export function validateIslandDocument(doc: IslandDocument, catalog: PlacementCa
           problems.push(`${label}: tile ${at} is not ${rule.on}`);
         }
         if (dockTiles.has(at)) problems.push(`${label}: tile ${at} is on the dock`);
-        if (rule.blocking) {
-          const other = blocked.get(at);
-          if (other) problems.push(`${label}: overlaps ${other} at ${at}`);
-          blocked.set(at, thing.id);
-        }
+      }
+      // A house blocks by its walls only: what stands in its interior is no overlap (lot 4.6).
+      for (const tile of rule.blocking ? structureTiles(thing, rule) : []) {
+        const at = `${tile.x},${tile.y}`;
+        const other = blocked.get(at);
+        if (other) problems.push(`${label}: overlaps ${other} at ${at}`);
+        blocked.set(at, thing.id);
       }
     }
   }
@@ -282,10 +260,20 @@ export function validateIslandDocument(doc: IslandDocument, catalog: PlacementCa
       const at = `${t.x},${t.y}`;
       if (resourceTiles.has(at)) problems.push(`object ${thing.id} (${thing.def}): over a resource at ${at}`);
       objectTiles.add(at);
-      const layered = `${rule?.layer ?? 'standing'}:${at}`;
-      const other = layerTiles.get(layered);
-      if (other && other !== thing.id) problems.push(`${label}: overlaps ${other} at ${at}`);
-      layerTiles.set(layered, thing.id);
+    }
+    // A house's walls and door take every layer; the tile inside its door is kept free of what stands.
+    const layered = (layer: string, t: TilePoint): void => {
+      const key = `${layer}:${t.x},${t.y}`;
+      const other = layerTiles.get(key);
+      if (other && other !== thing.id) problems.push(`${label}: overlaps ${other} at ${t.x},${t.y}`);
+      layerTiles.set(key, thing.id);
+    };
+    if (rule?.house) {
+      for (const t of structureTiles(thing, rule)) for (const layer of ['standing', 'floor']) layered(layer, t);
+      const entrance = houseEntrance(thing, rule);
+      if (entrance) layered('standing', entrance);
+    } else {
+      for (const t of rule ? footprintTiles(thing, rule) : []) layered(rule?.layer ?? 'standing', t);
     }
   }
 
