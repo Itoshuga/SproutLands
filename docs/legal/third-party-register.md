@@ -66,6 +66,7 @@ Points d'attention :
 | Version | Contenu évolutif : la page précise que des assets « will be added, changed, and some removed over time » |
 | Licence | **Aucune licence formelle sur la page.** Seuls des commentaires de l'autrice existent : « yes it can ^.^ ! » et « yes, you can use the sorry pack in a commercial game ^^ ! » |
 | Statut | **Autorisé sur décision du porteur du projet** (D-16, 2026-12-01) : utilisable dans les builds publiés, statut `owner-approved` du pipeline. La confirmation écrite reste demandée ; chaque build rappelle qu'elle manque. |
+| Usages dans le jeu | Les sons d'`Audio/` (lot 3.8). **Lot 4.5** : les icônes du mobilier en bois (`Plant update 2/Furniture/new Wooden Furniture items.png`, rangée du chêne : lits, commode, chaise, fauteuil, tabouret, tables) et le panier de pique-nique (`Plant update 2/piknik/Piknik basket.png`). Le reste du mobilier vient de R-01. Si la confirmation écrite était refusée, ces icônes se remplaceraient par la cellule du meuble dans `Basic_Furniture` (R-01), comme pour les lampes ; seul le panier disparaîtrait |
 
 Actions requises (validation externe) :
 1. Confirmer l'origine exacte de ces dossiers : Patreon, sorry pack ou autre.
