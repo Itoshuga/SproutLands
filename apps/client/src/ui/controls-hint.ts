@@ -1,11 +1,12 @@
 // First steps on the island (lot 2.5): which keys move the character, under the island, with the letters
-// of the player's own keyboard layout when the browser can tell them (ZQSD on AZERTY, WASD on QWERTY).
+// of the player's own keyboard layout when the browser can tell them (ZQSD on AZERTY, WASD on QWERTY), and
+// the keys they chose to run, use and open the bag (lot 4.5: these were written in, whatever the bindings).
 // It fades out once the player has walked a little, and never comes back during the visit.
 import type { GameAssets } from '../assets.ts';
 import { t } from '../i18n/index.ts';
 import type { GameStage } from '../stage.ts';
 import { COLOURS, FONTS, Label } from './text.ts';
-import { effectiveBindings } from '../input/keyboard.ts';
+import { type Bindings, effectiveBindings } from '../input/keyboard.ts';
 import { keyName, loadKeyboardLayout } from '../input/key-names.ts';
 import { useSettings } from '../settings.ts';
 import { TOOLBAR_HEIGHT } from './toolbar.ts';
@@ -25,7 +26,7 @@ export class ControlsHint {
 
   constructor(assets: GameAssets, stage: GameStage) {
     this.#stage = stage;
-    const text = ControlsHint.#text(ControlsHint.#letters());
+    const text = ControlsHint.#text();
     this.#shadow = new Label(assets, text, FONTS.body, COLOURS.ink);
     this.#label = new Label(assets, text, FONTS.body, COLOURS.light);
     stage.ui.addChild(this.#shadow, this.#label);
@@ -33,7 +34,7 @@ export class ControlsHint {
     // The letters actually printed on the player's keys, once the layout is known; the keys they chose.
     void loadKeyboardLayout().then(() => {
       if (this.#done) return;
-      const updated = ControlsHint.#text(ControlsHint.#letters());
+      const updated = ControlsHint.#text();
       this.#label.setText(updated);
       this.#shadow.setText(updated);
       this.#layout();
@@ -41,14 +42,29 @@ export class ControlsHint {
   }
 
   /** The first key of each direction, in the order up, left, down, right ("ZQSD" on AZERTY). */
-  static #letters(): string {
-    const bindings = effectiveBindings(useSettings()?.current.bindings ?? {});
+  static #letters(bindings: Bindings): string {
     const names = (['up', 'left', 'down', 'right'] as const).map((action) => keyName(bindings[action][0] ?? ''));
-    return names.every((n) => n.length === 1) ? names.join('') : names.join(', ');
+    const letters = names.every((n) => n.length === 1) ? names.join('') : names.join(', ');
+    // The arrows too, while each direction still has its own.
+    const ARROWS = { up: 'ArrowUp', left: 'ArrowLeft', down: 'ArrowDown', right: 'ArrowRight' } as const;
+    const arrows = (['up', 'left', 'down', 'right'] as const).every((a) => bindings[a].includes(ARROWS[a]));
+    return arrows ? t('controls.arrows', { keys: letters }) : letters;
   }
 
-  static #text(letters: string): string {
-    return t('controls.move', { keys: letters });
+  /** The key of an action: its first, or "Maj" when it is either Shift (both are bound). */
+  static #key(codes: readonly string[]): string {
+    if (codes.includes('ShiftLeft') && codes.includes('ShiftRight')) return t('controls.shift');
+    return keyName(codes[0] ?? '');
+  }
+
+  static #text(): string {
+    const bindings = effectiveBindings(useSettings()?.current.bindings ?? {});
+    return t('controls.move', {
+      keys: ControlsHint.#letters(bindings),
+      run: ControlsHint.#key(bindings.run),
+      use: ControlsHint.#key(bindings.use),
+      bag: ControlsHint.#key(bindings.bag),
+    });
   }
 
   #layout(): void {
