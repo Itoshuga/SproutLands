@@ -4,9 +4,11 @@
 // and its tile, not its identifier: the one the player's action predicts and the one the server then
 // confirms (under another identifier) are the same on screen. Changes that come from the server (other
 // players) are reported, so that they can be seen and heard. A ghost shows where the held object would go.
+// A house (lot 4.6) is composed of parts at several depths (house-view.ts): its floor lies with the paths.
 import type { Content, ObjectLook } from '@cozy/content';
 import { blobMaskAt, TILE } from '@cozy/shared';
 import { AnimatedSprite, type Container, Sprite } from 'pixi.js';
+import { HouseView } from './house-view.ts';
 import type { GameAssets } from '../assets.ts';
 import type { ViewRect } from './camera.ts';
 import { ModuleCache, moduleOf } from './module-cache.ts';
@@ -29,11 +31,14 @@ type Point = { readonly x: number; readonly y: number };
 export interface ObjectEvents {
   placed(def: string, at: Point): void;
   removed(def: string, at: Point): void;
+  /** A house's door starts opening or closing (someone at it), at the door's foot. */
+  door?(opening: boolean, at: Point): void;
 }
 
 interface Kind {
   readonly look: ObjectLook;
   readonly width: number;
+  readonly depth: number;
 }
 
 interface Standing {
@@ -75,7 +80,11 @@ export class ObjectLayer {
   #laid = new Map<string, ShownObject>();
   #all = new Map<string, ShownObject>();
   #ids = new Map<string, string>();
-  #ghost: Sprite | undefined;
+  #ghost: Container | undefined;
+  /** Houses by object key: their parts stand at several depths (lot 4.6). */
+  readonly #houses = new Map<string, HouseView>();
+  /** Build mode: roofs let what is inside be seen. */
+  #building = false;
   #ghostKey = '';
   /** The object lifted in build mode (lot 4.4): still standing for everyone, faded here while carried. */
   #lifted: string | undefined;
@@ -110,6 +119,7 @@ export class ObjectLayer {
       }
       if (kind.look.kind === 'flat') dirtyModules.add(moduleOf(object.x, object.y));
       if (kind.look.kind === 'connected') connected.add(object.def);
+      for (const key of this.#houseModules(object)) dirtyModules.add(key);
     }
     this.#flat = new Map(
       [...next.values()].filter((o) => this.#kind(o.def)?.look.kind === 'blob').map((o) => [`${o.x},${o.y}`, o]),
@@ -118,6 +128,11 @@ export class ObjectLayer {
       [...next.values()].filter((o) => this.#kind(o.def)?.look.kind === 'flat').map((o) => [`${o.x},${o.y}`, o]),
     );
     for (const object of gone) {
+      const house = this.#houses.get(keyOf(object));
+      if (house) {
+        house.destroy();
+        this.#houses.delete(keyOf(object));
+      }
       const shown = this.#standing.get(keyOf(object));
       if (shown) {
         shown.sprite.destroy();
@@ -129,6 +144,14 @@ export class ObjectLayer {
     for (const object of added) {
       const kind = this.#kind(object.def);
       if (!kind || kind.look.kind === 'blob' || kind.look.kind === 'flat') {
+        events?.placed(object.def, this.#anchor(object));
+        continue;
+      }
+      const house = this.#house(object);
+      if (house) {
+        this.#depth.add(house.back, house.backBase, 2 * TILE);
+        this.#depth.add(house.front, house.frontBase, house.frontReach);
+        this.#houses.set(keyOf(object), house);
         events?.placed(object.def, this.#anchor(object));
         continue;
       }
@@ -180,12 +203,13 @@ export class ObjectLayer {
 
   /** Fades the object lifted in build mode (`undefined`: none); it stays in its place until it is set down. */
   lift(id: string | undefined): void {
-    // What lies on the floor is drawn with its module: the modules of the one lifted and the one put back.
+    // What lies on the floor is drawn with its module: the modules of the one lifted and the one put back
+    // (a house's floor too).
     const floorModules = [this.#lifted, id]
       .map((one) => (one ? this.#ids.get(one) : undefined))
       .map((key) => (key ? this.#all.get(key) : undefined))
-      .filter((o): o is ShownObject => o !== undefined && this.#isFloor(o.def))
-      .map((o) => moduleOf(o.x, o.y));
+      .filter((o): o is ShownObject => o !== undefined)
+      .flatMap((o) => (this.#isFloor(o.def) ? [moduleOf(o.x, o.y)] : this.#houseModules(o)));
     this.#lifted = id;
     this.#fadeLifted();
     for (const key of new Set(floorModules)) this.#drawModule(key);
@@ -199,6 +223,66 @@ export class ObjectLayer {
   #fadeLifted(): void {
     const lifted = this.#lifted && this.#ids.get(this.#lifted);
     for (const [key, shown] of this.#standing) shown.sprite.alpha = key === lifted ? LIFTED_ALPHA : 1;
+    for (const [key, house] of this.#houses) house.alpha = key === lifted ? LIFTED_ALPHA : 1;
+  }
+
+  /** The view of a house object, or undefined for anything else. */
+  #house(object: ShownObject): HouseView | undefined {
+    const placeable = this.#content.objects.get(object.def);
+    if (placeable?.look.kind !== 'house' || !placeable.house) return undefined;
+    return new HouseView(this.#assets, {
+      x: object.x,
+      y: object.y,
+      width: placeable.footprint.width,
+      depth: placeable.footprint.height,
+      door: placeable.house.door,
+      look: placeable.look,
+    });
+  }
+
+  /** The modules a house's floor and side walls lie in (none for anything else). */
+  #houseModules(object: ShownObject): string[] {
+    const placeable = this.#content.objects.get(object.def);
+    if (placeable?.look.kind !== 'house') return [];
+    const { width, height } = placeable.footprint;
+    const keys = new Set<string>();
+    for (let dy = 0; dy < height; dy++)
+      for (let dx = -1; dx <= width; dx++) keys.add(moduleOf(object.x + dx, object.y - dy));
+    return [...keys];
+  }
+
+  /**
+   * Where the player and every character stand (feet, world pixels), each frame: the roofs fade away over
+   * the player inside, doors open for whoever stands at them.
+   */
+  observe(viewer: Point | undefined, feet: readonly Point[]): void {
+    const tile = (p: Point): Point => ({ x: Math.floor(p.x / TILE), y: Math.floor((p.y - 1) / TILE) });
+    const at = viewer && tile(viewer);
+    const tiles = feet.map(tile);
+    for (const house of this.#houses.values()) {
+      const opening = house.observe(at, tiles, this.#building);
+      if (opening === undefined) continue;
+      const { x, y, door } = house.shape;
+      this.events?.door?.(opening, { x: (x + door) * TILE + TILE / 2, y: (y + 1) * TILE });
+    }
+  }
+
+  /** Whether a character standing there (feet, world pixels) is hidden under a roof: its name is too. */
+  covered(x: number, y: number): boolean {
+    const tx = Math.floor(x / TILE);
+    const ty = Math.floor((y - 1) / TILE);
+    for (const house of this.#houses.values()) if (house.roofShown && house.covers(tx, ty)) return true;
+    return false;
+  }
+
+  /** For the development probe: each house, where it stands, its roof and its door. */
+  houseStates(): { x: number; y: number; roof: number; door: 'open' | 'shut' | 'moving' }[] {
+    return [...this.#houses.values()].map((house) => ({ x: house.shape.x, y: house.shape.y, ...house.state }));
+  }
+
+  /** In build mode, roofs let the furniture inside be seen. */
+  seeThroughRoofs(building: boolean): void {
+    this.#building = building;
   }
 
   /** An object appears with a little hop. */
@@ -224,8 +308,22 @@ export class ObjectLayer {
       return;
     }
     this.#ghostKey = key;
-    this.#ghost?.destroy();
+    this.#ghost?.destroy({ children: true });
     const object = { id: 'ghost', def, x, y };
+    const house = this.#house(object);
+    if (house) {
+      // A house's ghost: the house whole, drawn as one picture so that it fades as one.
+      const ghost = house.ghost();
+      house.destroy();
+      ghost.zIndex = (y + 1) * TILE * 1000 + 999;
+      ghost.cacheAsTexture({ scaleMode: 'nearest', resolution: 1, antialias: false });
+      const style = valid ? GHOST_VALID : GHOST_INVALID;
+      ghost.alpha = style.alpha;
+      ghost.tint = style.tint;
+      this.#ghost = ghost;
+      this.#depth.add(ghost, (y + 1) * TILE, (kind.depth + 3) * TILE);
+      return;
+    }
     this.#ghost =
       kind.look.kind === 'blob'
         ? this.#flatSprite(
@@ -241,6 +339,7 @@ export class ObjectLayer {
   }
 
   update(frameMs: number): void {
+    for (const house of this.#houses.values()) house.update(frameMs, this.#reducedMotion);
     for (const shown of this.#standing.values()) {
       if (shown.hop <= 0) continue;
       shown.hop = Math.max(0, shown.hop - frameMs);
@@ -255,9 +354,14 @@ export class ObjectLayer {
 
   #kind(def: string): Kind | undefined {
     const station = this.#content.stations.get(def);
-    if (station) return { look: { kind: 'sprite', sprite: station.sprite }, width: station.footprint.width };
+    if (station)
+      return {
+        look: { kind: 'sprite', sprite: station.sprite },
+        width: station.footprint.width,
+        depth: station.footprint.height,
+      };
     const object = this.#content.objects.get(def);
-    return object && { look: object.look, width: object.footprint.width };
+    return object && { look: object.look, width: object.footprint.width, depth: object.footprint.height };
   }
 
   /** The anchor of an object: the bottom centre of its footprint. */
@@ -323,6 +427,18 @@ export class ObjectLayer {
     const isPath = (x: number, y: number): boolean => this.#flat.has(`${x},${y}`);
     const sprites: Sprite[] = [];
     const lifted = this.#lifted;
+    // Houses' floors and side walls first: the paths and rugs inside lie over them.
+    const liftedKey = lifted ? this.#ids.get(lifted) : undefined;
+    for (const [houseKey, house] of this.#houses) {
+      for (const sprite of house.floorSprites()) {
+        if (moduleOf(Math.floor(sprite.x / TILE), Math.floor(sprite.y / TILE)) !== key) {
+          sprite.destroy();
+          continue;
+        }
+        if (houseKey === liftedKey) sprite.alpha = LIFTED_ALPHA;
+        sprites.push(sprite);
+      }
+    }
     for (const object of this.#flat.values()) {
       if (moduleOf(object.x, object.y) !== key) continue;
       const look = this.#kind(object.def)?.look;
@@ -345,7 +461,9 @@ export class ObjectLayer {
   destroy(): void {
     for (const shown of this.#standing.values()) shown.sprite.destroy();
     this.#standing.clear();
-    this.#ghost?.destroy();
+    for (const house of this.#houses.values()) house.destroy();
+    this.#houses.clear();
+    this.#ghost?.destroy({ children: true });
     this.#cache.destroy();
   }
 }

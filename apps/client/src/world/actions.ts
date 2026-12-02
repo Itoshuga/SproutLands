@@ -13,6 +13,8 @@ import {
   type BuildRequest,
   can,
   canPlace,
+  SUBPIXELS,
+  TILE,
   type Permission,
   permissionFor,
   type ChestContentsMessage,
@@ -74,6 +76,8 @@ interface FarmPrediction<T = ShownCrop> {
 /** A prediction the server has not shown after this long is dropped (lost, or refused unseen). */
 const FARM_PREDICTION_MS = 4000;
 const NEVER = Number.MAX_SAFE_INTEGER;
+/** A house's door is heard this far from the player, in tiles, fading with the distance. */
+const DOOR_HEARD_TILES = 8;
 
 /** Refusals the player should notice (the others mean "nothing to do there"). */
 export type Refusal =
@@ -87,7 +91,8 @@ export type Refusal =
   | 'not-empty'
   | 'gone'
   | 'not-removable'
-  | 'missing-item';
+  | 'missing-item'
+  | 'limit';
 const REFUSALS: ReadonlySet<string> = new Set<Refusal>([
   'inventory-full',
   'wrong-tool',
@@ -100,6 +105,7 @@ const REFUSALS: ReadonlySet<string> = new Set<Refusal>([
   'gone',
   'not-removable',
   'missing-item',
+  'limit',
 ]);
 
 /** An object lifted in build mode (lot 4.4), carried to be set down elsewhere: still in its place for the server. */
@@ -285,6 +291,7 @@ export class ActionController {
     world.objects.events = {
       placed: (def, at) => this.#feelPlaced(def, at, 0.6),
       removed: (def, at) => this.#feelRemoved(def, at, 0.6),
+      door: (opening, at) => this.#feelDoor(opening, at),
     };
     this.#serverObjects = island.objects.map(({ id, def, x, y }) => ({ id, def, x, y }));
     this.#showObjects(true);
@@ -559,6 +566,7 @@ export class ActionController {
   /** Enters or leaves build mode (lot 4.4); leaving puts back what was carried. */
   setBuildMode(on: boolean): void {
     if (!on) this.cancelCarry(true);
+    this.#world.objects.seeThroughRoofs(on);
     this.#build = on ? { item: this.#build?.item, facing: this.#build?.facing, carrying: undefined } : undefined;
     this.#preview = { key: '', valid: false, at: 0 };
   }
@@ -958,9 +966,33 @@ export class ActionController {
   }
 
   /** Set down: a puff of earth and a soft knock. */
-  #feelPlaced(_def: string, at: { x: number; y: number }, volume: number): void {
-    this.#particles.burst({ x: at.x, y: at.y - 1 }, DIRT, 4, 0.8);
-    this.#sounds.playOneOf(['sfx.punch.1', 'sfx.punch.2'], { vary: 200, volume: volume * 0.35 });
+  #feelPlaced(def: string, at: { x: number; y: number }, volume: number): void {
+    // Dust all along its base: a house raises some across its whole front (lot 4.6).
+    const width = this.#content.objects.get(def)?.footprint.width ?? 1;
+    for (let i = 0; i < width; i++) {
+      const x = at.x + Math.round((i - (width - 1) / 2) * TILE);
+      this.#particles.burst({ x, y: at.y - 1 }, DIRT, width > 1 ? 3 : 4, 0.8);
+    }
+    const heavy = width > 3;
+    this.#sounds.playOneOf(['sfx.punch.1', 'sfx.punch.2'], {
+      vary: heavy ? 80 : 200,
+      pitch: heavy ? -400 : 0,
+      volume: volume * (heavy ? 0.55 : 0.35),
+    });
+  }
+
+  /** A house's door opens or closes for someone at it: a soft knock of wood, heard near the player. */
+  #feelDoor(opening: boolean, at: { x: number; y: number }): void {
+    const body = this.#presence.localBody;
+    if (!body) return;
+    const distance = Math.hypot(body.x / SUBPIXELS - at.x, body.y / SUBPIXELS - at.y) / TILE;
+    if (distance > DOOR_HEARD_TILES) return;
+    const volume = 0.3 * (1 - distance / (DOOR_HEARD_TILES + 1));
+    this.#sounds.playOneOf(['step.wood.1', 'step.wood.2', 'step.wood.3'], {
+      vary: 60,
+      pitch: opening ? -250 : -450, // it swings open, then shuts a little lower
+      volume,
+    });
   }
 
   /** Taken back: chips of what it was made of, and a knock. */

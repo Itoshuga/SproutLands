@@ -196,10 +196,17 @@ export class CharacterLayer {
     }
   }
 
-  /** Puts every name above its character's head, for the camera view drawn this frame. */
-  placeNames(view: ViewRect): void {
+  /**
+   * Puts every name above its character's head, for the camera view drawn this frame; `hidden` says which
+   * characters are out of sight (under a house's roof, lot 4.6): their names are too.
+   */
+  placeNames(view: ViewRect, hidden: (x: number, y: number) => boolean = () => false): void {
     const scale = this.#stage.metrics.uiScale;
     for (const shown of this.#shown.values()) {
+      const seen = !hidden(shown.x, shown.y);
+      shown.name.visible = seen;
+      shown.shadow.visible = seen;
+      if (shown.bubble) shown.bubble.label.visible = shown.bubble.shadow.visible = seen;
       const head = this.#stage.worldToScreen(shown.x, shown.y - NAME_ABOVE, view);
       const x = Math.round(head.x - (shown.name.textWidth * scale) / 2);
       const y = Math.round(head.y - shown.name.textHeight * scale);

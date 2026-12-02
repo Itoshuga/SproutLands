@@ -232,9 +232,15 @@ export async function enterIsland(
     if (groundOf[0] !== farm || groundOf[1] !== objects || groundOf[2] !== now.modules) {
       groundOf = [farm, objects, now.modules];
       const underfoot = new Map<string, Surface>();
-      for (const object of objects ?? []) {
-        const surface = game.content.objects.get(object.def)?.surface;
-        if (surface) underfoot.set(`${object.x},${object.y}`, surface);
+      // A house's floor first, under its whole footprint (lot 4.6): a path or a rug inside lies over it.
+      const placeables = (objects ?? []).map((o) => ({ o, def: game.content.objects.get(o.def) }));
+      for (const { o, def } of placeables.filter(({ def }) => def?.house)) {
+        if (!def?.surface) continue;
+        for (let dy = 0; dy < def.footprint.height; dy++)
+          for (let dx = 0; dx < def.footprint.width; dx++) underfoot.set(`${o.x + dx},${o.y - dy}`, def.surface);
+      }
+      for (const { o, def } of placeables) {
+        if (def?.surface && !def.house) underfoot.set(`${o.x},${o.y}`, def.surface);
       }
       ground = { island: now, soil: new Set(farm?.soil.map((s) => `${s.x},${s.y}`)), underfoot };
     }

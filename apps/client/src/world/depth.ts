@@ -52,6 +52,8 @@ export class DepthLayer {
   /** The rows, top to bottom; a render group, so that switching rows on and off rebuilds only this list. */
   readonly container = new Container();
   readonly #rows = new Map<number, Container>();
+  /** Rows holding something taller than the trees (a house's roof, lot 4.6): how far it reaches above. */
+  readonly #reach = new Map<number, number>();
 
   constructor() {
     this.container.sortableChildren = true;
@@ -73,10 +75,15 @@ export class DepthLayer {
     return row;
   }
 
-  /** Puts a sprite whose zIndex is already its depth in the row of its anchor `y`. */
-  add(sprite: Container, y: number): void {
+  /**
+   * Puts a sprite whose zIndex is already its depth in the row of its anchor `y`; `reach`: how far it rises
+   * above its anchor, when farther than the tallest trees (its row is drawn while that height is in view).
+   */
+  add(sprite: Container, y: number, reach = REACH_ABOVE): void {
     const row = this.row(y);
     if (sprite.parent !== row) row.addChild(sprite);
+    const index = rowOf(y);
+    if (reach > (this.#reach.get(index) ?? REACH_ABOVE)) this.#reach.set(index, reach);
   }
 
   remove(sprite: Container): void {
@@ -88,7 +95,8 @@ export class DepthLayer {
     const top = view.top - TILE;
     const bottom = view.top + view.height + TILE;
     for (const [index, row] of this.#rows) {
-      const visible = index * ROW + ROW + REACH_BELOW > top && index * ROW - REACH_ABOVE < bottom;
+      const reach = this.#reach.get(index) ?? REACH_ABOVE;
+      const visible = index * ROW + ROW + REACH_BELOW > top && index * ROW - reach < bottom;
       if (row.visible !== visible) row.visible = visible;
     }
   }

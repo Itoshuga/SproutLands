@@ -62,6 +62,7 @@
   "action.refused.gone": "Quelqu’un l’a déjà déplacé.",
   "action.refused.not-removable": "Il se déplace, mais ne se range pas.",
   "action.refused.missing-item": "Je n’en ai plus dans mon sac.",
+  "action.refused.limit": "L’île a déjà sa maison.",
   "chest.slot": "Coffre {n}",
   "chest.opening": "Ouverture…",
   "chest.help": "Clic : la pile de l’autre côté (clic droit : la moitié). Glisser : sur la case choisie.",

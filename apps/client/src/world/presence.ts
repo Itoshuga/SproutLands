@@ -50,6 +50,8 @@ export interface PresenceProbe {
   readonly origin: { x: number; y: number };
   /** The camera's view, in world source pixels. */
   readonly view: { left: number; top: number };
+  /** The houses (lot 4.6): their anchor, their roof's alpha, their door. */
+  readonly houses: readonly { x: number; y: number; roof: number; door: 'open' | 'shut' | 'moving' }[];
 }
 
 export class Presence {
@@ -243,13 +245,20 @@ export class Presence {
       }
       this.#hint.update(frameMs, local.motion !== 'idle');
     }
+    const feet: { x: number; y: number }[] = [];
     for (const [id, remote] of this.#remotes) {
       const pose = remote.sample(now);
-      if (pose) this.#characters.place(id, pose.x, pose.y, pose.facing, pose.motion);
+      if (!pose) continue;
+      this.#characters.place(id, pose.x, pose.y, pose.facing, pose.motion);
+      feet.push(pose);
     }
+    // Houses (lot 4.6): their roofs fade over the player inside, their doors open for whoever stands at them.
+    const viewer = local?.renderPosition();
+    if (viewer) feet.push(viewer);
+    this.#world.objects.observe(viewer, feet);
     const view = this.#world.camera.view(this.#stage.metrics);
     this.#characters.update(frameMs);
-    this.#characters.placeNames(view);
+    this.#characters.placeNames(view, (x, y) => this.#world.objects.covered(x, y));
     this.#selector.select(local && !this.paused ? this.#target(local.body, view) : undefined);
     this.#selector.update(frameMs);
   }
@@ -291,6 +300,7 @@ export class Presence {
       zoom: this.#stage.metrics.zoom,
       origin: this.#stage.worldToScreen(view.left, view.top, view),
       view: { left: view.left, top: view.top },
+      houses: this.#world.objects.houseStates(),
     };
   }
 
