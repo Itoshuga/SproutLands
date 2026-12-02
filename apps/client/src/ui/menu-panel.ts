@@ -10,7 +10,16 @@ export interface MenuSpec {
   readonly title: string;
   readonly body: string;
   readonly fields?: readonly { readonly type: 'email' | 'text'; readonly label: string; readonly maxLength?: number }[];
-  readonly buttons: readonly { readonly label: string; readonly action: () => void }[];
+  readonly buttons: readonly MenuButton[];
+}
+
+export interface MenuButton {
+  readonly label: string;
+  readonly action: () => void;
+  /** A toggle (lot 4.7): pressed while on, said by `aria-pressed`. */
+  readonly selected?: boolean;
+  /** Shown, but not pressable (the reason is in the panel's text). */
+  readonly disabled?: boolean;
 }
 
 const WIDTH = 180;
@@ -51,7 +60,12 @@ export class MenuPanel {
     const title = new Label(assets, spec.title, FONTS.title, COLOURS.ink, inner);
     const body = new Label(assets, spec.body, FONTS.body, COLOURS.ink, inner);
     this.#message = new Label(assets, '', FONTS.body, COLOURS.error, inner);
-    this.buttons = spec.buttons.map((b) => new Button(assets, b.label, inner, b.action));
+    this.buttons = spec.buttons.map((b) => {
+      const button = new Button(assets, b.label, inner, b.action);
+      if (b.selected !== undefined) button.selected = b.selected;
+      if (b.disabled) button.disabled = true;
+      return button;
+    });
     this.fields = (spec.fields ?? []).map((f, i, all) => {
       const field = new TextField(f.type, f.label, () =>
         i === all.length - 1 ? spec.buttons[0]?.action() : this.fields[i + 1]?.element.focus(),
