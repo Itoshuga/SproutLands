@@ -163,6 +163,8 @@ create table character_sessions (
 
 `island_modules` et le document d'île sont écrits dans la **même transaction**. Au chargement, une incohérence (module listé sans terrain, ou l'inverse) bloque l'île et déclenche une alerte : on ne corrige jamais silencieusement.
 
+**Mis en œuvre au lot 4.2** (migration 0007), sous une forme réduite en attendant l'économie de la phase 6 : pas de `ledger_entry_id`, le coût payé est gardé dans la ligne (`cost`, liste d'objets et de quantités) avec l'identifiant de la demande (`request_id`). Le module de départ n'a pas de ligne. Une restauration fait suivre le registre au document restauré ; les lignes qu'elle retire, avec le payeur et le coût, restent dans l'entrée d'audit `island_restored`, pour décider d'un remboursement.
+
 ### 2.3 Accès et permissions
 
 ```sql
