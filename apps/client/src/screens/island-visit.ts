@@ -398,10 +398,13 @@ export async function enterIsland(
     resume();
     game.sounds.play('sfx.bip.1', { bus: 'ui', volume: 0.5, vary: -200 });
   };
-  const openGameMenu = (): void => {
+  /** The permissions the open game menu was made with: its entries depend on them. */
+  let gameMenuPermissions = 0;
+  const openGameMenu = (quiet = false): void => {
     if (bag.isOpen || workbench.isOpen || chest.isOpen || visit.planner?.busy || visit.ended) return;
     building.close();
     const permissions = visit.role?.permissions ?? 0;
+    gameMenuPermissions = permissions;
     presence.paused = true;
     overlay = 'menu';
     gameMenu = new MenuPanel(game.assets, game.stage, {
@@ -455,7 +458,7 @@ export async function enterIsland(
       ],
     });
     show(gameMenu);
-    game.sounds.play('sfx.bip.1', { bus: 'ui', volume: 0.7 });
+    if (!quiet) game.sounds.play('sfx.bip.1', { bus: 'ui', volume: 0.7 });
   };
   visit.resetOverlay = () => {
     overlay = undefined;
@@ -506,6 +509,9 @@ export async function enterIsland(
   visit.onRole = (role) => {
     visitorHint.visible = role.role === 'visitor';
     building.refresh(); // closes when building is no longer allowed
+    // A game menu opened before the role came (right on arrival) or before it changed is made again, quietly:
+    // "Construire" and "Agrandir l'île" appear or go with what the player may now do.
+    if (gameMenu && currentMenu() === gameMenu && role.permissions !== gameMenuPermissions) openGameMenu(true);
   };
   if (visit.role) visit.onRole(visit.role);
   const stopLayout = game.stage.onResize(({ width, uiScale }) => {
