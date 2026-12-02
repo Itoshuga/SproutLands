@@ -152,6 +152,16 @@ export function maxIslandDocument(seed = 1): Record<string, unknown> {
     hp: 1 + Math.floor(next() * 3),
     respawnAt: null,
   }));
+  // Things on the ground (lot 4.9), as many as an island lays one by one, each with its feller.
+  const drops = Array.from({ length: MAX_ISLAND.drops }, () => ({
+    id: id(next),
+    item: pick(items),
+    qty: 1 + Math.floor(next() * 99),
+    x: Math.floor(next() * 1120) - 480,
+    y: Math.floor(next() * 1120) - 480,
+    readyAt: 1_796_000_000_000 + Math.floor(next() * 1_000_000),
+    by: id(next),
+  }));
   return {
     schemaVersion: ISLAND_SCHEMA_VERSION,
     contentVersion: '0.1.0',
@@ -161,6 +171,7 @@ export function maxIslandDocument(seed = 1): Record<string, unknown> {
     objects,
     crops,
     resources,
+    drops,
   };
 }
 

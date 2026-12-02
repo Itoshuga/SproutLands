@@ -18,6 +18,7 @@ describe('maxIslandDocument', () => {
     expect(objects).toHaveLength(MAX_ISLAND.objects);
     expect(objects.filter((o) => o.inventory?.length === MAX_ISLAND.stacksPerChest)).toHaveLength(MAX_ISLAND.chests);
     expect(doc['resources']).toHaveLength(MAX_ISLAND.resources);
+    expect(doc['drops']).toHaveLength(MAX_ISLAND.drops);
     expect(fullInventory(1)['slots']).toHaveLength(INVENTORY_SLOTS);
     expect(fullInventory(1)['recent']).toHaveLength(RECENT_REQUESTS);
   });
