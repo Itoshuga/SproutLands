@@ -24,6 +24,13 @@ const BUTTON_HEIGHT = 27;
 /** Where the value column starts, and how wide it is (between the name and the "-" "+" buttons). */
 const VALUE_X = 140;
 const VALUE_WIDTH = WIDTH - PADDING - 2 * SMALL - 6 - VALUE_X;
+/**
+ * The keys page lays its actions out in two columns (lot 4.5): ten rows in one would not fit the smallest
+ * window (360 interface pixels high); two columns stay within the 480 pixels of width every scale keeps.
+ */
+const KEY_COLUMN = 220;
+const KEY_COLUMN_GAP = 12;
+const KEYS_WIDTH = 2 * PADDING + 2 * KEY_COLUMN + KEY_COLUMN_GAP;
 /** Actions the player may bind to other keys (the toolbar keys and Escape stay as they are). */
 const REBINDABLE = [
   'up',
@@ -35,6 +42,7 @@ const REBINDABLE = [
   'bag',
   'build',
   'take',
+  'turn',
 ] as const satisfies readonly Action[];
 type Rebindable = (typeof REBINDABLE)[number];
 /** Keys that belong to the interface: never bound to an action. */
@@ -62,6 +70,7 @@ export class SettingsPanel {
   readonly #listeners: (() => void)[] = [];
   #page: Page = 'main';
   #height = 0;
+  #width = WIDTH;
   #capturing: Rebindable | undefined;
   /** The key pressed to bind, whose release must not reach the interface (Space would press a button). */
   #swallowUp: string | undefined;
@@ -176,33 +185,36 @@ export class SettingsPanel {
 
   #buildKeys(): void {
     const bindings = effectiveBindings(this.#store.current.bindings);
-    let bottom = TOP + REBINDABLE.length * ROW + 6;
+    // Down the first column, then the second: the order of Tab.
+    const perColumn = Math.ceil(REBINDABLE.length / 2);
+    let bottom = TOP + perColumn * ROW + 6;
     const message = this.#message
-      ? new Label(this.#assets, this.#message, FONTS.body, COLOURS.error, WIDTH - 2 * PADDING)
+      ? new Label(this.#assets, this.#message, FONTS.body, COLOURS.error, KEYS_WIDTH - 2 * PADDING)
       : undefined;
     if (message) bottom += message.textHeight + 6;
-    this.#frame(t('settings.keys'), bottom + BUTTON_HEIGHT + PADDING);
+    this.#frame(t('settings.keys'), bottom + BUTTON_HEIGHT + PADDING, KEYS_WIDTH);
     const change = 64;
     REBINDABLE.forEach((action, i) => {
-      const y = TOP + i * ROW;
+      const left = PADDING + Math.floor(i / perColumn) * (KEY_COLUMN + KEY_COLUMN_GAP);
+      const y = TOP + (i % perColumn) * ROW;
       const name = t(`settings.action.${action}`);
       const keys =
         this.#capturing === action
           ? t('settings.keys.press')
           : bindings[action].map((code) => keyName(code)).join(', ');
-      this.#text(name, PADDING, y + 10, 60);
-      this.#text(keys, PADDING + 62, y + 10, WIDTH - 2 * PADDING - 62 - change - 6);
+      this.#text(name, left, y + 10, 60);
+      this.#text(keys, left + 62, y + 10, KEY_COLUMN - 62 - change - 6);
       this.#button(
         t('settings.keys.change-short'),
         change,
-        WIDTH - PADDING - change,
+        left + KEY_COLUMN - change,
         y,
         t('settings.keys.change', { action: name }),
         () => this.#startCapture(action),
       );
     });
     if (message) {
-      message.position.set(PADDING, TOP + REBINDABLE.length * ROW + 4);
+      message.position.set(PADDING, TOP + perColumn * ROW + 4);
       this.container.addChild(message);
     }
     const wide = 140;
@@ -212,17 +224,17 @@ export class SettingsPanel {
       this.#say(t('settings.keys.reset-done'));
       this.#show('keys', t('settings.keys.reset'));
     });
-    const back = WIDTH - 2 * PADDING - wide - 8;
-    this.#button(t('settings.back'), back, WIDTH - PADDING - back, bottom, t('settings.back'), () =>
+    this.#button(t('settings.back'), wide, KEYS_WIDTH - PADDING - wide, bottom, t('settings.back'), () =>
       this.#show('main', t('settings.keys')),
     );
   }
 
-  #frame(title: string, height: number): void {
+  #frame(title: string, height: number, width = WIDTH): void {
     this.#height = height;
-    const frame = panel(this.#assets, WIDTH, height);
+    this.#width = width;
+    const frame = panel(this.#assets, width, height);
     const heading = new Label(this.#assets, title, FONTS.title, COLOURS.ink);
-    heading.position.set(Math.round((WIDTH - heading.textWidth) / 2), PADDING - 1);
+    heading.position.set(Math.round((width - heading.textWidth) / 2), PADDING - 1);
     this.container.addChild(frame, heading);
   }
 
@@ -370,7 +382,7 @@ export class SettingsPanel {
     const { width, height, uiScale } = this.#stage.metrics;
     this.container.scale.set(uiScale);
     this.container.position.set(
-      Math.round((width - WIDTH * uiScale) / 2),
+      Math.round((width - this.#width * uiScale) / 2),
       Math.round((height - this.#height * uiScale) / 2),
     );
   }

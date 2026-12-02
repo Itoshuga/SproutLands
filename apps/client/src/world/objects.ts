@@ -71,6 +71,8 @@ export class ObjectLayer {
   readonly #standing = new Map<string, Standing>();
   /** Flat objects (paths) by tile key, and objects of every kind by key. */
   #flat = new Map<string, ShownObject>();
+  /** Flat sprites (rugs, lot 4.5), by tile key: drawn with the paths, under everything that stands. */
+  #laid = new Map<string, ShownObject>();
   #all = new Map<string, ShownObject>();
   #ids = new Map<string, string>();
   #ghost: Sprite | undefined;
@@ -106,10 +108,14 @@ export class ObjectLayer {
         for (let dy = -1; dy <= 1; dy++)
           for (let dx = -1; dx <= 1; dx++) dirtyModules.add(moduleOf(object.x + dx, object.y + dy));
       }
+      if (kind.look.kind === 'flat') dirtyModules.add(moduleOf(object.x, object.y));
       if (kind.look.kind === 'connected') connected.add(object.def);
     }
     this.#flat = new Map(
       [...next.values()].filter((o) => this.#kind(o.def)?.look.kind === 'blob').map((o) => [`${o.x},${o.y}`, o]),
+    );
+    this.#laid = new Map(
+      [...next.values()].filter((o) => this.#kind(o.def)?.look.kind === 'flat').map((o) => [`${o.x},${o.y}`, o]),
     );
     for (const object of gone) {
       const shown = this.#standing.get(keyOf(object));
@@ -122,7 +128,7 @@ export class ObjectLayer {
     }
     for (const object of added) {
       const kind = this.#kind(object.def);
-      if (!kind || kind.look.kind === 'blob') {
+      if (!kind || kind.look.kind === 'blob' || kind.look.kind === 'flat') {
         events?.placed(object.def, this.#anchor(object));
         continue;
       }
@@ -174,8 +180,20 @@ export class ObjectLayer {
 
   /** Fades the object lifted in build mode (`undefined`: none); it stays in its place until it is set down. */
   lift(id: string | undefined): void {
+    // What lies on the floor is drawn with its module: the modules of the one lifted and the one put back.
+    const floorModules = [this.#lifted, id]
+      .map((one) => (one ? this.#ids.get(one) : undefined))
+      .map((key) => (key ? this.#all.get(key) : undefined))
+      .filter((o): o is ShownObject => o !== undefined && this.#isFloor(o.def))
+      .map((o) => moduleOf(o.x, o.y));
     this.#lifted = id;
     this.#fadeLifted();
+    for (const key of new Set(floorModules)) this.#drawModule(key);
+  }
+
+  #isFloor(def: string): boolean {
+    const look = this.#kind(def)?.look.kind;
+    return look === 'blob' || look === 'flat';
   }
 
   #fadeLifted(): void {
@@ -264,7 +282,7 @@ export class ObjectLayer {
     const frames =
       look.kind === 'chest'
         ? (this.#assets.atlas.animations[look.animation]?.frames ?? [])
-        : look.kind === 'sprite'
+        : look.kind === 'sprite' || look.kind === 'flat'
           ? [look.sprite]
           : [];
     const sprite =
@@ -304,10 +322,22 @@ export class ObjectLayer {
   #drawModule(key: string): void {
     const isPath = (x: number, y: number): boolean => this.#flat.has(`${x},${y}`);
     const sprites: Sprite[] = [];
+    const lifted = this.#lifted;
     for (const object of this.#flat.values()) {
       if (moduleOf(object.x, object.y) !== key) continue;
       const look = this.#kind(object.def)?.look;
-      if (look?.kind === 'blob') sprites.push(this.#flatSprite(object, look.tileset, isPath));
+      if (look?.kind !== 'blob') continue;
+      const sprite = this.#flatSprite(object, look.tileset, isPath);
+      if (object.id === lifted) sprite.alpha = LIFTED_ALPHA;
+      sprites.push(sprite);
+    }
+    // Rugs lie over the paths (one floor object per tile: they never meet; drawn after them all the same).
+    for (const object of this.#laid.values()) {
+      const kind = this.#kind(object.def);
+      if (moduleOf(object.x, object.y) !== key || !kind) continue;
+      const sprite = this.#sprite(object, kind);
+      if (object.id === lifted) sprite.alpha = LIFTED_ALPHA;
+      sprites.push(sprite);
     }
     this.#cache.redraw(key, sprites);
   }

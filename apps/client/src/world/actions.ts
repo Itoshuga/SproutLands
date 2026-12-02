@@ -108,6 +108,8 @@ export interface Carried {
   readonly def: string;
   /** Where it stands for the server (and for everyone else). */
   readonly from: { readonly x: number; readonly y: number };
+  /** Which way it will face once set down (turned while carried, lot 4.5): `def` when not turned. */
+  readonly facing: string;
 }
 
 /** What a build request changes, when the server agrees. */
@@ -136,7 +138,7 @@ export class ActionController {
   /** Placed objects as the server shows them, and the player's changes not shown by it yet (lot 3.6). */
   #serverObjects: readonly ShownObject[] = [];
   readonly #objectPredictions = new Map<string, FarmPrediction<ShownObject>>();
-  #preview = { key: '', valid: false, at: 0 };
+  #preview: { key: string; def?: string | undefined; valid: boolean; at: number } = { key: '', valid: false, at: 0 };
   #previewIsland: IslandDocument | undefined;
   #serverCrops: readonly ShownCrop[] = [];
   readonly #listeners: (() => void)[] = [];
@@ -159,7 +161,14 @@ export class ActionController {
   /** Called when the slots or the selected slot change (the toolbar and the bag). */
   onSlots: (slots: readonly Slot[], selected: number) => void = () => undefined;
   /** Build mode (lot 4.4): the item placed from the bag, and the object carried. */
-  #build: { item: string | undefined; carrying: Carried | undefined } | undefined;
+  #build:
+    | {
+        item: string | undefined;
+        /** Which way the chosen item is placed (lot 4.5): its first way when undefined. */
+        facing: string | undefined;
+        carrying: Carried | undefined;
+      }
+    | undefined;
   readonly #pendingBuilds = new Map<
     string,
     {
@@ -550,7 +559,7 @@ export class ActionController {
   /** Enters or leaves build mode (lot 4.4); leaving puts back what was carried. */
   setBuildMode(on: boolean): void {
     if (!on) this.cancelCarry(true);
-    this.#build = on ? { item: this.#build?.item, carrying: undefined } : undefined;
+    this.#build = on ? { item: this.#build?.item, facing: this.#build?.facing, carrying: undefined } : undefined;
     this.#preview = { key: '', valid: false, at: 0 };
   }
 
@@ -568,7 +577,76 @@ export class ActionController {
 
   /** The item build mode places from the bag. */
   setBuildItem(item: string | undefined): void {
-    if (this.#build) this.#build = { ...this.#build, item };
+    if (this.#build && item !== this.#build.item) this.#build = { ...this.#build, item, facing: undefined };
+  }
+
+  /** Whether what R would turn now can be turned: the object carried, or else the item chosen. */
+  get turnable(): boolean {
+    const carried = this.#build?.carrying;
+    const item = carried ? this.#catalog.object(carried.def)?.item : this.#build?.item;
+    return item !== undefined && this.#catalog.placeables(item).length > 1;
+  }
+
+  /** The next way an object faces among those its item places (itself when it does not turn). */
+  #nextTurn(def: string): string {
+    const item = this.#catalog.object(def)?.item;
+    const ways = item ? this.#catalog.placeables(item) : [];
+    return ways[(ways.indexOf(def) + 1) % ways.length] ?? def;
+  }
+
+  /** The way the chosen item would be placed now, if one is chosen. */
+  #chosenDef(): string | undefined {
+    const item = this.#build?.item;
+    return item ? (this.#build?.facing ?? this.#catalog.placeable(item)) : undefined;
+  }
+
+  /**
+   * Whether "use" on this object places the chosen item over it rather than lifting it (lot 4.5): the object
+   * lies on the floor (a rug, a path) and what is chosen stands (a table goes on the rug). With nothing
+   * chosen, or something for the floor, the rug is lifted; what stands is always lifted.
+   */
+  #placesOver(object: { def: string }): boolean {
+    const chosen = this.#chosenDef();
+    return (
+      chosen !== undefined &&
+      this.#catalog.placement(object.def)?.layer === 'floor' &&
+      this.#catalog.placement(chosen)?.layer !== 'floor'
+    );
+  }
+
+  /**
+   * In build mode (lot 4.5): turns what is carried; else the object on the selected tile, where it stands (a
+   * move to the same place, asked of the server); else the way the chosen item will be placed.
+   */
+  turn(now = performance.now()): void {
+    const build = this.#build;
+    if (!build || this.#presence.paused) return;
+    const carried = build.carrying;
+    if (carried) {
+      const facing = this.#nextTurn(carried.facing);
+      if (facing === carried.facing) return;
+      this.#setCarried({ ...carried, facing });
+      this.#sounds.play('sfx.squick.1', { volume: 0.4, vary: 200 });
+      return;
+    }
+    const tile = this.#presence.selectedTile;
+    const object = tile ? objectAt(this.#island, this.#catalog, tile.x, tile.y) : undefined;
+    // An object that turns, under the pointer, turns where it stands. Over a rug with a chair chosen, or an
+    // object that does not turn, R turns the chosen item instead.
+    if (object && !this.#placesOver(object) && this.#nextTurn(object.def) !== object.def) {
+      const confirmed = this.#serverObjects.some((o) => o.id === object.id && o.x === object.x && o.y === object.y);
+      if (!confirmed) return;
+      const at = { x: object.x, y: object.y };
+      const def = this.#nextTurn(object.def);
+      this.#buildRequest({ id: crypto.randomUUID(), kind: 'move', object: object.id, from: at, ...at, def }, now);
+      return;
+    }
+    const item = build.item;
+    const ways = item ? this.#catalog.placeables(item) : [];
+    if (ways.length < 2) return;
+    const current = build.facing ?? ways[0] ?? '';
+    this.#build = { ...build, facing: ways[(ways.indexOf(current) + 1) % ways.length] };
+    this.#sounds.play('sfx.squick.1', { volume: 0.4, vary: 200 });
   }
 
   get carrying(): Carried | undefined {
@@ -603,30 +681,34 @@ export class ActionController {
     if (!build || !tile || this.#presence.paused) return;
     const carried = build.carrying;
     if (carried) {
-      // Set down where it was: put back, nothing to ask.
-      if (tile.x === carried.from.x && tile.y === carried.from.y) return this.cancelCarry();
+      // Set down where it was, as it was: put back, nothing to ask.
+      const turned = carried.facing !== carried.def;
+      if (tile.x === carried.from.x && tile.y === carried.from.y && !turned) return this.cancelCarry();
       const request: BuildRequest = {
         id: crypto.randomUUID(),
         kind: 'move',
         object: carried.id,
         from: carried.from,
         ...tile,
+        ...(turned ? { def: carried.facing } : {}),
       };
       return this.#buildRequest(request, now);
     }
     const object = objectAt(this.#island, this.#catalog, tile.x, tile.y);
-    if (object) {
+    if (object && !this.#placesOver(object)) {
       if (!can(this.#permissions, 'build')) return this.onRefusal('not-allowed');
       // Lifted only where the server has it: an object just placed or moved, not confirmed yet, waits.
       if (!this.#serverObjects.some((o) => o.id === object.id && o.x === object.x && o.y === object.y)) return;
       // Lifted: it stays in its place for everyone (faded here) until it is set down, in one request then.
       const at = this.#world.objects.position(object.id);
-      this.#setCarried({ id: object.id, def: object.def, from: { x: object.x, y: object.y } });
+      this.#setCarried({ id: object.id, def: object.def, from: { x: object.x, y: object.y }, facing: object.def });
       if (at) this.#particles.burst({ x: at.x, y: at.y - 1 }, DIRT, 3, 0.6);
       this.#sounds.play('sfx.squick.1', { volume: 0.5, vary: 120 });
       return;
     }
-    if (build.item) this.#buildRequest({ id: crypto.randomUUID(), kind: 'place', item: build.item, ...tile }, now);
+    const facing = build.facing === undefined ? {} : { def: build.facing };
+    if (build.item)
+      this.#buildRequest({ id: crypto.randomUUID(), kind: 'place', item: build.item, ...tile, ...facing }, now);
   }
 
   #predictBuild(request: BuildRequest): ReturnType<typeof build> | undefined {
@@ -706,14 +788,15 @@ export class ActionController {
     if (request.kind !== 'move') return undefined;
     const thing = this.#serverObjects.find((o) => o.id === request.object);
     if (!thing) return undefined;
-    const moved: ShownObject = { id: thing.id, def: thing.def, x: request.x, y: request.y };
+    const moved: ShownObject = { id: thing.id, def: request.def ?? thing.def, x: request.x, y: request.y };
     return {
       since: performance.now(),
       apply: (_soil, objects) => {
         for (let i = objects.length - 1; i >= 0; i--) if (objects[i]?.id === thing.id) objects.splice(i, 1);
         objects.push(moved);
       },
-      shown: (_soil, objects) => objects.some((o) => o.id === thing.id && o.x === moved.x && o.y === moved.y),
+      shown: (_soil, objects) =>
+        objects.some((o) => o.id === thing.id && o.def === moved.def && o.x === moved.x && o.y === moved.y),
     };
   }
 
@@ -848,20 +931,27 @@ export class ActionController {
     const tile = this.#presence.selectedTile;
     const carried = this.#build?.carrying;
     const item = this.#build?.item;
-    const def = carried?.def ?? (item ? this.#catalog.placeable(item) : undefined);
+    const facing = this.#build?.facing;
+    const def = carried?.facing ?? (item ? (facing ?? this.#catalog.placeable(item)) : undefined);
     const over = !carried && tile ? objectAt(this.#island, this.#catalog, tile.x, tile.y) : undefined;
-    if (!def || !tile || over || this.#presence.paused || !can(this.#permissions, 'build')) {
+    const lifts = over !== undefined && !this.#placesOver(over);
+    if (!def || !tile || lifts || this.#presence.paused || !can(this.#permissions, 'build')) {
       this.#world.objects.preview(undefined);
       return;
     }
     const now = performance.now();
     const key = `${carried?.id ?? def}@${tile.x},${tile.y}`;
-    if (key !== this.#preview.key || now - this.#preview.at > 100 || this.#previewIsland !== this.#island) {
+    if (
+      key !== this.#preview.key ||
+      def !== this.#preview.def ||
+      now - this.#preview.at > 100 ||
+      this.#previewIsland !== this.#island
+    ) {
       const request: BuildRequest = carried
-        ? { id: 'preview-request', kind: 'move', object: carried.id, from: carried.from, ...tile }
-        : { id: 'preview-request', kind: 'place', item: item ?? '', ...tile };
+        ? { id: 'preview-request', kind: 'move', object: carried.id, from: carried.from, ...tile, def }
+        : { id: 'preview-request', kind: 'place', item: item ?? '', ...tile, def };
       const outcome = this.#predictBuild(request)?.outcome;
-      this.#preview = { key, valid: outcome === 'placed' || outcome === 'moved', at: now };
+      this.#preview = { key, def, valid: outcome === 'placed' || outcome === 'moved', at: now };
       this.#previewIsland = this.#island;
     }
     this.#world.objects.preview(def, tile.x, tile.y, this.#preview.valid);

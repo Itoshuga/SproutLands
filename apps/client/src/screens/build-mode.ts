@@ -4,6 +4,9 @@
 // object back into the bag, without a tool. The pointer reaches farther than in play (the build reach); the
 // keyboard acts on the faced tile, as everywhere. Escape puts back what is carried, then leaves; so does C.
 import { BUILD_REACH, can, REACH } from '@cozy/shared';
+import { keyName } from '../input/key-names.ts';
+import { effectiveBindings } from '../input/keyboard.ts';
+import { useSettings } from '../settings.ts';
 import { BUILD_ENTRIES, type BuildEntry, BuildPanel } from '../ui/build-panel.ts';
 import { itemName } from '../ui/slot-view.ts';
 import type { ActionController } from '../world/actions.ts';
@@ -21,6 +24,8 @@ export class BuildMode {
   #entries: BuildEntry[] = [];
   /** The item chosen, kept by name while counts change and entries come and go. */
   #item: string | undefined;
+  /** Nothing chosen on purpose (the chosen entry chosen again): a rug is then lifted, not built over. */
+  #none = false;
 
   constructor(
     game: Game,
@@ -92,8 +97,10 @@ export class BuildMode {
     const entry = this.#entries[index];
     if (!entry || !this.#panel) return;
     if (this.#actions.carrying) this.#actions.cancelCarry(); // choosing an item puts back what was carried
-    if (entry.item !== this.#item) this.#game.sounds.play('sfx.squick.1', { bus: 'ui', vary: 40 });
-    this.#item = entry.item;
+    // The chosen entry chosen again: nothing chosen (to lift a rug rather than build over it).
+    this.#none = entry.item === this.#item;
+    this.#game.sounds.play('sfx.squick.1', { bus: 'ui', vary: this.#none ? -150 : 40 });
+    this.#item = this.#none ? undefined : entry.item;
     this.refresh();
   }
 
@@ -121,17 +128,27 @@ export class BuildMode {
       counts.set(slot.item, (counts.get(slot.item) ?? 0) + slot.qty);
     }
     this.#entries = [...counts].slice(0, BUILD_ENTRIES).map(([item, qty]) => ({ item, qty }));
-    // The item chosen stays chosen while the bag holds some; otherwise the first one.
-    if (!this.#entries.some((e) => e.item === this.#item)) this.#item = this.#entries[0]?.item;
+    // The item chosen stays chosen while the bag holds some; otherwise the first one (unless none on purpose).
+    if (!this.#entries.some((e) => e.item === this.#item)) this.#item = this.#none ? undefined : this.#entries[0]?.item;
     this.#actions.setBuildItem(this.#item);
     const carried = this.#actions.carrying;
     const carriedItem = carried ? (this.#game.content.objects.get(carried.def)?.item ?? carried.def) : undefined;
     this.#panel.show({
       entries: this.#entries,
+      noneChosen: this.#none && this.#entries.length > 0,
       chosen: this.#entries.findIndex((e) => e.item === this.#item),
       carrying: carriedItem ? itemName(carriedItem) : undefined,
       manage: can(this.#permissions(), 'manage'),
+      turnable: this.#actions.turnable,
+      keys: BuildMode.#keys(),
     });
+  }
+
+  /** The first key of each action the hint names, as the player chose them. */
+  static #keys(): { use: string; take: string; build: string; turn: string } {
+    const bindings = effectiveBindings(useSettings()?.current.bindings ?? {});
+    const first = (action: 'use' | 'take' | 'build' | 'turn'): string => keyName(bindings[action][0] ?? '');
+    return { use: first('use'), take: first('take'), build: first('build'), turn: first('turn') };
   }
 
   #placeable(item: string): boolean {

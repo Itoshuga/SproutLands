@@ -30,10 +30,16 @@ export interface BuildPanelState {
   readonly entries: readonly BuildEntry[];
   /** The entry chosen (-1: none). */
   readonly chosen: number;
+  /** None chosen on purpose, while the bag has some to place. */
+  readonly noneChosen: boolean;
   /** The name of what is carried, when an object is carried. */
   readonly carrying: string | undefined;
   /** Whether the player may extend the island (the button shows). */
   readonly manage: boolean;
+  /** Whether R turns what is carried or chosen (lot 4.5): the hint says so. */
+  readonly turnable: boolean;
+  /** The names of the keys the player chose, for the hint. */
+  readonly keys: { readonly use: string; readonly take: string; readonly build: string; readonly turn: string };
 }
 
 export interface BuildPanelActions {
@@ -109,11 +115,12 @@ export class BuildPanel {
       ? t('build.carrying', { name: state.carrying })
       : chosen
         ? itemName(chosen.item)
-        : t('build.empty');
+        : t(state.noneChosen ? 'build.none-chosen' : 'build.empty');
     this.#name.setText(name);
     this.#name.position.set(PADDING, y);
     y += this.#name.textHeight + 6;
-    const hint = t(state.carrying ? 'build.hint.carrying' : 'build.hint');
+    const keys = t(state.carrying ? 'build.hint.carrying' : 'build.hint', state.keys);
+    const hint = state.turnable ? [keys, t('build.hint.turn', state.keys)].join('\n') : keys;
     this.#hint.setText(hint);
     this.#hint.position.set(PADDING, y);
     y += this.#hint.textHeight + 8;

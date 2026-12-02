@@ -485,6 +485,7 @@ export async function enterIsland(
     building.toggle();
   });
   presence.keyboard.onPress('take', () => actions.take());
+  presence.keyboard.onPress('turn', () => actions.turn());
   if (visit.latest.shape) actions.setShape(visit.latest.shape.modules, visit.latest.shape.decor);
   const menuButton = new Button(game.assets, t('menu.button'), 70, () => {
     if (overlay === 'menu') closeGameMenu();

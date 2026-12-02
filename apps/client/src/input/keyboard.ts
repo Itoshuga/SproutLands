@@ -13,6 +13,7 @@ export type Action =
   | 'bag'
   | 'build'
   | 'take'
+  | 'turn'
   | 'cancel'
   | 'slot1'
   | 'slot2'
@@ -40,6 +41,8 @@ export const DEFAULT_BINDINGS: Bindings = {
   // Build mode (lot 4.4): C ("construire") and X sit at the same place on AZERTY and QWERTY.
   build: ['KeyC'],
   take: ['KeyX', 'Delete'],
+  // Turning (lot 4.5): R, at the same place on AZERTY and QWERTY.
+  turn: ['KeyR'],
   cancel: ['Escape'],
   slot1: ['Digit1', 'Numpad1'],
   slot2: ['Digit2', 'Numpad2'],
