@@ -109,6 +109,7 @@ Le personnage est un petit chat (« Teemo » dans les noms de fichiers de l'inte
 | `Early Access/Plant update 2/Farming Plants items v2.png` | 80 × 224 | Icônes v2 |
 | `Objects/Items/All items.png` / `items-spritesheet.png` | 128 × 240 | Graines, récoltes, outils, bois, planches, pierre, bocaux (lait, confitures), œufs de couleur |
 | `Objects/Items/*` (autres) | — | Sous-ensembles, souvent en double (§6) |
+| `Objects/Items/item shadow.png` | 16 × 16 | Ombre d'un objet posé (lignes opaques 12–15, alpha 30). **Utilisée** (lot 4.9) : `objects.ground/shadow`, sous les objets tombés au sol, l'icône flottant 2 px au-dessus |
 
 ### 5.4 Arbres, végétation et ressources
 
@@ -116,7 +117,7 @@ Le personnage est un petit chat (« Teemo » dans les noms de fichiers de l'inte
 |---|---|---|
 | `Objects/Tree animations/tree_sprites.png` | 576 × 192 = 12 × 4 cellules de 48 px | Rangées de 1, 4, 6 et 12 images (statique, impact, balancement : sens à confirmer) |
 | `tree apple/orange/peach/pear sprites` | 576 × 240 | Mêmes animations avec fruits, plus la chute des fruits |
-| `tree_fall_animation_sprite_sheet.png` | 832 × 48 (cellules de 32 × 48) | Chute de l'arbre, nuage de feuilles, souche (aperçu GIF : 16 × 100 ms) |
+| `tree_fall_animation_sprite_sheet.png` | 832 × 48 = **13 cellules de 64 × 48** (mesuré le 2026-12-02 ; « 32 × 48 » était faux) | Le chêne tombe vers la gauche, son houppier éclate en feuilles, la souche reste. Sa première cellule est exactement `nature.trees/oak` (x 28–51, y 13–43) et sa dernière, la souche moyenne. **Utilisé** (lot 4.9) : `nature.tree-fall/fall`, 100 ms par image, en miroir pour tomber à droite ; seulement pour le chêne, les fruitiers ayant des fruits dans leur houppier |
 | `Objects/Trees, stumps and bushes.png` | 192 × 112 | Arbres statiques, fruitiers, buissons à baies, grand arbre, troncs, souches |
 | `Objects/Mushrooms, Flowers, Stones.png` | 192 × 80 | Champignons, fleurs (dont tournesol), touffes, rochers petits à grands (3 × 2 tuiles) |
 | `Objects/Water Objects.png` | 192 × 32 | Rochers immergés, roseaux, nénuphars, flaques |

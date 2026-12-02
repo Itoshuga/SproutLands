@@ -34,6 +34,7 @@ Récolter / cultiver ──► Transformer / fabriquer ──► Utiliser · pla
 | D5 | **Tout résultat visuel correspond à un état réel** : pas d'animation de récolte sans objet obtenu | Cohérence entre clients (§9) |
 | D6 | **Coopération sans confiscation** : sur l'île d'un autre, un membre récolte pour lui-même s'il en a la permission ; le propriétaire règle les permissions | À valider (question G4) |
 | D7 | **Les durées sont des données** (contenu versionné), avec des valeurs courtes en environnement de test | Équilibrage sans toucher au moteur |
+| D8 | **Ce qu'un outil abat tombe au sol** (lot 4.9) : le chêne tombe, son bois roule le long du tronc, les pierres jaillissent du rocher, puis tout vole vers qui s'approche. Ce qu'on cueille à la main va droit au sac. Un sac plein n'empêche jamais d'abattre, et rien ne disparaît du sol | Un geste plus tactile et lisible (on voit ce qu'on a gagné) ; aucune perte (§4) ; coopération : qui a abattu est servi d'abord, puis le bois profite à qui passe (H-24) |
 
 ## 4. Profils de joueurs et premiers points d'ancrage
 

@@ -24,7 +24,7 @@
 | Version | Non numérotée (page « In development »). Empreinte : SHA-256 de chaque fichier dans `docs/assets/generated/asset-manifest.json` |
 | Palier | Premium (prix minimal 3,99 USD), déduit de la présence des fichiers premium |
 | Preuve d'achat | **Détenue** par le porteur du projet : facture itch.io dans sa messagerie (déclaration du 2026-11-30). À copier dans le stockage privé avec l'archive `.zip` d'origine. **Ne jamais la publier dans le dépôt** (données personnelles). |
-| Modifications | Icône de la pioche (lot 3.3, redessinée le 2026-12-02) : dessinée par le projet sur l'icône de la houe, avec ses seules couleurs ; le manche reprend le motif de celui de la houe, la tête en croissant est originale (`tools/asset-pipeline/src/manifest/farming.ts`). La licence Premium permet la modification. Seule la grille de pixels du projet est dans le dépôt ; les couleurs sont prélevées dans le pack au build |
+| Modifications | Icône de la pioche (lot 3.3, redessinée le 2026-12-02) : dessinée par le projet sur l'icône de la houe, avec ses seules couleurs ; le manche reprend le motif de celui de la houe, la tête en croissant est originale (`tools/asset-pipeline/src/manifest/farming.ts`). La licence Premium permet la modification. Seule la grille de pixels du projet est dans le dépôt ; les couleurs sont prélevées dans le pack au build La chute de l'arbre (lot 4.9) est aussi affichée en miroir pour tomber à droite : transformation au rendu, fichier inchangé. |
 | Statut | **Autorisé (usage commercial)** |
 
 Licence citée (Premium) :
