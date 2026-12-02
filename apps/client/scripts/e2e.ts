@@ -447,9 +447,12 @@ try {
     throw new Error(`a craft should take one log: ${count(before, 'item.log')} → ${count(made, 'item.log')}`);
   await page.waitForTimeout(300);
   await page.screenshot({ path: `${outDir}/5g-workbench.png` });
-  // A stone path from the pebble's stone: Tab to the fourth recipe, Enter. The stone's slot (7) frees, so
-  // the two paths land there.
-  for (let i = 0; i < 3; i++) await page.keyboard.press('Tab');
+  // A stone path from the pebble's stone, in the "Construction" tab (lot 4.5): the tab, then the recipe, by
+  // keyboard. The stone's slot (7) frees, so the two paths land there.
+  await page.focus('#a11y button:not([hidden]):text-is("Construction")');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('#a11y button[aria-pressed="true"]:text-is("Construction")', { state: 'attached' });
+  await page.focus('#a11y button:not([hidden]):text-matches("^Chemin de pierre")');
   await page.keyboard.press('Enter');
   const paved = await poll('the paths confirmed', async () => {
     const a = await actions();
@@ -702,6 +705,9 @@ try {
     { item: 'item.log', qty: 40 },
     { item: 'item.stone', qty: 20 },
     { item: 'item.fence', qty: 3 },
+    { item: 'item.rug.green', qty: 1 },
+    { item: 'item.table', qty: 1 },
+    { item: 'item.chair', qty: 1 },
   ]);
   await page.focus('#a11y button:not([hidden]):text("Entrer sur l’île")');
   await page.keyboard.press('Enter');
@@ -826,6 +832,58 @@ try {
   await page.keyboard.press('KeyX');
   const takenBack = await settledBuild('the fence taken back', (a) => !fenceAt(a, second.x, second.y));
   if (fencesInBag(takenBack) !== fencesBefore) throw new Error('taking the fence back did not return it to the bag');
+
+  // Furniture (lot 4.5): a rug, a table set on it (the floor takes something standing), a chair turned with R
+  // before it is placed, then turned again where it stands; all taken back into the bag.
+  const choose = async (name: string): Promise<void> => {
+    await page.focus(`#a11y button:not([hidden]):text-matches("^Objet [1-8] : ${name}$")`);
+    await page.keyboard.press('Enter');
+    await page.waitForSelector(`#a11y p[role="status"]:text-matches("^Construire. ${name}")`, { state: 'attached' });
+  };
+  const objectAt = (a: Actions, def: string, tile: { x: number; y: number }): boolean =>
+    a.objects.some((o) => o.def === def && o.x === tile.x && o.y === tile.y);
+  await choose('Tapis vert');
+  let rugTile: { x: number; y: number } | undefined;
+  for (const tile of candidates) if (!rugTile && (await fits(tile, 'object.rug.green'))) rugTile = tile;
+  if (!rugTile) throw new Error(`no free tile for the rug around ${JSON.stringify(feet)}`);
+  const rugAt = rugTile;
+  await clickTile(rugAt);
+  await settledBuild('the rug laid', (a) => objectAt(a, 'object.rug.green', rugAt));
+  await choose('Table');
+  if (!(await fits(rugAt, 'object.table'))) throw new Error('a table should go on the rug');
+  await clickTile(rugAt);
+  await settledBuild(
+    'the table on the rug',
+    (a) => objectAt(a, 'object.table', rugAt) && objectAt(a, 'object.rug.green', rugAt),
+  );
+  await choose('Chaise');
+  let chairTile: { x: number; y: number } | undefined;
+  for (const tile of candidates) if (!chairTile && (await fits(tile, 'object.chair.right'))) chairTile = tile;
+  if (!chairTile) throw new Error(`no free tile for the chair around ${JSON.stringify(feet)}`);
+  const chairAt = chairTile;
+  await page.keyboard.press('KeyR'); // its ghost on a free tile, facing left now
+  if (!(await fits(chairAt, 'object.chair.left'))) throw new Error('R should turn the chair before it is placed');
+  await clickTile(chairAt);
+  await settledBuild('the chair placed facing left', (a) => objectAt(a, 'object.chair.left', chairAt));
+  await page.waitForTimeout(300); // the hand's cadence
+  await page.keyboard.press('KeyR'); // pointing at it: turned where it stands
+  await settledBuild('the chair turned to the right', (a) => objectAt(a, 'object.chair.right', chairAt));
+  await page.screenshot({ path: `${outDir}/16-furniture.png` });
+  for (const [tile, what] of [
+    [rugAt, 'the table'],
+    [rugAt, 'the rug'],
+    [chairAt, 'the chair'],
+  ] as const) {
+    const at = onScreen(tile.x, tile.y);
+    await page.mouse.move(at.x, at.y);
+    await page.waitForTimeout(300);
+    const before = (await actions()).objects.length;
+    await page.keyboard.press('KeyX');
+    await settledBuild(`${what} taken back`, (a) => a.objects.length === before - 1);
+  }
+  const tidied = await actions();
+  for (const item of ['item.rug.green', 'item.table', 'item.chair'])
+    if (!tidied.slots.some((s) => s?.item === item)) throw new Error(`${item} did not come back to the bag`);
   await page.keyboard.press('KeyC');
   await page.waitForSelector('#a11y p[role="status"]:text-matches("^Construire")', { state: 'detached' });
   if ((await actions()).building) throw new Error('C did not close build mode');
@@ -845,7 +903,7 @@ try {
 
   if (errors.length > 0) throw new Error(`Browser errors:\n  - ${errors.join('\n  - ')}`);
   console.log(
-    `E2E passed: title screen and credits, link followed, island created once (asked twice), home after reload, island entered, walked on at 150 ms and 2 % loss (pebble picked once, a dropped connection resumed, toolbar and bag by keyboard, oak felled with the axe, a plot tilled, sown and watered, planks and a path made at the workbench, the path laid and taken back, prediction confirmed, a volume and the bag key changed in the settings and kept, a friend invited as a visitor who changed nothing and was sent home when removed after a confirmation, the island extended south and walked onto, a fence placed, moved, put back and taken back in build mode, crisp pixels, no pop-in at the edges), left, signed out (screenshots in build/client/)`,
+    `E2E passed: title screen and credits, link followed, island created once (asked twice), home after reload, island entered, walked on at 150 ms and 2 % loss (pebble picked once, a dropped connection resumed, toolbar and bag by keyboard, oak felled with the axe, a plot tilled, sown and watered, planks and a path made at the workbench, the path laid and taken back, prediction confirmed, a volume and the bag key changed in the settings and kept, a friend invited as a visitor who changed nothing and was sent home when removed after a confirmation, the island extended south and walked onto, a fence placed, moved, put back and taken back in build mode, a table set on a rug and a chair turned, crisp pixels, no pop-in at the edges), left, signed out (screenshots in build/client/)`,
   );
 } catch (error) {
   // The page as it was, and the server's side of the story (local test accounts only; the mail key is blanked).
