@@ -314,17 +314,37 @@ function useOnObject(context: UseContext, thing: ObjectThing, held: Slot): UseRe
   // A station, or no tool that takes it: the client opens it (workbench, chest), nothing happens here.
   if (!rule || !tool || !rule.removedWith.some((action) => action === tool.action)) return { outcome: 'nothing' };
   const action: CharacterAction = tool.action === 'mine' ? 'mine' : 'chop';
+  const taken = takeBack(island, character.slots, catalog, thing, rule);
+  return taken.outcome === 'removed' ? { ...taken, action } : taken;
+}
+
+/**
+ * A placed object back into the bag as its item (with a tool, or in build mode, lot 4.4): whole or not at
+ * all. A chest must be empty (nothing it holds is ever lost), and the item must fit.
+ */
+export function takeBack(
+  island: IslandDocument,
+  bag: readonly Slot[],
+  catalog: GameCatalog,
+  thing: ObjectThing,
+  rule: ObjectRule,
+): Omit<UseResult, 'outcome' | 'action'> & { readonly outcome: 'removed' | 'not-empty' | 'inventory-full' } {
   if (thing.slots?.some((slot) => slot !== null)) return { outcome: 'not-empty', target: thing.id };
   const size = catalog.stackSize(rule.item) ?? 1;
-  if (roomFor(character.slots, rule.item, size) < 1) return { outcome: 'inventory-full', target: thing.id };
+  if (roomFor(bag, rule.item, size) < 1) return { outcome: 'inventory-full', target: thing.id };
   return {
     outcome: 'removed',
-    action,
     target: thing.id,
     gained: [{ item: rule.item, qty: 1 }],
-    slots: addItem(character.slots, rule.item, 1, size).slots,
+    slots: addItem(bag, rule.item, 1, size).slots,
     island: { ...island, objects: island.objects.filter((o) => o.id !== thing.id) },
   };
+}
+
+/** A new object of a definition at a tile; a chest comes with its empty slots. */
+export function newObject(catalog: GameCatalog, def: string, x: number, y: number, id: string): ObjectThing {
+  const storage = catalog.placement(def)?.storage;
+  return { id, def, x, y, ...(storage === undefined ? {} : { slots: Array.from({ length: storage }, () => null) }) };
 }
 
 /** An object placed from the held item, when the tile is free for it. */
@@ -332,14 +352,7 @@ function place(context: UseContext, request: UseRequest, def: string, held: Stac
   const { island, character, catalog } = context;
   const { x, y, slot } = request;
   if (!canPlace(island, catalog, def, x, y, context.occupied)) return { outcome: 'occupied' };
-  const storage = catalog.placement(def)?.storage;
-  const placed: ObjectThing = {
-    id: context.newId(),
-    def,
-    x,
-    y,
-    ...(storage === undefined ? {} : { slots: Array.from({ length: storage }, () => null) }),
-  };
+  const placed = newObject(catalog, def, x, y, context.newId());
   const slots = [...character.slots];
   slots[slot] = held.qty > 1 ? { item: held.item, qty: held.qty - 1 } : null;
   return {

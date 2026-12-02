@@ -42,6 +42,7 @@ export {
 export { type BlobTable, planTerrain, type TerrainTile, VARIANT_SHARE } from './island/terrain-plan.ts';
 export { NAME_ALPHABET, NAME_LIMITS, type NameKind, type NameProblem, nameProblem, normalizeName } from './names.ts';
 export {
+  BUILD_MESSAGE,
   CHEST_CLOSE_MESSAGE,
   CHEST_CONTENTS_MESSAGE,
   CHEST_MOVE_MESSAGE,
@@ -52,6 +53,7 @@ export {
   GAME_CODES,
   ISLAND_SHAPE_MESSAGE,
   type IslandShapeMessage,
+  parseBuildRequest,
   parseExtendRequest,
   GAME_PATH,
   ISLAND_MESSAGE,
@@ -125,9 +127,11 @@ export {
   type GameCatalog,
   canPlace,
   type HarvestRule,
+  newObject,
   type ObjectRule,
   regrowResources,
   resourceAt,
+  takeBack,
   terrainOf,
   tillable,
   type ToolRule,
@@ -138,6 +142,15 @@ export {
   useOnTile,
 } from './rules/use.ts';
 export { cropProgress, type CropRule, cropStage, isRipe, settleCrop } from './rules/farming.ts';
+export {
+  build,
+  BUILD_REACH,
+  type BuildContext,
+  type BuildOutcome,
+  type BuildRequest,
+  type BuildResult,
+  withinBuildReach,
+} from './rules/build.ts';
 export {
   craft,
   type CraftContext,

@@ -6,6 +6,7 @@ import type { MoveInput } from './movement.ts';
 import type { ChestMoveRequest, ChestOutcome } from './rules/chest.ts';
 import type { IslandRole } from './permissions.ts';
 import type { CraftOutcome, CraftRequest } from './rules/craft.ts';
+import type { BuildOutcome, BuildRequest } from './rules/build.ts';
 import type { ExtendOutcome, ExtendRequest } from './rules/extend.ts';
 import type { IslandDocument } from './island/document.ts';
 import type { UseOutcome, UseRequest } from './rules/use.ts';
@@ -72,7 +73,7 @@ export const USE_MESSAGE = 'use';
 /** Server → the requesting client: what became of a request (use, craft, move items). */
 export const RESULT_MESSAGE = 'result';
 export type RequestOutcome =
-  UseOutcome | CraftOutcome | ChestOutcome | ExtendOutcome | 'moved' | 'too-fast' | 'not-allowed';
+  UseOutcome | CraftOutcome | ChestOutcome | ExtendOutcome | BuildOutcome | 'moved' | 'too-fast' | 'not-allowed';
 export interface ResultMessage {
   readonly id: string;
   readonly outcome: RequestOutcome;
@@ -140,6 +141,25 @@ export function parseExtendRequest(value: unknown): ExtendRequest | null {
   return { id, mx: mx as number, my: my as number };
 }
 
+/**
+ * Build mode (lot 4.4). Client → server: place an object from the bag, move a placed object (one gesture),
+ * or take one back into the bag; the result comes as a RESULT_MESSAGE, the objects with the room's state.
+ */
+export const BUILD_MESSAGE = 'build';
+/** A build request from the network, or null when anything about it is wrong. */
+export function parseBuildRequest(value: unknown): BuildRequest | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const { id, kind, item, object, from, x, y } = value as Record<string, unknown>;
+  if (typeof id !== 'string' || !REQUEST_ID.test(id)) return null;
+  const tile = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n) && Math.abs(n) <= COORDINATE;
+  const named = (s: unknown): s is string => typeof s === 'string' && IDENTIFIER.test(s);
+  if (kind === 'place') return named(item) && tile(x) && tile(y) ? { id, kind, item, x, y } : null;
+  if (kind === 'take') return named(object) ? { id, kind, object } : null;
+  if (kind !== 'move' || !named(object) || !tile(x) || !tile(y)) return null;
+  if (typeof from !== 'object' || from === null) return null;
+  const { x: fx, y: fy } = from as Record<string, unknown>;
+  return tile(fx) && tile(fy) ? { id, kind, object, from: { x: fx, y: fy }, x, y } : null;
+}
 export const CRAFT_MESSAGE = 'craft';
 /** Content identifiers ("recipe.planks") and object identifiers (UUIDs), as they may come from a client. */
 const IDENTIFIER = /^[A-Za-z0-9._-]{1,64}$/;
