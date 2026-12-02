@@ -41,6 +41,7 @@ export class Button extends Container {
   #down = false;
   #focused = false;
   #disabled = false;
+  #selected = false;
 
   readonly buttonWidth: number;
   readonly #action: () => void;
@@ -101,6 +102,12 @@ export class Button extends Container {
     this.#set({ disabled: value });
   }
 
+  /** A toggle that stays pressed while chosen (a tab, lot 4.5); said by `aria-pressed`. */
+  set selected(value: boolean) {
+    this.element.setAttribute('aria-pressed', String(value));
+    this.#set({ selected: value });
+  }
+
   setText(text: string): void {
     this.element.textContent = text;
     this.#label.setText(text);
@@ -117,7 +124,10 @@ export class Button extends Container {
     this.#action();
   }
 
-  #set(state: Partial<{ hover: boolean; down: boolean; focused: boolean; disabled: boolean }>): void {
+  #set(
+    state: Partial<{ hover: boolean; down: boolean; focused: boolean; disabled: boolean; selected: boolean }>,
+  ): void {
+    this.#selected = state.selected ?? this.#selected;
     this.#hover = state.hover ?? this.#hover;
     this.#down = state.down ?? this.#down;
     this.#focused = state.focused ?? this.#focused;
@@ -126,7 +136,7 @@ export class Button extends Container {
   }
 
   #render(): void {
-    const pressed = this.#down && !this.#disabled;
+    const pressed = (this.#down || this.#selected) && !this.#disabled;
     this.#face.visible = !pressed;
     this.#pressedFace.visible = pressed;
     // Hover lightens the face; disabled fades the whole button (never colour alone: also no pointer).

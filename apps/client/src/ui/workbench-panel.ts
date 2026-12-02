@@ -1,9 +1,10 @@
-// The workbench (lot 3.5): the recipes made there in a row, the chosen one with what it takes against what
-// the bag holds, and a button to make it. The mouse chooses a recipe and presses the button; the keyboard
+// The workbench (lot 3.5): the recipes made there, in tabs by category (lot 4.5: materials, building,
+// furniture, decoration) of two rows each, the chosen one with what it takes against what the bag holds,
+// and a button to make it. A tab is a toggle button that stays pressed while it is the one shown. The mouse chooses a recipe and presses the button; the keyboard
 // goes from recipe to recipe with Tab, and Enter makes the one focused. What the bag lacks is written in
 // the colour of errors, not only told by colour: the counts say it too ("0/1"). Escape or the close button
 // closes it. Making a recipe is shown at once (prediction); the server confirms or corrects.
-import type { Recipe } from '@cozy/content';
+import { RECIPE_CATEGORIES, type Recipe, type RecipeCategory } from '@cozy/content';
 import { countItem, type Slot } from '@cozy/shared';
 import { Container, Sprite, type Ticker } from 'pixi.js';
 import type { GameAssets } from '../assets.ts';
@@ -17,10 +18,18 @@ import { COLOURS, FONTS, Label } from './text.ts';
 const GAP = 2;
 const PADDING = 10;
 const TITLE_HEIGHT = 14;
-const COLUMNS = 6;
+const COLUMNS = 8;
+const ROWS = 2;
+/** Recipes a tab shows at most. */
+const PER_TAB = COLUMNS * ROWS;
 const GRID_WIDTH = COLUMNS * SLOT_WIDTH + (COLUMNS - 1) * GAP;
-const PANEL_WIDTH = GRID_WIDTH + 2 * PADDING + 20;
-const NAME_Y = PADDING + TITLE_HEIGHT + SLOT_HEIGHT + 8;
+const TAB_WIDTH = 76;
+const TAB_GAP = 4;
+const TABS_WIDTH = RECIPE_CATEGORIES.length * TAB_WIDTH + (RECIPE_CATEGORIES.length - 1) * TAB_GAP;
+const PANEL_WIDTH = Math.max(GRID_WIDTH, TABS_WIDTH) + 2 * PADDING + 20;
+const TABS_Y = PADDING + TITLE_HEIGHT;
+const GRID_Y = TABS_Y + 27 + 6;
+const NAME_Y = GRID_Y + ROWS * SLOT_HEIGHT + (ROWS - 1) * GAP + 8;
 const INPUTS_Y = NAME_Y + 12;
 const BUTTONS_Y = INPUTS_Y + 22;
 const FOOTER_Y = BUTTONS_Y + 27 + 6;
@@ -36,7 +45,13 @@ export class WorkbenchPanel {
   readonly #assets: GameAssets;
   readonly #stage: GameStage;
   readonly #sounds: Sounds;
-  readonly #recipes: readonly Recipe[];
+  /** The recipes of each tab, in the order of the content. */
+  readonly #tabs: readonly {
+    readonly category: RecipeCategory;
+    readonly recipes: readonly Recipe[];
+    readonly button: Button;
+  }[];
+  #tab = 0;
   readonly #iconOf: (item: string) => string | undefined;
   readonly #make: (station: string, recipe: string) => void;
   readonly #onClose: () => void;
@@ -65,7 +80,6 @@ export class WorkbenchPanel {
     this.#assets = assets;
     this.#stage = stage;
     this.#sounds = sounds;
-    this.#recipes = recipes.slice(0, COLUMNS);
     this.#iconOf = iconOf;
     this.#make = make;
     this.#onClose = onClose;
@@ -79,20 +93,31 @@ export class WorkbenchPanel {
     this.#footer.position.set(PADDING, FOOTER_Y);
     this.container.addChild(frame, heading, this.#name, this.#inputs, this.#footer);
 
+    // One tab per category the station makes, first in the semantic layer (Tab reaches them first).
+    const tabsLeft = Math.round((PANEL_WIDTH - TABS_WIDTH) / 2);
+    this.#tabs = RECIPE_CATEGORIES.flatMap((category) => {
+      const of = recipes.filter((r) => r.category === category).slice(0, PER_TAB);
+      return of.length === 0 ? [] : [{ category, recipes: of }];
+    }).map(({ category, recipes: of }, i) => {
+      const button = new Button(assets, t(`workbench.category.${category}`), TAB_WIDTH, () => this.#showTab(i));
+      button.position.set(tabsLeft + i * (TAB_WIDTH + TAB_GAP), TABS_Y);
+      this.container.addChild(button);
+      return { category, recipes: of, button };
+    });
     const layer = semanticLayer();
-    const left = Math.round((PANEL_WIDTH - GRID_WIDTH) / 2);
-    this.#recipes.forEach((recipe, i) => {
+    for (let i = 0; i < PER_TAB; i++) {
       const view = new SlotView(assets, '', layer, iconOf);
-      view.position.set(left + i * (SLOT_WIDTH + GAP), PADDING + TITLE_HEIGHT);
+      view.position.set(this.#slotX(i), this.#slotY(i));
       view.on('pointerdown', () => this.#select(i));
       view.element.addEventListener('focus', () => this.#select(i));
       // Keyboard activation (Enter, Space) makes the focused recipe; pointer taps only choose it.
       view.element.addEventListener('click', (event) => {
-        if (event.detail === 0) this.#craft(recipe);
+        const recipe = this.#recipes[i];
+        if (event.detail === 0 && recipe) this.#craft(recipe);
       });
       this.container.addChild(view);
       this.#views.push(view);
-    });
+    }
     this.#craftButton = new Button(assets, t('workbench.craft'), CRAFT_WIDTH, () => {
       const recipe = this.#recipes[this.#selected];
       if (recipe) this.#craft(recipe);
@@ -114,6 +139,28 @@ export class WorkbenchPanel {
 
   get isOpen(): boolean {
     return this.container.visible;
+  }
+
+  /** The recipes of the tab shown. */
+  get #recipes(): readonly Recipe[] {
+    return this.#tabs[this.#tab]?.recipes ?? [];
+  }
+
+  #slotX(i: number): number {
+    return Math.round((PANEL_WIDTH - GRID_WIDTH) / 2) + (i % COLUMNS) * (SLOT_WIDTH + GAP);
+  }
+
+  #slotY(i: number): number {
+    return GRID_Y + Math.floor(i / COLUMNS) * (SLOT_HEIGHT + GAP);
+  }
+
+  #showTab(i: number): void {
+    if (i === this.#tab || !this.#tabs[i]) return;
+    this.#tab = i;
+    this.#selected = 0;
+    this.#sounds.play('sfx.squick.1', { bus: 'ui', vary: 120, volume: 0.6 });
+    this.#setButtonsVisible(true);
+    this.#render();
   }
 
   /** Opens the workbench placed as `station` (its object identifier on the island). */
@@ -150,7 +197,7 @@ export class WorkbenchPanel {
 
   /** A recipe was made (predicted): its slot hops and the footer says so. */
   crafted(recipeId: string): void {
-    const recipe = this.#recipes.find((r) => r.id === recipeId);
+    const recipe = this.#tabs.flatMap((tab) => tab.recipes).find((r) => r.id === recipeId);
     const output = recipe?.outputs[0];
     if (!output) return;
     this.#hop = HOP_MS;
@@ -176,6 +223,7 @@ export class WorkbenchPanel {
   }
 
   #render(): void {
+    this.#tabs.forEach((tab, i) => (tab.button.selected = i === this.#tab));
     this.#recipes.forEach((recipe, i) => {
       const view = this.#views[i];
       const output = recipe.outputs[0];
@@ -227,17 +275,19 @@ export class WorkbenchPanel {
     this.#hop = Math.max(0, this.#hop - frameMs);
     const view = this.#views[this.#selected];
     if (!view) return;
-    const left = Math.round((PANEL_WIDTH - GRID_WIDTH) / 2);
     const t = 1 - this.#hop / HOP_MS;
-    view.position.set(
-      left + this.#selected * (SLOT_WIDTH + GAP),
-      PADDING + TITLE_HEIGHT - Math.round(Math.sin(Math.PI * t) * 2),
-    );
+    view.position.set(this.#slotX(this.#selected), this.#slotY(this.#selected) - Math.round(Math.sin(Math.PI * t) * 2));
   }
 
   #setButtonsVisible(visible: boolean): void {
     for (const button of [this.#craftButton, this.#closeButton]) button.element.hidden = !visible;
-    for (const view of this.#views) view.element.hidden = !visible;
+    for (const tab of this.#tabs) tab.button.element.hidden = !visible;
+    // The slots of the tab shown; the others are neither drawn nor reached.
+    this.#views.forEach((view, i) => {
+      const shown = i < this.#recipes.length;
+      view.visible = shown;
+      view.element.hidden = !visible || !shown;
+    });
   }
 
   #layout(): void {
