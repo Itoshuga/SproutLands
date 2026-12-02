@@ -48,7 +48,11 @@ export {
   CHEST_OPEN_MESSAGE,
   type ChestContentsMessage,
   CRAFT_MESSAGE,
+  EXTEND_MESSAGE,
   GAME_CODES,
+  ISLAND_SHAPE_MESSAGE,
+  type IslandShapeMessage,
+  parseExtendRequest,
   GAME_PATH,
   ISLAND_MESSAGE,
   ISLAND_ROOM,
@@ -153,6 +157,13 @@ export {
   type ExtensionTemplate,
   templateFor,
 } from './island/extension.ts';
+export {
+  extend,
+  type ExtendContext,
+  type ExtendOutcome,
+  type ExtendRequest,
+  type ExtendResult,
+} from './rules/extend.ts';
 export {
   type ChestContext,
   type ChestMoveRequest,

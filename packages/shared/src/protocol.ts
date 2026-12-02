@@ -6,6 +6,8 @@ import type { MoveInput } from './movement.ts';
 import type { ChestMoveRequest, ChestOutcome } from './rules/chest.ts';
 import type { IslandRole } from './permissions.ts';
 import type { CraftOutcome, CraftRequest } from './rules/craft.ts';
+import type { ExtendOutcome, ExtendRequest } from './rules/extend.ts';
+import type { IslandDocument } from './island/document.ts';
 import type { UseOutcome, UseRequest } from './rules/use.ts';
 
 /** Name of the island room type. */
@@ -69,7 +71,8 @@ export function parseMoveMessage(value: unknown): MoveMessage | null {
 export const USE_MESSAGE = 'use';
 /** Server → the requesting client: what became of a request (use, craft, move items). */
 export const RESULT_MESSAGE = 'result';
-export type RequestOutcome = UseOutcome | CraftOutcome | ChestOutcome | 'moved' | 'too-fast' | 'not-allowed';
+export type RequestOutcome =
+  UseOutcome | CraftOutcome | ChestOutcome | ExtendOutcome | 'moved' | 'too-fast' | 'not-allowed';
 export interface ResultMessage {
   readonly id: string;
   readonly outcome: RequestOutcome;
@@ -116,6 +119,27 @@ export interface RoleMessage {
 }
 
 /** Client → server: make a recipe at a station of the island (lot 3.5). */
+/**
+ * Extensions (phase 4). Client → server: add a module at (mx, my); the result comes as a RESULT_MESSAGE.
+ * Server → every client: the island's new shape (its modules and sea decor) once a module was added.
+ */
+export const EXTEND_MESSAGE = 'extend';
+export const ISLAND_SHAPE_MESSAGE = 'island-shape';
+export interface IslandShapeMessage {
+  readonly modules: IslandDocument['modules'];
+  readonly decor: IslandDocument['decor'];
+}
+
+/** An extension request from the network, or null when anything about it is wrong. */
+export function parseExtendRequest(value: unknown): ExtendRequest | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const { id, mx, my } = value as Record<string, unknown>;
+  if (typeof id !== 'string' || !REQUEST_ID.test(id)) return null;
+  if (!Number.isInteger(mx) || !Number.isInteger(my) || Math.abs(mx as number) > 64 || Math.abs(my as number) > 64)
+    return null;
+  return { id, mx: mx as number, my: my as number };
+}
+
 export const CRAFT_MESSAGE = 'craft';
 /** Content identifiers ("recipe.planks") and object identifiers (UUIDs), as they may come from a client. */
 const IDENTIFIER = /^[A-Za-z0-9._-]{1,64}$/;
