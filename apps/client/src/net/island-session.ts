@@ -26,6 +26,8 @@ import {
   CHEST_OPEN_MESSAGE,
   type ChestContentsMessage,
   type ChestMoveRequest,
+  PICKED_MESSAGE,
+  type PickedMessage,
   ROLE_MESSAGE,
   ISLAND_SHAPE_MESSAGE,
   type IslandShapeMessage,
@@ -43,6 +45,7 @@ import {
   type UseRequest,
   type ResultMessage,
 } from '@cozy/shared';
+import type { ShownDrop } from '../world/drops.ts';
 import type { ShownCrop, ShownSoil } from '../world/farm.ts';
 import type { ShownObject } from '../world/objects.ts';
 import type { ShownResource } from '../world/resources.ts';
@@ -73,6 +76,13 @@ export interface IslandSessionEvents {
   onFarm(soil: readonly ShownSoil[], crops: readonly ShownCrop[]): void;
   /** The placed objects as the server shows them, each time one is placed or taken. */
   onObjects(objects: readonly ShownObject[]): void;
+  /**
+   * What lies on the ground as the server shows it, each time something falls or is picked up (lot 4.9);
+   * `arrival`: the first time in this room, what was already lying there.
+   */
+  onDrops(drops: readonly ShownDrop[], arrival: boolean): void;
+  /** Things picked up from the ground, each by whom (their seat): they fly to that character. */
+  onPicked(message: PickedMessage): void;
   /** What a chest the player opened holds (null: gone, or out of reach). */
   onChestContents(message: ChestContentsMessage): void;
   /** The island's new shape, once a module was added (phase 4). */
@@ -155,6 +165,8 @@ interface StateResource {
   readonly x: number;
   readonly y: number;
   readonly present: boolean;
+  /** The side it fell to once felled (lot 4.9); absent from a server before it. */
+  readonly fall?: number;
 }
 interface StateResources {
   forEach(callback: (value: StateResource, key: string) => void): void;
@@ -217,6 +229,8 @@ export async function joinIsland(
   let resourcesKey = '';
   let farmVersion = -1;
   let objectsKey = '';
+  let dropsKey = '';
+  let dropsArrival = true;
 
   const watch = (current: Room): Promise<IslandDocument> => {
     room = current;
@@ -236,6 +250,8 @@ export async function joinIsland(
     resourcesKey = '';
     farmVersion = -1;
     objectsKey = '';
+    dropsKey = '';
+    dropsArrival = true;
     current.onStateChange(
       (state: {
         players?: StatePlayers;
@@ -244,6 +260,7 @@ export async function joinIsland(
         crops?: StateMap<StateCrop>;
         farmVersion?: number;
         objects?: StateMap<{ readonly def: string; readonly x: number; readonly y: number; readonly open: boolean }>;
+        drops?: StateMap<Omit<ShownDrop, 'id'>>;
       }) => {
         const characters = new Map<string, PresentCharacter>();
         state.players?.forEach((value, key) => characters.set(key, characterOf(value)));
@@ -252,9 +269,9 @@ export async function joinIsland(
         // Resources change rarely: tell only when one did.
         const resources: ShownResource[] = [];
         state.resources?.forEach((r, id) =>
-          resources.push({ id, def: r.def, x: r.x, y: r.y, hits: r.hits, present: r.present }),
+          resources.push({ id, def: r.def, x: r.x, y: r.y, hits: r.hits, present: r.present, fall: r.fall ?? 0 }),
         );
-        const key = resources.map((r) => `${r.id}:${r.present ? 1 : 0}:${r.hits}`).join();
+        const key = resources.map((r) => `${r.id}:${r.present ? 1 : 0}:${r.hits}:${r.fall ?? 0}`).join();
         if (key !== resourcesKey) {
           resourcesKey = key;
           receive(() => events.onResources(resources));
@@ -280,6 +297,20 @@ export async function joinIsland(
           objectsKey = placed;
           receive(() => events.onObjects(objects));
         }
+        // What lies on the ground: told on arrival (lying there already), then when something fell or went.
+        if (state.drops) {
+          const drops: ShownDrop[] = [];
+          state.drops.forEach((d, id) =>
+            drops.push({ id, item: d.item, qty: d.qty, x: d.x, y: d.y, ox: d.ox, oy: d.oy, delay: d.delay }),
+          );
+          const lying = drops.map((d) => `${d.id}:${d.qty}`).join();
+          if (lying !== dropsKey || dropsArrival) {
+            const arrival = dropsArrival;
+            dropsKey = lying;
+            dropsArrival = false;
+            receive(() => events.onDrops(drops, arrival));
+          }
+        }
       },
     );
     current.onMessage(INVENTORY_MESSAGE, (message: InventoryMessage) =>
@@ -291,6 +322,7 @@ export async function joinIsland(
       receive(() => events.onChestContents(message)),
     );
     current.onMessage(ROLE_MESSAGE, (message: RoleMessage) => receive(() => events.onRole(message)));
+    current.onMessage(PICKED_MESSAGE, (message: PickedMessage) => receive(() => events.onPicked(message)));
     current.onLeave((code: number) => {
       connected = false;
       // Sent away because access was withdrawn: no coming back.

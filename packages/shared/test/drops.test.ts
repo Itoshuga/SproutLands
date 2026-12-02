@@ -114,8 +114,8 @@ describe('a felled tree', () => {
     expect(drops.map((d) => d.item)).toEqual(['item.log', 'item.log', 'item.log', 'item.stick']);
     for (const d of drops) {
       expect(d.x).toBeLessThan(base.x - 2); // on its left
-      expect(base.x - d.x).toBeLessThanOrEqual(24);
-      expect(Math.abs(d.y - base.y)).toBeLessThanOrEqual(5);
+      expect(base.x - d.x).toBeLessThanOrEqual(30);
+      expect(Math.abs(d.y - base.y)).toBeLessThanOrEqual(6);
       expect(d.readyAt).toBe(NOW + TREE_FALL_MS + DROP_LANDING_MS + PICKUP_DELAY_MS);
     }
     const fromLeft = use(5, 4, { body: feet(5 * 16 + 8 - 12, 4 * 16 + 14) });

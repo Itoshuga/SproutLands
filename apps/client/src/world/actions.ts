@@ -6,6 +6,8 @@
 // Crafting (lot 3.5) too: the bag shows the recipe made at once, and goes back to what the server last
 // confirmed if it refuses (as for moves in the bag). The field (lot 3.4) works the same way: a predicted change (tilled, sown, watered, harvested) is shown on
 // top of the server's field until the server's field shows it too, or until the server refuses it.
+// What a tool knocks out falls to the ground (lot 4.9): the felled oak falls at once (predicted), what it
+// gives lands as the server lays it, and flies to whoever the server says picked it up.
 import { gameCatalog, type Content } from '@cozy/content';
 import {
   build,
@@ -36,6 +38,10 @@ import {
   type GameCatalog,
   HOTBAR_SLOTS,
   type IslandDocument,
+  isPresent,
+  type PickedMessage,
+  PICKUP_RADIUS,
+  roomFor,
   type Slot,
   type UseOutcome,
   type UseRequest,
@@ -47,6 +53,7 @@ import type { GameAssets } from '../assets.ts';
 import type { GameStage } from '../stage.ts';
 import type { IslandView } from './island-view.ts';
 import type { Sounds } from '../audio/sound-board.ts';
+import type { ShownDrop } from './drops.ts';
 import { cropAnchor, type ShownCrop, type ShownSoil, tileCentre } from './farm.ts';
 import type { ShownObject } from './objects.ts';
 import { CHIPS, DIRT, LEAVES, Particles, SPARKLE, WATER, WOOD } from './particles.ts';
@@ -78,6 +85,10 @@ const FARM_PREDICTION_MS = 4000;
 const NEVER = Number.MAX_SAFE_INTEGER;
 /** A house's door is heard this far from the player, in tiles, fading with the distance. */
 const DOOR_HEARD_TILES = 8;
+/** Things picked up one after the other ring higher and higher, up to six steps, until a pause this long. */
+const PICKUP_CHAIN_MS = 1_200;
+/** "Bag full" is said again, while things wait at the player's feet, at most this often. */
+const BAG_FULL_EVERY_MS = 8_000;
 
 /** Refusals the player should notice (the others mean "nothing to do there"). */
 export type Refusal =
@@ -121,6 +132,20 @@ export interface Carried {
 /** What a build request changes, when the server agrees. */
 const BUILT: ReadonlySet<BuildOutcome> = new Set(['placed', 'moved', 'removed']);
 
+/**
+ * The resources of the island document from what the server shows: with their hits (the last hit is then
+ * predicted as felling, the tree falls at once), and gone ones without a date of return (the server keeps it).
+ */
+const islandResources = (resources: readonly ShownResource[]): IslandDocument['resources'] =>
+  resources.map((r) => ({
+    id: r.id,
+    def: r.def,
+    x: r.x,
+    y: r.y,
+    ...(r.hits > 0 ? { hits: r.hits } : {}),
+    ...(r.present ? {} : { regrowAt: Number.MAX_SAFE_INTEGER }),
+  }));
+
 export class ActionController {
   readonly #content: Content;
   readonly #catalog: GameCatalog;
@@ -154,6 +179,14 @@ export class ActionController {
   #lastActionAt = -Infinity;
   /** What the player may do on this island (lot 3.7): nothing until the server says. */
   #permissions = 0;
+  /** The resources as the server last showed them, under the hits predicted since. */
+  #serverResources: readonly ShownResource[] = [];
+  /** Things the player picked up in a row (each rings a little higher), and until when the row goes on. */
+  #chain = 0;
+  #chainUntil = 0;
+  /** Things wait at the player's feet that a full bag cannot take, and when it may be said again. */
+  #bagFull = false;
+  #bagFullSaidAt = -Infinity;
   /** Called when the server refuses something the player should notice. */
   onRefusal: (refusal: Refusal) => void = () => undefined;
   /** Called when the player uses a placed object within reach (the workbench is opened). */
@@ -207,6 +240,15 @@ export class ActionController {
     this.#world = world;
     this.#presence = presence;
     this.#island = island;
+    // Until the server's resources arrive: the document's.
+    this.#serverResources = island.resources.map((r) => ({
+      id: r.id,
+      def: r.def,
+      x: r.x,
+      y: r.y,
+      hits: r.hits ?? 0,
+      present: isPresent(r),
+    }));
     this.#send = send;
     this.#pickups = new Pickups(assets, overlay);
     this.#listeners.push(presence.keyboard.onPress('use', () => this.use()));
@@ -240,6 +282,8 @@ export class ActionController {
           /** Build mode (lot 4.4): on, and the object carried. */
           building: boolean;
           carrying: string | undefined;
+          /** How many things lie on the ground (lot 4.9), as shown. */
+          ground: number;
         };
       };
       dev.__cozyActions = () => ({
@@ -253,6 +297,7 @@ export class ActionController {
         modules: Object.keys(this.#island.modules).sort(),
         building: this.#build !== undefined,
         carrying: this.#build?.carrying?.id,
+        ground: this.#world.drops.count,
         objects: this.#serverObjects, // as the server shows them
       });
       this.#listeners.push(() => delete dev.__cozyActions);
@@ -260,8 +305,10 @@ export class ActionController {
     // Other players' hits and takings, as they arrive from the server.
     world.resources.events = {
       hit: (def, at) => this.#feelHit(def, at, 0.6),
-      taken: (def, at) => this.#feelTaken(def, at, 0.6),
+      taken: (def, at, falls, own) => this.#feelTaken(def, at, own ? 1 : 0.6, falls),
+      landed: (_def, at) => this.#feelCrownLands(at),
     };
+    world.drops.events = { landed: (at, nth) => this.#feelDropLands(at, nth) };
     // The same for the field: other players' work, and crops growing.
     world.farm.events = {
       tilled: (at) => this.#feelTilled(at, 0.6),
@@ -300,6 +347,7 @@ export class ActionController {
       this.#particles.update(ticker.deltaMS);
       this.#expireFarmPredictions();
       this.#updatePreview();
+      this.#watchBagFull();
     };
     stage.app.ticker.add(tick);
     this.#listeners.push(() => stage.app.ticker.remove(tick));
@@ -509,10 +557,15 @@ export class ActionController {
       this.#world.resources.struck(target);
       this.#feelHit(def, at, 1);
     }
+    // The next hit counts this one before the server's echo of it arrives.
+    if ((predicted.outcome === 'hit' || predicted.outcome === 'gathered') && predicted.island) {
+      this.#island = { ...this.#island, resources: predicted.island.resources };
+    }
     if (predicted.outcome === 'gathered' && target && at && def) {
-      this.#world.resources.hide(target); // gone, or its stump until it grows back
+      // Gone, or its stump until it grows back; a felled oak falls first, away from the player.
+      const falls = this.#world.resources.hide(target, now, predicted.fell);
       hidden = target;
-      if (predicted.action !== 'pick') this.#feelTaken(def, at, 1);
+      if (predicted.action !== 'pick') this.#feelTaken(def, at, 1, falls);
       this.#fly(predicted.gained ?? [], at, predicted.action === 'pick');
     }
     this.#pending.set(request.id, { request, predicted: predicted.outcome, ...(hidden ? { hidden } : {}) });
@@ -524,6 +577,11 @@ export class ActionController {
     const pending = this.#pending.get(message.id);
     this.#pending.delete(message.id);
     if (pending?.hidden && message.outcome !== 'gathered') this.#world.resources.unhide(pending.hidden);
+    // A hit predicted and not made as predicted: the hits are the server's again.
+    const struck = pending?.predicted === 'hit' || pending?.predicted === 'gathered';
+    if (struck && message.outcome !== pending.predicted) {
+      this.#island = { ...this.#island, resources: islandResources(this.#serverResources) };
+    }
     // A predicted change of the field the server did not make: the field shows the server's again.
     if (pending && message.outcome !== pending.predicted && this.#farmPredictions.delete(message.id)) {
       this.#showFarm(true);
@@ -820,18 +878,53 @@ export class ActionController {
     return this.#island;
   }
 
+  /** What lies on the ground as the server shows it now; `arrival`: lying there already. */
+  setDrops(drops: readonly ShownDrop[], arrival: boolean): void {
+    this.#world.drops.sync(drops, arrival);
+  }
+
+  /**
+   * Things picked up from the ground (the server decides who): each flies from where it lies to whoever took
+   * it. The player's own ring as they arrive, a little higher each in a row; others' are heard softly.
+   */
+  picked(message: PickedMessage, now = performance.now()): void {
+    for (const pick of message.picks) {
+      const taken = this.#world.drops.take(pick.drop, pick.left);
+      if (!taken) continue;
+      const own = pick.by === this.#presence.seat;
+      if (own && now > this.#chainUntil) this.#chain = 0;
+      const step = own ? Math.min(this.#chain++, 6) : 0;
+      if (own) this.#chainUntil = now + PICKUP_CHAIN_MS;
+      const last = taken.at;
+      const to = (): { x: number; y: number } => this.#presence.chestOf(pick.by) ?? last;
+      this.#pickups.fly(taken.icon, taken.at, to, () =>
+        this.#sounds.playOneOf(['sfx.blup.1', 'sfx.blup.2'], {
+          vary: 40,
+          pitch: step * 100,
+          volume: own ? 0.8 : 0.25,
+        }),
+      );
+    }
+  }
+
+  /** Things wait at the player's feet that the bag has no room for: said once, then now and then. */
+  #watchBagFull(now = performance.now()): void {
+    const body = this.#presence.localBody;
+    if (!body || !this.allowed('harvest')) return;
+    const near = this.#world.drops.near(body.x / SUBPIXELS, body.y / SUBPIXELS, PICKUP_RADIUS);
+    const full =
+      near.length > 0 && near.every((item) => roomFor(this.#slots, item, this.#catalog.stackSize(item) ?? 1) === 0);
+    if (full && (!this.#bagFull || now - this.#bagFullSaidAt >= BAG_FULL_EVERY_MS)) {
+      this.#bagFullSaidAt = now;
+      this.onRefusal('inventory-full');
+    }
+    this.#bagFull = full;
+  }
+
   /** The resources as the server shows them now. */
   setResources(resources: readonly ShownResource[]): void {
-    this.#island = {
-      ...this.#island,
-      resources: resources.map((r) => ({
-        id: r.id,
-        def: r.def,
-        x: r.x,
-        y: r.y,
-        ...(r.present ? {} : { regrowAt: Number.MAX_SAFE_INTEGER }),
-      })),
-    };
+    this.#serverResources = resources;
+    this.#island = { ...this.#island, resources: islandResources(resources) };
     this.#world.resources.sync(resources);
     this.#presence.setCollisionMap(collisionsOf(this.#island, this.#catalog));
   }
@@ -1158,15 +1251,30 @@ export class ActionController {
     }
   }
 
-  /** It falls or breaks: a burst, and a deeper knock. Picking by hand is quiet (the item's sound says it). */
-  #feelTaken(def: string, at: { x: number; y: number }, volume: number): void {
+  /**
+   * It falls or breaks: a burst, and a deeper knock. Picking by hand is quiet (the item's sound says it). A
+   * tree that falls keeps its leaves for when its crown meets the ground.
+   */
+  #feelTaken(def: string, at: { x: number; y: number }, volume: number, falls = false): void {
     const tool = this.#catalog.harvest(def)?.tool;
     if (tool === 'axe') {
-      this.#particles.burst({ x: at.x, y: at.y - 16 }, LEAVES, 12, 1.6);
+      if (!falls) this.#particles.burst({ x: at.x, y: at.y - 16 }, LEAVES, 12, 1.6);
       this.#particles.burst({ x: at.x, y: at.y - 2 }, WOOD, 5);
     }
     if (tool === 'pickaxe') this.#particles.burst({ x: at.x, y: at.y - 4 }, CHIPS, 10, 1.4);
     if (tool !== 'hand') this.#sounds.playOneOf(['sfx.punch.5', 'sfx.punch.6'], { vary: 60, volume: volume * 1.2 });
+  }
+
+  /** A felled tree's crown meets the ground: leaves fly from it, a heavy, soft thud. */
+  #feelCrownLands(at: { x: number; y: number }): void {
+    this.#particles.burst({ x: at.x, y: at.y - 2 }, LEAVES, 14, 1.8);
+    this.#sounds.playOneOf(['sfx.punch.5', 'sfx.punch.6'], { pitch: -500, vary: 60, volume: 0.9 });
+  }
+
+  /** A thing knocked out touches the ground: a pinch of dust, a light tap, each a little higher. */
+  #feelDropLands(at: { x: number; y: number }, nth: number): void {
+    this.#particles.burst({ x: at.x, y: at.y - 1 }, DIRT, 2, 0.5);
+    this.#sounds.play('sfx.punch.1', { pitch: 700 + Math.min(nth, 5) * 120, vary: 40, volume: 0.15 });
   }
 
   destroy(): void {
@@ -1174,6 +1282,7 @@ export class ActionController {
     this.#pickups.destroy();
     this.#particles.destroy();
     this.#world.resources.events = undefined;
+    this.#world.drops.events = undefined;
     this.#world.farm.events = undefined;
     this.#world.objects.events = undefined;
     this.#world.objects.preview(undefined);

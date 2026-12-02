@@ -1,11 +1,13 @@
 // The natural resources as the server shows them (lots 3.1 and 3.3): one sprite each, anchored at the
 // bottom-centre of its footprint, depth-sorted with the characters. A resource that is gone leaves the
 // scene, or shows what remains of it (a felled tree's stump) until it grows back. A hit shakes it for a
-// moment. The player's own actions play their feedback at once (prediction); the same changes coming
-// back from the server, or made by other players, play it when they arrive, never twice.
+// moment. A felled oak falls (lot 4.9), away from who felled it, with the pack's animation (mirrored to fall
+// right), and leaves its stump once fallen. The player's own actions play their feedback at once
+// (prediction); the same changes coming back from the server, or made by other players, play it when they
+// arrive, never twice.
 import type { Content } from '@cozy/content';
-import { TILE } from '@cozy/shared';
-import { Sprite } from 'pixi.js';
+import { popOrigin, TILE } from '@cozy/shared';
+import { Sprite, type Texture } from 'pixi.js';
 import type { GameAssets } from '../assets.ts';
 import { motionReduced } from '../settings.ts';
 import type { DepthLayer } from './depth.ts';
@@ -25,7 +27,12 @@ export interface ShownResource {
   readonly y: number;
   readonly hits: number;
   readonly present: boolean;
+  /** The side it fell to once felled (−1 left, 1 right, 0 or absent: none). */
+  readonly fall?: number;
 }
+
+/** A felled tree's crown meets the ground on this frame of the pack's fall (100 ms each). */
+const CROWN_LANDS_FRAME = 4;
 
 /** Where a thing of `width` tiles at tile (x, y) stands, in world source pixels. */
 export const anchorOf = (x: number, y: number, width: number): { x: number; y: number } => ({
@@ -36,11 +43,17 @@ export const anchorOf = (x: number, y: number, width: number): { x: number; y: n
 export interface ResourceEvents {
   /** Someone hit it (it shakes already). */
   hit(def: string, at: { x: number; y: number }): void;
-  /** Someone felled or picked it. */
-  taken(def: string, at: { x: number; y: number }): void;
+  /**
+   * Someone felled or picked it; `falls`: a tree that falls now, its crown meeting the ground later; `own`:
+   * the player was hitting it (their last hit, predicted as one more, turned out to fell it).
+   */
+  taken(def: string, at: { x: number; y: number }, falls: boolean, own: boolean): void;
+  /** A falling tree's crown meets the ground, there. */
+  landed(def: string, at: { x: number; y: number }): void;
 }
 
 interface Shown {
+  readonly id: string;
   readonly def: string;
   readonly sprite: Sprite;
   readonly remains: Sprite | undefined;
@@ -48,6 +61,8 @@ interface Shown {
   present: boolean;
   hits: number;
   shakeAge: number;
+  /** Falling now: the animation's sprite, its frames, how far along, and the side. */
+  falling: { sprite: Sprite; frames: readonly string[]; frameMs: number; age: number; side: -1 | 1 } | undefined;
 }
 
 export class ResourceLayer {
@@ -81,9 +96,12 @@ export class ResourceLayer {
         this.#shake(shown);
         this.events?.hit(shown.def, shown.at);
       }
-      if (!resource.present && shown.present && !quiet && !this.#hidden.has(resource.id)) {
-        this.events?.taken(shown.def, shown.at);
+      // Taken, and not predicted so (a predicted taking was shown already): felt now, the player's own too.
+      if (!resource.present && shown.present && !this.#hidden.has(resource.id)) {
+        const falls = this.#fall(shown, resource.fall === 1 ? 1 : resource.fall === -1 ? -1 : undefined);
+        this.events?.taken(shown.def, shown.at, falls, quiet);
       }
+      if (resource.present && shown.falling) this.#stopFalling(shown); // grown back meanwhile
       shown.present = resource.present;
       shown.hits = resource.hits;
       if (!resource.present) this.#hidden.delete(resource.id);
@@ -93,6 +111,7 @@ export class ResourceLayer {
       if (seen.has(id)) continue;
       shown.sprite.destroy();
       shown.remains?.destroy();
+      shown.falling?.sprite.destroy();
       this.#shown.delete(id);
       this.#hidden.delete(id);
     }
@@ -106,16 +125,24 @@ export class ResourceLayer {
     this.#shake(shown);
   }
 
-  /** Predicted gone (the player just took it): shown as gone until the server confirms or contradicts. */
-  hide(id: string, now = performance.now()): void {
+  /**
+   * Predicted gone (the player just took it): shown as gone until the server confirms or contradicts; a tree
+   * felled to a side falls there. Returns whether it falls (its crown meets the ground later).
+   */
+  hide(id: string, now = performance.now(), fell?: -1 | 1): boolean {
     this.#quiet.set(id, now + QUIET_MS);
     this.#hidden.add(id);
+    const shown = this.#shown.get(id);
+    const falls = shown ? this.#fall(shown, fell) : false;
     this.#place(id);
+    return falls;
   }
 
   /** The prediction was wrong: show it again (if it still stands). */
   unhide(id: string): void {
     this.#hidden.delete(id);
+    const shown = this.#shown.get(id);
+    if (shown?.falling) this.#stopFalling(shown);
     this.#place(id);
   }
 
@@ -126,6 +153,7 @@ export class ResourceLayer {
 
   update(frameMs: number): void {
     for (const shown of this.#shown.values()) {
+      if (shown.falling) this.#stepFall(shown, frameMs);
       if (shown.shakeAge >= SHAKE.length * SHAKE_STEP_MS) continue;
       shown.shakeAge += frameMs;
       const step = Math.floor(shown.shakeAge / SHAKE_STEP_MS);
@@ -140,6 +168,7 @@ export class ResourceLayer {
     const sprite = this.#anchored(definition.sprite, at);
     const remainsFrame = definition.harvest?.remains?.sprite;
     const shown: Shown = {
+      id: resource.id,
       def: resource.def,
       sprite,
       remains: remainsFrame ? this.#anchored(remainsFrame, at) : undefined,
@@ -147,6 +176,7 @@ export class ResourceLayer {
       present: resource.present,
       hits: resource.hits,
       shakeAge: Infinity,
+      falling: undefined,
     };
     this.#shown.set(resource.id, shown);
     return shown;
@@ -165,12 +195,66 @@ export class ResourceLayer {
     if (!this.#reducedMotion) shown.shakeAge = 0;
   }
 
+  /** Starts a felled tree's fall to a side, if it has one (and effects are not reduced). */
+  #fall(shown: Shown, side: -1 | 1 | undefined): boolean {
+    const animation = this.#content.resources.get(shown.def)?.harvest?.fall;
+    const frames = animation ? this.#assets.atlas.animations[animation] : undefined;
+    if (!side || !frames || this.#reducedMotion) return false;
+    shown.falling?.sprite.destroy();
+    const sprite = new Sprite();
+    sprite.position.set(shown.at.x, shown.at.y);
+    sprite.zIndex = shown.at.y * 1000 + shown.at.x;
+    shown.falling = { sprite, frames: frames.frames, frameMs: frames.frameMs, age: 0, side };
+    this.#frame(shown.falling, 0);
+    this.#depth.add(sprite, shown.at.y);
+    return true;
+  }
+
+  #stepFall(shown: Shown, frameMs: number): void {
+    const falling = shown.falling;
+    if (!falling) return;
+    const before = Math.floor(falling.age / falling.frameMs);
+    falling.age += frameMs;
+    const frame = Math.floor(falling.age / falling.frameMs);
+    if (before < CROWN_LANDS_FRAME && frame >= CROWN_LANDS_FRAME) {
+      this.events?.landed(shown.def, popOrigin({ x: shown.at.x, y: shown.at.y, fall: falling.side }));
+    }
+    if (frame >= falling.frames.length) {
+      this.#stopFalling(shown); // fallen: its stump stays
+      return;
+    }
+    if (frame !== before) this.#frame(falling, frame);
+  }
+
+  /**
+   * Shows one frame of a fall, anchored at its pivot (every frame shares the tree's base pixel). The first
+   * frame is the standing oak itself, never mirrored: a tree falling right turns to its mirror (its light
+   * from the other side) only as it starts to lean, where the eye does not catch it.
+   */
+  #frame(falling: NonNullable<Shown['falling']>, index: number): void {
+    const id = falling.frames[index];
+    if (!id) return;
+    const texture: Texture = this.#assets.texture(id);
+    falling.sprite.texture = texture;
+    falling.sprite.scale.x = index === 0 || falling.side === -1 ? 1 : -1;
+    const frame = this.#assets.atlas.frames[id];
+    if (frame) falling.sprite.anchor.set(frame.pivotX / frame.w, frame.pivotY / frame.h);
+  }
+
+  #stopFalling(shown: Shown): void {
+    if (!shown.falling) return;
+    this.#depth.remove(shown.falling.sprite);
+    shown.falling.sprite.destroy();
+    shown.falling = undefined;
+    this.#place(shown.id);
+  }
+
   #place(id: string): void {
     const shown = this.#shown.get(id);
     if (!shown) return;
     const standing = shown.present && !this.#hidden.has(id);
-    this.#show(shown.sprite, standing, shown.at.y);
-    if (shown.remains) this.#show(shown.remains, !standing, shown.at.y);
+    this.#show(shown.sprite, standing && !shown.falling, shown.at.y);
+    if (shown.remains) this.#show(shown.remains, !standing && !shown.falling, shown.at.y);
   }
 
   #show(sprite: Sprite, visible: boolean, y: number): void {
@@ -182,6 +266,7 @@ export class ResourceLayer {
     for (const shown of this.#shown.values()) {
       shown.sprite.destroy();
       shown.remains?.destroy();
+      shown.falling?.sprite.destroy();
     }
     this.#shown.clear();
   }

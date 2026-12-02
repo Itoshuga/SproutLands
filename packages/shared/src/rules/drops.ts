@@ -64,10 +64,11 @@ export function scatterDrops(
     let x: number;
     let y: number;
     if (origin.fall) {
-      // Along the trunk, from near the stump to where the crown lay, a little up or down.
-      const along = pieces.length > 1 ? 6 + (i * 16) / (pieces.length - 1) : 12;
+      // Along the trunk, from near the stump to where the crown lay, one above and the next below (a pile
+      // would hide them under each other).
+      const along = pieces.length > 1 ? 5 + (i * 22) / (pieces.length - 1) : 14;
       x = origin.x + origin.fall * (along + (context.random() * 4 - 2));
-      y = origin.y - 2 + (context.random() * 6 - 3);
+      y = origin.y - 2 + (i % 2 === 0 ? -3 : 3) + (context.random() * 2 - 1);
     } else {
       // Around the rock, evenly, squashed in depth (seen from above, at an angle).
       const angle = turn + (i * Math.PI * 2) / pieces.length;

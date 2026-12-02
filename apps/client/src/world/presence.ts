@@ -184,6 +184,18 @@ export class Presence {
     return { x: Math.round(at.x), y: Math.round(at.y) - 10 };
   }
 
+  /** The player's own seat (session) in the room. */
+  get seat(): string {
+    return this.#mine;
+  }
+
+  /** Where things fly to when a character picks them up (lot 4.9): the player's, or another's (by seat). */
+  chestOf(seat: string): { x: number; y: number } | undefined {
+    if (seat === this.#mine) return this.playerChest();
+    const pose = this.#remotes.get(seat)?.sample(performance.now());
+    return pose ? { x: Math.round(pose.x), y: Math.round(pose.y) - 10 } : undefined;
+  }
+
   /** The player acts on a tile: the tool's animation, turned towards the tile, over the tool's pace. */
   act(action: CharacterAction, tile: { x: number; y: number }, durationMs: number): void {
     const body = this.#local?.body;

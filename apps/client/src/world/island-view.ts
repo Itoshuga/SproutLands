@@ -27,6 +27,7 @@ import type { GameStage } from '../stage.ts';
 import { Camera, expandView, overlaps, type ViewRect } from './camera.ts';
 import { FarmLayer } from './farm.ts';
 import { ObjectLayer } from './objects.ts';
+import { DropLayer } from './drops.ts';
 import { anchorOf, ResourceLayer } from './resources.ts';
 import { WaterLife } from './water-life.ts';
 import { motionReduced } from '../settings.ts';
@@ -51,6 +52,8 @@ export interface IslandView {
   readonly farm: FarmLayer;
   /** Placed objects (the workbench, fences, paths, signs, chests), as the server shows them. */
   readonly objects: ObjectLayer;
+  /** What lies on the ground (lot 4.9), as the server shows it. */
+  readonly drops: DropLayer;
   /** The land as it stands now. */
   readonly terrain: IslandTerrain;
   /** The island took a new shape (an extension, phase 4): new land fades in, shores join, decor follows. */
@@ -192,6 +195,12 @@ export function mountIsland(
 
   // Placed objects, as the document has them until the server shows them (lots 3.5 and 3.6).
   objects.sync(island.objects, true);
+  // What lies on the ground, as the document has it until the server shows it: found there, lying still.
+  const drops = new DropLayer(assets, content, depth);
+  drops.sync(
+    island.drops.map((d) => ({ id: d.id, item: d.item, qty: d.qty, x: d.x, y: d.y, ox: d.x, oy: d.y, delay: 0 })),
+    true,
+  );
 
   // Dock: the pier starts on the first water tile beyond the dock tile; the boat waits beside its end.
   const [fx] = FACING_STEP[island.dock.facing];
@@ -292,6 +301,7 @@ export function mountIsland(
     resources.update(ticker.deltaMS);
     farm.update(ticker.deltaMS);
     objects.update(ticker.deltaMS);
+    drops.update(ticker.deltaMS);
     arrival = false; // the render of this first frame builds every chunk's cache
     // New land fades in over half a second.
     for (let i = fading.length - 1; i >= 0; i--) {
@@ -321,6 +331,7 @@ export function mountIsland(
     resources,
     farm,
     objects,
+    drops,
     get terrain() {
       return terrain;
     },
@@ -358,6 +369,7 @@ export function mountIsland(
       resources.destroy();
       farm.destroy();
       objects.destroy();
+      drops.destroy();
       stage.app.ticker.remove(tick);
       unsubscribe();
       root.destroy({ children: true });

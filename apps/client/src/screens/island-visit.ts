@@ -29,6 +29,7 @@ import type { SettingsPanel } from '../ui/settings-panel.ts';
 import { WorkbenchPanel } from '../ui/workbench-panel.ts';
 import { ActionController } from '../world/actions.ts';
 import type { ShownCrop, ShownSoil } from '../world/farm.ts';
+import type { ShownDrop } from '../world/drops.ts';
 import type { ShownObject } from '../world/objects.ts';
 import { Footsteps, type GroundState } from '../world/footsteps.ts';
 import { Presence } from '../world/presence.ts';
@@ -92,6 +93,7 @@ export async function enterIsland(
       resources?: readonly ShownResource[];
       farm?: { soil: readonly ShownSoil[]; crops: readonly ShownCrop[] };
       objects?: readonly ShownObject[];
+      drops?: readonly ShownDrop[];
       shape?: IslandShapeMessage;
       slots?: readonly Slot[];
     };
@@ -149,6 +151,13 @@ export async function enterIsland(
     onObjects(objects) {
       visit.latest = { ...visit.latest, objects };
       visit.actions?.setObjects(objects);
+    },
+    onDrops(drops, arrival) {
+      visit.latest = { ...visit.latest, drops };
+      visit.actions?.setDrops(drops, arrival);
+    },
+    onPicked(message) {
+      visit.actions?.picked(message);
     },
     onInventory(slots) {
       visit.latest = { ...visit.latest, slots };
@@ -383,6 +392,8 @@ export async function enterIsland(
   if (visit.latest.resources) actions.setResources(visit.latest.resources);
   if (visit.latest.farm) actions.setFarm(visit.latest.farm.soil, visit.latest.farm.crops);
   if (visit.latest.objects) actions.setObjects(visit.latest.objects);
+  // What arrived before the island was shown lay there already: shown lying, without a fall.
+  if (visit.latest.drops) actions.setDrops(visit.latest.drops, true);
   if (visit.latest.slots) actions.setSlots(visit.latest.slots);
   // The game menu (lot 3.8): resume, settings, access (codes and members, lot 3.7, for who may invite or
   // manage), leave. The game keeps running behind it: the island is shared, nothing is paused but the player.

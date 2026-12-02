@@ -270,6 +270,7 @@ try {
     readonly preview: { key: string; valid: boolean } | undefined;
     readonly building: boolean;
     readonly carrying: string | undefined;
+    readonly ground: number;
     readonly field: {
       soil: readonly { x: number; y: number; watered: boolean }[];
       crops: readonly { def: string; x: number; y: number; stage: number }[];
@@ -324,7 +325,8 @@ try {
   });
   if (moved.slots[12]?.qty !== 5) throw new Error(`seeds lost or duplicated: ${JSON.stringify(moved.slots[12])}`);
 
-  // Fell the oak beside the arrival: one step up, the axe (key 3), five hits on it, logs in the bag. The
+  // Fell the oak beside the arrival: one step up, the axe (key 3), five hits on it. It falls away from the
+  // player, its logs land along its trunk (lot 4.9); a step left along it, and they all fly to the bag. The
   // step lasts until the feet are well inside the next row of tiles (a fixed time would leave them a pixel
   // short or past it, depending on the frames).
   await page.keyboard.down('KeyW');
@@ -344,16 +346,39 @@ try {
     y: there.origin.y + (5 * 16 + 8 - there.view.top) * there.zoom,
   };
   await page.mouse.move(oak.x, oak.y);
+  // Full effects for the felling: the oak's fall and the bounces of its logs are seen (and tested) too.
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
   for (let hit = 0; hit < 5; hit++) {
     await page.mouse.down();
     await page.mouse.up();
-    await page.waitForTimeout(520);
+    if (hit === 4) {
+      await page.waitForTimeout(330); // falling, predicted at once: the crown halfway down
+      await page.screenshot({ path: `${outDir}/5e-falling.png` });
+      await page.waitForTimeout(190);
+    } else await page.waitForTimeout(520);
     if (hit === 1) await page.screenshot({ path: `${outDir}/5d-chopping.png` });
   }
+  const fallen = await poll('the wood on the ground', async () => {
+    const a = await actions();
+    return a.pending === 0 && a.ground >= 2 ? a.ground : undefined;
+  });
+  await page.waitForTimeout(900); // landed, the leaves of the crown blown away
+  await page.screenshot({ path: `${outDir}/5e-fallen.png` });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const feetX = async (): Promise<number> => ((await probe()).predicted?.x ?? 0) / 16;
+  await page.keyboard.down('KeyA');
+  await page.waitForFunction(
+    () =>
+      ((window as unknown as { __cozyPresence: () => Probe }).__cozyPresence().predicted?.x ?? Infinity) / 16 <=
+      7 * 16 + 2,
+    undefined,
+    { polling: 'raf', timeout: 5_000 },
+  );
+  await page.keyboard.up('KeyA');
   const logs = await poll('the logs of the oak', async () => {
     const a = await actions();
     const count = a.slots.reduce((n, slot) => n + (slot?.item === 'item.log' ? slot.qty : 0), 0);
-    return a.pending === 0 && count > 0 ? count : undefined;
+    return a.pending === 0 && a.ground === 0 && count > 0 ? count : undefined;
   }).catch(async (error: unknown) => {
     // What the client saw: enough to tell a step that fell short from a refused hit.
     await page.screenshot({ path: `${outDir}/5e-felled-failed.png` });
@@ -361,7 +386,19 @@ try {
     throw error;
   });
   if (logs < 2 || logs > 3) throw new Error(`the oak gave ${logs} logs`);
+  if (fallen < logs) throw new Error(`${fallen} things fell, but ${logs} logs came`);
   await page.screenshot({ path: `${outDir}/5e-felled.png` });
+  // Back beside the plot: the feet in the tile they came from.
+  await page.keyboard.down('KeyD');
+  await page.waitForFunction(
+    () =>
+      ((window as unknown as { __cozyPresence: () => Probe }).__cozyPresence().predicted?.x ?? 0) / 16 >= 8 * 16 + 6,
+    undefined,
+    { polling: 'raf', timeout: 5_000 },
+  );
+  await page.keyboard.up('KeyD');
+  await poll('the step back confirmed', async () => ((await probe()).pending === 0 ? true : undefined));
+  if (Math.floor((await feetX()) / 16) !== 8) throw new Error(`the feet are not back in column 8: ${await feetX()}`);
 
   // A plot beside the character: the hoe (key 1) tills the grass, the wheat seeds (key 6) are sown, the
   // watering can (key 2) waters them. Each is shown at once and confirmed by the server's field.
@@ -1040,7 +1077,7 @@ try {
 
   if (errors.length > 0) throw new Error(`Browser errors:\n  - ${errors.join('\n  - ')}`);
   console.log(
-    `E2E passed: title screen and credits, link followed, island created once (asked twice), home after reload, island entered, walked on at 150 ms and 2 % loss (pebble picked once, a dropped connection resumed, toolbar and bag by keyboard, oak felled with the axe, a plot tilled, sown and watered, planks and a path made at the workbench, the path laid and taken back, prediction confirmed, a volume and the bag key changed in the settings and kept, a friend invited as a visitor who changed nothing, made a member then denied building alone (felt at once), and sent home when removed after a confirmation, the island extended south and walked onto, a fence placed, moved, put back and taken back in build mode, a table set on a rug and a chair turned, a house built and walked into, its roof faded and a chair set inside, the register of extensions read, crisp pixels, no pop-in at the edges), left, signed out (screenshots in build/client/)`,
+    `E2E passed: title screen and credits, link followed, island created once (asked twice), home after reload, island entered, walked on at 150 ms and 2 % loss (pebble picked once, a dropped connection resumed, toolbar and bag by keyboard, oak felled with the axe and its logs picked up from the ground, a plot tilled, sown and watered, planks and a path made at the workbench, the path laid and taken back, prediction confirmed, a volume and the bag key changed in the settings and kept, a friend invited as a visitor who changed nothing, made a member then denied building alone (felt at once), and sent home when removed after a confirmation, the island extended south and walked onto, a fence placed, moved, put back and taken back in build mode, a table set on a rug and a chair turned, a house built and walked into, its roof faded and a chair set inside, the register of extensions read, crisp pixels, no pop-in at the edges), left, signed out (screenshots in build/client/)`,
   );
 } catch (error) {
   // The page as it was, and the server's side of the story (local test accounts only; the mail key is blanked).
