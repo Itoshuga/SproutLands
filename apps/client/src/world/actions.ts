@@ -174,6 +174,8 @@ export class ActionController {
           field: { soil: readonly ShownSoil[]; crops: readonly ShownCrop[] };
           crafts: number;
           objects: readonly ShownObject[];
+          /** The island's modules ("mx,my"), as the client knows them. */
+          modules: readonly string[];
         };
       };
       dev.__cozyActions = () => ({
@@ -182,6 +184,7 @@ export class ActionController {
         selected: this.#selected,
         field: { soil: this.#serverSoil, crops: this.#serverCrops }, // as the server shows it
         crafts: this.#pendingCrafts.size,
+        modules: Object.keys(this.#island.modules).sort(),
         objects: this.#serverObjects, // as the server shows them
       });
       this.#listeners.push(() => delete dev.__cozyActions);
@@ -470,6 +473,18 @@ export class ActionController {
   /** Requests the server has not answered yet (sent again after a reconnection). */
   unanswered(): UseRequest[] {
     return [...this.#pending.values()].map((p) => p.request);
+  }
+
+  /** The island's new shape (an extension, phase 4): its land, shores, decor, and what stops a character. */
+  setShape(modules: IslandDocument['modules'], decor: IslandDocument['decor']): void {
+    this.#island = { ...this.#island, modules, decor };
+    this.#world.reshape(modules, decor);
+    this.#presence.setCollisionMap(collisionsOf(this.#island, this.#catalog));
+  }
+
+  /** The island as the client knows it now (the server's, with the client's predictions). */
+  get island(): IslandDocument {
+    return this.#island;
   }
 
   /** The resources as the server shows them now. */

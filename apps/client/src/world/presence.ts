@@ -13,7 +13,6 @@ import {
   facingTile,
   feetTile,
   type IslandDocument,
-  IslandTerrain,
   MOVEMENT,
   type MoveMessage,
   TILE,
@@ -22,7 +21,7 @@ import {
 import { type Ticker, UPDATE_PRIORITY } from 'pixi.js';
 import type { GameAssets } from '../assets.ts';
 import { effectiveBindings, Keyboard } from '../input/keyboard.ts';
-import { useSettings } from '../settings.ts';
+import { motionReduced, useSettings } from '../settings.ts';
 import { ControlsHint } from '../ui/controls-hint.ts';
 import type { PresentCharacter } from '../net/island-session.ts';
 import type { GameStage } from '../stage.ts';
@@ -35,6 +34,8 @@ import { terrainCacheStats } from './module-cache.ts';
 
 /** The camera looks at the middle of the character, not at its feet (source pixels). */
 const CAMERA_ABOVE_FEET = 8;
+/** How fast the camera glides to a point it is told to look at (time constant, ms). */
+const LOOK_GLIDE_MS = 120;
 const STILL = { dx: 0, dy: 0, run: false } as const;
 /** How long another player's action is shown (their tool's pace is not known here). */
 const REMOTE_ACTION_MS = 420;
@@ -54,9 +55,9 @@ export interface PresenceProbe {
 export class Presence {
   readonly #stage: GameStage;
   readonly #world: IslandView;
+  #lookAt: { x: number; y: number } | undefined;
   readonly #send: (message: MoveMessage) => void;
   #map: CollisionMap;
-  readonly #terrain: IslandTerrain;
   readonly keyboard = new Keyboard(effectiveBindings(useSettings()?.current.bindings ?? {}));
   /** Keys chosen in the settings apply at once (lot 3.8). */
   readonly #stopSettings =
@@ -96,7 +97,6 @@ export class Presence {
     this.#world = world;
     this.#send = send;
     this.#map = collisionsOf(island, gameCatalog(content));
-    this.#terrain = new IslandTerrain(island.modules);
     this.#characters = new CharacterLayer(assets, stage, world.depth);
     this.#selector = new TileSelector(assets);
     world.overlay.addChild(this.#selector.container);
@@ -211,6 +211,11 @@ export class Presence {
     this.#local?.setMap(map);
   }
 
+  /** Points the camera at a world point (in source pixels) instead of the player, or back to the player. */
+  lookAt(point: { x: number; y: number } | undefined): void {
+    this.#lookAt = point;
+  }
+
   /** The connection is back: the next state replaces the prediction. */
   resynchronize(): void {
     this.#resync = true;
@@ -223,8 +228,17 @@ export class Presence {
       local.update(frameMs, this.paused ? STILL : this.keyboard.moveInput());
       const at = local.renderPosition();
       this.#characters.place(this.#mine, at.x, at.y, local.body.facing, local.motion);
-      this.#world.camera.x = Math.round(at.x);
-      this.#world.camera.y = Math.round(at.y) - CAMERA_ABOVE_FEET;
+      const look = this.#lookAt;
+      if (look) {
+        // Looking somewhere else (planning an extension): the camera glides there, then rests.
+        const camera = this.#world.camera;
+        const k = motionReduced() ? 1 : 1 - Math.exp(-frameMs / LOOK_GLIDE_MS);
+        camera.x = Math.round(camera.x + (look.x - camera.x) * k);
+        camera.y = Math.round(camera.y + (look.y - camera.y) * k);
+      } else {
+        this.#world.camera.x = Math.round(at.x);
+        this.#world.camera.y = Math.round(at.y) - CAMERA_ABOVE_FEET;
+      }
       this.#hint.update(frameMs, local.motion !== 'idle');
     }
     for (const [id, remote] of this.#remotes) {
@@ -246,7 +260,7 @@ export class Presence {
       const pointed = { x: Math.floor(at.x / TILE), y: Math.floor(at.y / TILE) };
       if (withinReach(body, pointed)) tile = pointed;
     }
-    return this.#terrain.isLand(tile.x, tile.y) ? tile : undefined;
+    return this.#world.terrain.isLand(tile.x, tile.y) ? tile : undefined; // the land as it stands now
   }
 
   /** The view of the frame, and the player with the selected tile around it (development checks). */
