@@ -45,6 +45,7 @@ import {
   RESULT_MESSAGE,
   type ResultMessage,
   ROLE_MESSAGE,
+  PERMISSIONS,
   ROLE_PERMISSIONS,
   type RoleMessage,
 } from '@cozy/shared';
@@ -476,6 +477,53 @@ describe.skipIf(!DATABASE_URL)('game server on PostgreSQL', () => {
     await until('the member gone from the island', () => present() === 1, 1000);
     await expect(new Client(endpoint).reconnect(token)).rejects.toBeDefined();
     await owner.room.leave();
+  });
+
+  it('takes one permission from a present member at once, leaving the others, and gives it back (lot 4.7)', async () => {
+    const ana = await newPlayer('Ana');
+    const ben = await newPlayer('Ben');
+    const { code } = await createInvite(db, {
+      islandId: ana.islandId,
+      createdBy: ana.accountId,
+      role: 'member',
+      permissions: ROLE_PERMISSIONS.member,
+      expiresAt: new Date(Date.now() + 60_000),
+    });
+    await redeemInvite(db, code, ben.accountId);
+    const client = new Client(endpoint);
+    const ticket = (await issueConnectionTicket(db, { accountId: ben.accountId, islandId: ana.islandId })).token;
+    const room = await client.joinOrCreate(ISLAND_ROOM, { islandId: ana.islandId, ticket });
+    const roles: RoleMessage[] = [];
+    const results: ResultMessage[] = [];
+    room.onMessage(ISLAND_MESSAGE, () => undefined);
+    room.onMessage(INVENTORY_MESSAGE, () => undefined);
+    room.onMessage(ROLE_MESSAGE, (m: RoleMessage) => roles.push(m));
+    room.onMessage(RESULT_MESSAGE, (m: ResultMessage) => results.push(m));
+    type Objects = Map<string, { def: string }>;
+    const objects = () => (room.state as { objects?: Objects }).objects;
+    await until('the role and the objects', () => roles.length === 1 && objects() !== undefined);
+    const bench = [...(objects()?.entries() ?? [])].find(([, o]) => o.def === 'station.workbench')?.[0] ?? '';
+    const answer = async (what: string, send: () => void): Promise<ResultMessage | undefined> => {
+      const before = results.length;
+      send();
+      await until(what, () => results.length === before + 1);
+      return results.at(-1);
+    };
+    const takeBench = () => room.send(BUILD_MESSAGE, { id: `request-${randomUUID()}`, kind: 'take', object: bench });
+    // Building withdrawn, the rest kept: told at once, refused at once, harvesting still allowed.
+    const change = { islandId: ana.islandId, accountId: ben.accountId, role: 'member', actor: ana.accountId } as const;
+    await setMemberRole(db, { ...change, permissions: PERMISSIONS.harvest | PERMISSIONS.chests });
+    await until('the new permissions', () => roles.length === 2);
+    expect(roles[1]).toEqual({ role: 'member', permissions: PERMISSIONS.harvest | PERMISSIONS.chests });
+    expect((await answer('the refused build', takeBench))?.outcome).toBe('not-allowed');
+    const pebble = () => room.send(USE_MESSAGE, { id: `request-${randomUUID()}`, x: 7, y: 8, slot: 0 });
+    expect((await answer('the pebble', pebble))?.outcome).toBe('gathered');
+    // Given back: the same gesture goes through to the rules (a station is never taken back into a bag).
+    await setMemberRole(db, { ...change, permissions: ROLE_PERMISSIONS.member });
+    await until('the permission back', () => roles.length === 3);
+    await new Promise((resolve) => setTimeout(resolve, 300)); // the pace of the hands
+    expect((await answer('the build allowed', takeBench))?.outcome).not.toBe('not-allowed');
+    await room.leave();
   });
 
   it('refuses bad, replayed and foreign tickets without loading the island', async () => {
