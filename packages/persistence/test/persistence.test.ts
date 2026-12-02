@@ -1,5 +1,6 @@
 // Integration tests on a real PostgreSQL (DATABASE_URL): schema constraints, migrations, leases,
 // fenced atomic checkpoints, restore points and island restores.
+import { randomUUID } from 'node:crypto';
 import { NO_MIGRATIONS, sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -21,6 +22,7 @@ import {
   migrator,
   renewCharacterSessions,
   restoreIsland,
+  restorePreview,
 } from '../src/index.ts';
 import { DATABASE_URL, freshDatabase, freshSchema, VERSIONS, wait } from './helpers.ts';
 
@@ -352,6 +354,17 @@ describe.skipIf(!DATABASE_URL)('persistence on PostgreSQL', () => {
       await sql`UPDATE island_leases SET expires_at = now() - interval '1 second' WHERE island_id = ${p.islandId}`.execute(
         db,
       );
+      // What support is shown first (lot 4.8): the extension the restore would undo, with who paid what.
+      const preview = await restorePreview(db, p.islandId, before);
+      expect(preview).toMatchObject({
+        current: { stateVersion: 1, modules: ['-1,0', '0,0', '0,1'], objects: 0 },
+        point: { id: before, reason: 'manual', stateVersion: 0, modules: ['-1,0', '0,0'] },
+        dropped: [{ mx: 0, my: 1, unlockedBy: p.characterId, cost: [{ item: 'item.log', qty: 30 }] }],
+        regained: [],
+      });
+      for (const wrong of ['999999999', 'abc', randomUUID(), "1'; DROP TABLE islands; --"])
+        await expect(restorePreview(db, p.islandId, wrong)).rejects.toThrow(/does not belong/);
+      expect((await loadIslandState(db, p.islandId)).stateVersion).toBe(1); // the preview changed nothing
       await restoreIsland(db, {
         islandId: p.islandId,
         snapshotId: before,

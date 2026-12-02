@@ -459,6 +459,46 @@ export async function createSnapshot(
   return row.id;
 }
 
+/**
+ * A periodic restore point (lot 4.8): a copy of the island's stored state, made only when the island has no
+ * periodic point younger than `everyMs` and no point of this very version (an island unchanged since its last
+ * point is not copied again). Returns the new point's id, or null when none was due.
+ */
+export async function snapshotIfDue(db: Db, islandId: string, everyMs: number): Promise<string | null> {
+  const { rows } = await sql<{ id: string }>`
+    INSERT INTO island_state_snapshots (island_id, state_version, schema_version, content_version, document, reason)
+    SELECT s.island_id, s.state_version, s.schema_version, s.content_version, s.document, 'periodic'
+    FROM island_state s
+    WHERE s.island_id = ${islandId}
+      AND NOT EXISTS (
+        SELECT 1 FROM island_state_snapshots p
+        WHERE p.island_id = s.island_id
+          AND (p.state_version = s.state_version
+            OR (p.reason = 'periodic' AND p.created_at > now() - make_interval(secs => ${everyMs / 1000}))))
+    RETURNING id`.execute(db);
+  return rows[0]?.id ?? null;
+}
+
+/**
+ * Deletes the periodic restore points of each island beyond its `kept` most recent. Points made by hand, before
+ * a migration or before a restore are never deleted here. Safe to run twice, in batches.
+ */
+export async function purgePeriodicSnapshots(db: Db, kept: number, batch = 1_000): Promise<number> {
+  let purged = 0;
+  for (;;) {
+    const result = await sql`
+      DELETE FROM island_state_snapshots WHERE id IN (
+        SELECT id FROM (
+          SELECT id, row_number() OVER (PARTITION BY island_id ORDER BY created_at DESC, id DESC) AS rank
+          FROM island_state_snapshots WHERE reason = 'periodic') ranked
+        WHERE rank > ${kept}
+        LIMIT ${batch})`.execute(db);
+    const deleted = Number(result.numAffectedRows ?? 0n);
+    purged += deleted;
+    if (deleted < batch) return purged;
+  }
+}
+
 export async function listSnapshots(db: Db, islandId: string) {
   return db
     .selectFrom('island_state_snapshots')
@@ -467,6 +507,64 @@ export async function listSnapshots(db: Db, islandId: string) {
     .orderBy('created_at', 'desc')
     .orderBy('id', 'desc')
     .execute();
+}
+
+/** What putting an island back to a restore point would do (lot 4.8), shown to support before doing it. */
+export interface RestorePreview {
+  readonly current: { readonly stateVersion: number; readonly modules: readonly string[]; readonly objects: number };
+  readonly point: {
+    readonly id: string;
+    readonly reason: SnapshotReason;
+    readonly createdAt: Date;
+    readonly stateVersion: number;
+    readonly modules: readonly string[];
+    readonly objects: number;
+  };
+  /** Extensions the restore undoes, with who paid what: they go to the audit, for a compensation decision. */
+  readonly dropped: readonly RegisteredModule[];
+  /** Extensions of the point the island no longer has: registered again, without a payer. */
+  readonly regained: readonly string[];
+}
+
+const moduleKeys = (document: unknown): string[] =>
+  Object.keys((document as { modules?: Record<string, unknown> } | null)?.modules ?? {}).sort();
+const objectCount = (document: unknown): number => ((document as { objects?: unknown[] } | null)?.objects ?? []).length;
+
+/** Restore points are numbered: anything else names none (and never reaches the database). */
+const SNAPSHOT_ID = /^[1-9]\d{0,17}$/;
+
+/** Compares an island with one of its restore points, changing nothing. */
+export async function restorePreview(db: Db, islandId: string, snapshotId: string): Promise<RestorePreview> {
+  if (!SNAPSHOT_ID.test(snapshotId))
+    throw new IslandUnavailableError(`snapshot ${snapshotId} does not belong to island ${islandId}`);
+  const snapshot = await db
+    .selectFrom('island_state_snapshots')
+    .selectAll()
+    .where('id', '=', snapshotId)
+    .where('island_id', '=', islandId)
+    .executeTakeFirst();
+  if (!snapshot) throw new IslandUnavailableError(`snapshot ${snapshotId} does not belong to island ${islandId}`);
+  const current = await loadIslandState(db, islandId);
+  const kept = new Set(extensionKeys(snapshot.document));
+  const registered = await listIslandModules(db, islandId);
+  const known = new Set(registered.map((m) => `${m.mx},${m.my}`));
+  return {
+    current: {
+      stateVersion: current.stateVersion,
+      modules: moduleKeys(current.document),
+      objects: objectCount(current.document),
+    },
+    point: {
+      id: snapshot.id,
+      reason: snapshot.reason,
+      createdAt: new Date(snapshot.created_at),
+      stateVersion: Number(snapshot.state_version),
+      modules: moduleKeys(snapshot.document),
+      objects: objectCount(snapshot.document),
+    },
+    dropped: registered.filter((m) => !kept.has(`${m.mx},${m.my}`)),
+    regained: [...kept].filter((key) => !known.has(key)).sort(),
+  };
 }
 
 /**
@@ -487,6 +585,8 @@ export async function restoreIsland(
     leaseTtlMs: number;
   },
 ): Promise<{ fromVersion: number; toVersion: number; beforeRestoreSnapshotId: string }> {
+  if (!SNAPSHOT_ID.test(input.snapshotId))
+    throw new IslandUnavailableError(`snapshot ${input.snapshotId} does not belong to island ${input.islandId}`);
   const epoch = await acquireIslandLease(db, input.islandId, input.holderId, input.leaseTtlMs);
   if (epoch === null)
     throw new IslandUnavailableError(`island ${input.islandId} is loaded: unload it before restoring`);

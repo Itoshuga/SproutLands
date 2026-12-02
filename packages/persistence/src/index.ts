@@ -26,12 +26,16 @@ export {
   type ModuleUnlock,
   type RegisteredModule,
   purgeChestTransfers,
+  purgePeriodicSnapshots,
   listSnapshots,
   loadInventory,
   loadIslandState,
   type PlayerSummary,
   restoreIsland,
+  type RestorePreview,
+  restorePreview,
   type SnapshotReason,
+  snapshotIfDue,
   type Versions,
 } from './islands.ts';
 export {
