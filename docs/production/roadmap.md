@@ -112,6 +112,24 @@ Tests obligatoires : récolte concurrente, réémission après coupure, crash pe
 Placement, déplacement et retrait avec aperçu ; maison modulaire (tileset bois) ; décoration ; **modules d'extension** (interface, coût, conditions, gabarits faits main) ; permissions collectives.
 Acceptation : raccords testés automatiquement pour chaque gabarit et chaque côté ; 8 joueurs construisant simultanément sans conflit ni perte ; extension refusée hors règles (test) ; sauvegarde et restauration d'une île étendue.
 
+**Existant au départ** (audit du 2026-12-02) :
+- **Fait** : placement et reprise d'objets avec aperçu valide ou invalide (lot 3.6) ; règles d'extension écrites dans le [modèle de données §4](../architecture/data-model.md#4-coordonnées-et-règles-dextension) ; document d'île à plusieurs modules, validé (rayon R = 3, terre d'un seul tenant, ponton dégagé) ; autotiles calculés sur l'île entière ; aperçu des raccords d'un gabarit entouré de voisins (`pnpm devtools`) ; île maximale de 49 modules mesurée (16 budgets sur 16).
+- **À faire** : gabarits d'extension, coût et conditions, action d'extension côté serveur, registre `island_modules` (prévu, absent de la base), interface d'extension, déplacement d'objets, mobilier et décoration, maison, permissions membre par membre.
+- **Assets constatés** : maison en bois en pièces (murs et sol vus de dessus, toit, cheminée, porte animée), mobilier de base (lits, tables, chaises, commode, horloges, plantes, tableaux, tapis), boîte aux lettres, portillons, ponts, puits ; maisons toutes faites du Village pack (Early Access, D-16).
+
+**Découpage en lots** (2026-12-02), dans l'ordre des dépendances. Les valeurs d'équilibrage sont des hypothèses (H-15 à H-17), à valider en fin de phase.
+
+| Lot | Contenu | Critères d'acceptation | État |
+|---|---|---|---|
+| 4.1 Gabarits et règles d'extension | Gabarits d'extension faits main (prairie, bosquet, carrière, plage, étang), choix déterministe par la graine de l'île et la position ; règles pures dans `shared` (module absent, adjacent, dans le rayon, ponton dégagé, décors recouverts retirés, rien d'autre touché) ; coût et conditions dans le contenu | Raccords vérifiés automatiquement pour chaque gabarit, sur chaque côté (`pnpm content:check`) ; extension refusée hors règles (tests) ; aperçu de chaque gabarit dans `pnpm devtools` | À faire |
+| 4.2 Extension côté serveur | Action d'extension dans la salle (niveau A : sauvegarde immédiate de l'île, du sac qui paie et du registre `island_modules` dans une transaction), permission requise, idempotence, diffusion du nouveau module à tous | Une extension appliquée une fois malgré deux demandes simultanées, une demande renvoyée ou un crash (tests) ; coût prélevé une fois ; registre et document toujours d'accord | À faire |
+| 4.3 Extension côté client | Emplacements possibles montrés autour de l'île en mode construction, coût et confirmation, apparition du module (effet visuel et sonore), terrain, rivages voisins, collisions et écume recalculés | Raccords corrects à l'écran (contrôle de continuité, captures) ; aucune image au-delà des budgets pendant l'apparition ; test de bout en bout d'une extension | À faire |
+| 4.4 Mode construction | Mode construction : catalogue des objets plaçables du sac, déplacement d'un objet posé (pris puis reposé, d'un seul geste côté serveur), reprise sans outil des décorations | Déplacement atomique (jamais perdu ni dupliqué, tests concurrents) ; tout au clavier comme à la souris | À faire |
+| 4.5 Mobilier et décoration | Mobilier et décorations du pack (lits, tables, chaises, commode, horloges, plantes, tapis à plat, tableaux, puits, boîte aux lettres, portillons) : objets, recettes, sprites, collisions | Chaque objet a son icône, son aperçu, sa collision et sa recette ; contenu validé | À faire |
+| 4.6 Maison | Maison posée sur l'île (extérieur composé des pièces du pack) et intérieur où l'on entre par la porte, meublé avec le mobilier ; présence des joueurs par zone (dehors, dedans) | Entrer et sortir sans perte de position ni de connexion ; mobilier conservé ; 8 joueurs répartis dedans et dehors | À faire |
+| 4.7 Permissions collectives | Permissions réglées membre par membre (propriétaire et gestionnaires) ; dépenses communes traçables (qui a étendu, quand, pour quel coût) | Un membre privé d'une permission est refusé à chaud (tests) ; registre des extensions consultable | À faire |
+| 4.8 Validation de la phase | 8 joueurs qui construisent en même temps (robots), sauvegarde et restauration d'une île étendue, mesures sur une île étendue meublée | Critères ci-dessus ; 16 budgets tenus ; aucune perte ni duplication | À faire |
+
 ## Phase 5 — Progression
 
 Métiers et compétences (complémentaires, sans bloquer le jeu en solo), recettes, collections, quêtes légères, succès, **cosmétiques gratuits** et système « paper doll » ; début de la vie du monde (cycle jour/nuit).
