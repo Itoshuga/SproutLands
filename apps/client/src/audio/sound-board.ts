@@ -18,6 +18,8 @@ export interface PlayOptions {
   readonly volume?: number;
   /** Random pitch variation, in cents either way (default 0). */
   readonly vary?: number;
+  /** Pitch shift, in cents (default 0): a sound made heavier or lighter, before its variation. */
+  readonly pitch?: number;
 }
 
 export class SoundBoard {
@@ -77,7 +79,8 @@ export class SoundBoard {
     if (!buffer || this.#context.state !== 'running') return;
     const source = this.#context.createBufferSource();
     source.buffer = buffer;
-    if (options.vary) source.detune.value = (Math.random() * 2 - 1) * options.vary;
+    const detune = (options.pitch ?? 0) + (options.vary ? (Math.random() * 2 - 1) * options.vary : 0);
+    if (detune) source.detune.value = detune;
     const gain = this.#context.createGain();
     gain.gain.value = (options.volume ?? 1) * (this.#gains.get(id) ?? 1);
     source.connect(gain).connect(this.#buses[options.bus ?? 'sfx']);
