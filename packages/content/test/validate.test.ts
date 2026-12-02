@@ -16,12 +16,13 @@ describe('shipped content', () => {
     expect(content.items.get('item.hoe')?.stackSize).toBe(1);
   });
 
-  it('lets a player without a pickaxe make one, from what they gather without it', () => {
+  it('lets a player without a pickaxe make one, from what they gather without it and comes back', () => {
     const content = loadContent();
-    // What comes from the island without a pickaxe, then everything the workbench makes from it.
+    // What the island gives again and again without a pickaxe (a source that never comes back could be used
+    // up before the pickaxe is lost), then everything the workbench makes from it.
     const reachable = new Set<string>();
     for (const resource of content.resources.values())
-      if (resource.harvest && resource.harvest.tool !== 'pickaxe')
+      if (resource.harvest && resource.harvest.tool !== 'pickaxe' && resource.harvest.regrowMs !== undefined)
         for (const drop of resource.harvest.drops) reachable.add(drop.item);
     for (let grew = true; grew;) {
       grew = false;

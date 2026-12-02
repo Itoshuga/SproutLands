@@ -208,7 +208,11 @@ describe.skipIf(!DATABASE_URL)('game server on PostgreSQL', () => {
     ]);
     await until('the new inventory', () => inventories.length === 2);
     expect(countItem(inventories[1]?.slots ?? [], 'item.stone')).toBe(1);
-    await until('the pebble gone for everyone', () => pebbleId !== undefined && !resources()?.has(pebbleId));
+    // Gone for everyone until it grows back (content 0.11.1): still listed, no longer present.
+    await until(
+      'the pebble gone for everyone',
+      () => pebbleId !== undefined && resources()?.get(pebbleId)?.present === false,
+    );
     await room.leave();
   });
 
