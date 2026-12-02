@@ -312,10 +312,13 @@ describe.skipIf(!DATABASE_URL)('game server on PostgreSQL', () => {
       players?: Map<string, { x: number; y: number }>;
       resources?: Map<string, { def: string; x: number; y: number; present: boolean; fall: number }>;
       drops?: Map<string, Drop>;
+      dropsVersion?: number;
     };
     await until('the starting inventory', () => inventories.length === 1);
     await until('the resources', () => (state.resources?.size ?? 0) > 0);
     expect(state.drops?.size).toBe(0);
+    // The ground's version moves with what lies there, and only then (clients look through it only then).
+    expect(state.dropsVersion).toBe(0);
     const me = () => state.players?.get(room.sessionId);
     // Up from the spawn (8, 7) to row 6, within reach of the oak at (7, 5).
     for (let seq = 1; seq <= 8; seq++) {
@@ -344,6 +347,8 @@ describe.skipIf(!DATABASE_URL)('game server on PostgreSQL', () => {
       expect(drop).toMatchObject({ qty: 1, delay: TREE_FALL_MS });
     }
     expect(countItem(inventories.at(-1)?.slots ?? [], 'item.log')).toBe(0);
+    const felledVersion = state.dropsVersion ?? 0;
+    expect(felledVersion).toBeGreaterThan(0);
     // Ivy walks left along the trunk: everything flies to her, then is in her bag and gone from the ground.
     for (let seq = 9; seq <= 16; seq++) {
       room.send(MOVE_MESSAGE, { seq, dx: -1, dy: 0, run: false });
@@ -353,6 +358,7 @@ describe.skipIf(!DATABASE_URL)('game server on PostgreSQL', () => {
     const picks = picked.flatMap((m) => m.picks);
     expect(new Set(picks.map((p) => p.by))).toEqual(new Set([room.sessionId]));
     expect(picks.reduce((n, p) => n + p.qty, 0)).toBe(lying.length);
+    expect(state.dropsVersion).toBeGreaterThan(felledVersion);
     await until(
       'the logs in the bag',
       () =>

@@ -230,6 +230,7 @@ export async function joinIsland(
   let farmVersion = -1;
   let objectsKey = '';
   let dropsKey = '';
+  let dropsVersion = -1;
   let dropsArrival = true;
 
   const watch = (current: Room): Promise<IslandDocument> => {
@@ -251,6 +252,7 @@ export async function joinIsland(
     farmVersion = -1;
     objectsKey = '';
     dropsKey = '';
+    dropsVersion = -1;
     dropsArrival = true;
     current.onStateChange(
       (state: {
@@ -261,6 +263,7 @@ export async function joinIsland(
         farmVersion?: number;
         objects?: StateMap<{ readonly def: string; readonly x: number; readonly y: number; readonly open: boolean }>;
         drops?: StateMap<Omit<ShownDrop, 'id'>>;
+        dropsVersion?: number;
       }) => {
         const characters = new Map<string, PresentCharacter>();
         state.players?.forEach((value, key) => characters.set(key, characterOf(value)));
@@ -297,8 +300,12 @@ export async function joinIsland(
           objectsKey = placed;
           receive(() => events.onObjects(objects));
         }
-        // What lies on the ground: told on arrival (lying there already), then when something fell or went.
-        if (state.drops) {
+        // What lies on the ground: told on arrival (lying there already), then when something fell or went;
+        // looked through only when the server says it changed (hundreds of things, at every patch otherwise).
+        // A server before its version is compared thing by thing.
+        const dropsMoved = state.dropsVersion === undefined || state.dropsVersion !== dropsVersion;
+        if (state.drops && (dropsMoved || dropsArrival)) {
+          dropsVersion = state.dropsVersion ?? -1;
           const drops: ShownDrop[] = [];
           state.drops.forEach((d, id) =>
             drops.push({ id, item: d.item, qty: d.qty, x: d.x, y: d.y, ox: d.ox, oy: d.oy, delay: d.delay }),

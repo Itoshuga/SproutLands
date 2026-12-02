@@ -221,6 +221,8 @@ const IslandState = schema(
     farmVersion: t.uint32(),
     objects: t.map(ObjectState),
     drops: t.map(DropState),
+    /** Counts the changes to `drops` (lot 4.9), as `farmVersion` does the field's: clients look only then. */
+    dropsVersion: t.uint32(),
   },
   'IslandState',
 );
@@ -302,6 +304,7 @@ export function islandRoomClass(deps: IslandRoomDependencies, registry: RoomRegi
       this.setState(new IslandState());
       registry.set(islandId, this);
       (this.state as { farmVersion: number }).farmVersion = 0; // a schema number starts undefined
+      (this.state as { dropsVersion: number }).dropsVersion = 0;
       const core = this.#core;
       const resources = (this.state as { resources: Resources }).resources;
       const syncResource = (id: string, fell?: -1 | 1): void => {
@@ -316,6 +319,10 @@ export function islandRoomClass(deps: IslandRoomDependencies, registry: RoomRegi
       };
       const dropViews = (this.state as { drops: DropViews }).drops;
       for (const drop of core.document.drops) dropViews.set(drop.id, dropView(drop));
+      const dropsChanged = (): void => {
+        const state = this.state as { dropsVersion: number };
+        state.dropsVersion = (state.dropsVersion + 1) % 0x1_0000_0000;
+      };
       /** What lay on the ground and was picked up: everyone sees it fly to whoever took it. */
       const collect = (): void => {
         const pickups = core.collect();
@@ -326,6 +333,7 @@ export function islandRoomClass(deps: IslandRoomDependencies, registry: RoomRegi
           const view = dropViews.get(pickup.drop);
           if (pickup.left > 0 && view) view.qty = pickup.left;
           else dropViews.delete(pickup.drop);
+          dropsChanged();
           const seat = this.#seats.get(pickup.by);
           if (seat) picks.push({ drop: pickup.drop, by: seat, item: pickup.item, qty: pickup.qty, left: pickup.left });
           takers.add(pickup.by);
@@ -452,6 +460,7 @@ export function islandRoomClass(deps: IslandRoomDependencies, registry: RoomRegi
         if (report.changed) syncResource(report.changed, report.fell);
         const delay = report.fell ? TREE_FALL_MS : 0;
         for (const drop of report.dropped ?? []) dropViews.set(drop.id, dropView(drop, report.from, delay));
+        if (report.dropped?.length) dropsChanged();
         if (report.outcome !== 'nothing' && report.outcome !== 'too-fast') syncFarm();
         if (report.outcome === 'placed' || report.outcome === 'removed') syncObjects();
         const actor = core.players.get(auth.characterId);
@@ -641,8 +650,9 @@ export function islandRoomClass(deps: IslandRoomDependencies, registry: RoomRegi
         }
       }
       this.#cancelDrain();
-      // The field travels in the state (it changes, and may be thousands of tiles): not twice on arrival.
-      client.send(ISLAND_MESSAGE, { ...core.document, soil: [], crops: [] });
+      // The field and what lies on the ground travel in the state (they change, and may be thousands of
+      // tiles or hundreds of things): not twice on arrival.
+      client.send(ISLAND_MESSAGE, { ...core.document, soil: [], crops: [], drops: [] });
       this.#sendInventory(client, core, auth.characterId);
       client.send(ROLE_MESSAGE, { role: auth.role, permissions: auth.permissions } satisfies RoleMessage);
     }

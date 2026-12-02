@@ -132,7 +132,7 @@ export class DropLayer {
       lying.age += frameMs;
       const { holder, icon } = lying;
       if (lying.age < 0) continue; // waiting for the crown to meet the ground
-      holder.visible = true;
+      if (!holder.visible) holder.visible = true;
       if (reduced || lying.age >= DROP_LANDING_MS) {
         if (!lying.landed) this.#land(lying);
         holder.position.set(lying.x, lying.y);
