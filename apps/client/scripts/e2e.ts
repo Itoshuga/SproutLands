@@ -404,6 +404,10 @@ try {
   await page.mouse.down();
   await page.mouse.up();
   await page.waitForSelector('#a11y button:not([hidden]):text("Fabriquer")', { timeout: 5_000 }); // shown: the workbench opened
+  // The first recipe takes the focus once the opening click is over (a moment later): Enter waits for it.
+  await page.waitForFunction(() => (document.activeElement?.closest('#a11y') ?? null) !== null, undefined, {
+    timeout: 5_000,
+  });
   await page.keyboard.press('Enter'); // the planks, focused on opening
   const made = await poll('the planks confirmed', async () => {
     const a = await actions();
