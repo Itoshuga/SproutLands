@@ -8,6 +8,7 @@ import {
   type ObjectThing,
   encodeLayer,
   footprintTiles,
+  houseDoorstep,
   INVENTORY_SLOTS,
   ISLAND_SCHEMA_VERSION,
   type IslandDocument,
@@ -35,6 +36,47 @@ export const MAX_ISLAND = {
   resources: 300,
   characters: 8,
 } as const;
+
+/** What the realistic island is built with: runs of fences and paths, signs, chests a third full of logs, a
+ * furnished house (lot 4.8) and furniture about the island. */
+export const PERF_PLACEABLES = {
+  fence: 'object.fence',
+  path: 'object.path.stone',
+  sign: 'object.sign',
+  chest: 'object.chest',
+  item: 'item.log',
+  house: 'object.house',
+  furniture: [
+    'object.chair.left',
+    'object.chair.right',
+    'object.table',
+    'object.table.side',
+    'object.stool',
+    'object.armchair',
+    'object.lamp.blue',
+    'object.lamp.pink',
+    'object.pot.sunflower',
+    'object.pot.flower',
+    'object.basket',
+    'object.rug.green',
+    'object.rug.pink',
+  ],
+} as const;
+
+/** The furniture of the house, from its anchor (the front left corner): a bed, a dresser on a rug's side, a
+ * table and its chair, a lamp, a plant and an armchair; the way from the door kept clear. */
+const HOUSE_FURNITURE: readonly (readonly [string, number, number])[] = [
+  ['object.bed.green.south', 0, -2],
+  ['object.dresser', 1, -3],
+  ['object.rug.blue', 1, -2],
+  ['object.table', 3, -3],
+  ['object.chair.left', 4, -3],
+  ['object.lamp.green', 4, -1],
+  ['object.pot.leafy', 0, -1],
+  ['object.armchair', 3, -1],
+];
+/** Furniture set about the island, outside the house. */
+const FURNITURE_OUTSIDE = 41;
 
 /** Small deterministic generator (mulberry32). */
 function random(seed: number): () => number {
@@ -143,7 +185,15 @@ export function maxIslandV1(
   seed = 1,
   cropDefs: readonly string[] = [],
   /** The placeable objects of the content, by kind: runs of fences, paths, signs and chests. */
-  placeables: { fence?: string; path?: string; sign?: string; chest?: string; item?: string } = {},
+  placeables: {
+    fence?: string;
+    path?: string;
+    sign?: string;
+    chest?: string;
+    item?: string;
+    house?: string;
+    furniture?: readonly string[];
+  } = {},
 ): IslandDocument {
   const next = random(seed);
   const span = (2 * MAX_ISLAND.radius + 1) * MODULE_SIZE;
@@ -194,6 +244,19 @@ export function maxIslandV1(
   const spawn = { x: max - 3, y: 4 };
   const occupied = new Set<string>([`${spawn.x},${spawn.y}`, `${dock.x},${dock.y}`]);
   const final = new IslandTerrain(modules);
+  // The house (lot 4.8): west of the arrival, its front along the player's way, furnished inside. Its tiles
+  // and its doorstep are kept from everything else.
+  const objects: ObjectThing[] = [];
+  const houseRule = placeables.house ? catalog(placeables.house) : undefined;
+  if (placeables.house && houseRule) {
+    const house = { x: spawn.x - 6, y: spawn.y - 2 };
+    for (const t of footprintTiles(house, houseRule)) occupied.add(`${t.x},${t.y}`);
+    const doorstep = houseDoorstep(house, houseRule);
+    if (doorstep) occupied.add(`${doorstep.x},${doorstep.y}`);
+    objects.push({ id: 'perf-house', def: placeables.house, ...house });
+    for (const [def, dx, dy] of HOUSE_FURNITURE)
+      objects.push({ id: `perf-h${objects.length}`, def, x: house.x + dx, y: house.y + dy });
+  }
   const resources: PlacedThing[] = [];
   let n = 0;
   for (let attempt = 0; resources.length < MAX_ISLAND.resources && attempt < 50_000; attempt++) {
@@ -232,8 +295,8 @@ export function maxIslandV1(
       }
     }
   }
-  // Placed objects (H-09: 600): fences in runs of 5, paths in strips, signs, and chests a third full.
-  const objects: ObjectThing[] = [];
+  // Placed objects (H-09: 600): the house and its furniture, fences in runs of 5, paths in strips, signs,
+  // chests a third full, and furniture about the island (one-tile pieces).
   const place = (def: string | undefined, length: number, horizontal: boolean, wanted: number): void => {
     const rule = def ? catalog(def) : undefined;
     if (!def || !rule) return;
@@ -255,10 +318,17 @@ export function maxIslandV1(
       }
     }
   };
+  const inHouse = objects.length; // the house and its furniture, counted among the 600
   place(placeables.fence, 5, true, 150);
   place(placeables.path, 6, false, 300);
-  place(placeables.sign, 1, true, 100);
+  const single = (placeables.furniture ?? []).filter((def) => {
+    const rule = catalog(def);
+    return rule?.footprint.width === 1 && rule.footprint.height === 1;
+  });
+  const outside = single.length > 0 ? FURNITURE_OUTSIDE : 0;
+  place(placeables.sign, 1, true, 100 - inHouse - outside);
   place(placeables.chest, 1, true, 50);
+  for (let i = 0; i < outside; i++) place(single[Math.floor(next() * single.length)], 1, true, 1);
   // Lilies on the water along the shore, within reach of the land.
   const decor: PlacedThing[] = [];
   for (let i = 0; i < 60; i++) {

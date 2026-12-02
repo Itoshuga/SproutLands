@@ -18,7 +18,7 @@ import {
 } from '@cozy/shared';
 import { sql } from 'kysely';
 import type { HostReply, HostRequest, HostStats } from './game-host-protocol.ts';
-import { maxIslandV1, withFreeSlot } from './max-island.ts';
+import { maxIslandV1, PERF_PLACEABLES, withFreeSlot } from './max-island.ts';
 
 export interface PerfAccount {
   readonly accountId: string;
@@ -89,13 +89,7 @@ export async function startHarness(options: {
     await migrateToLatest(db, schema);
     const islands: PerfIsland[] = [];
     for (let i = 0; i < options.islands; i++) {
-      const full = maxIslandV1(catalog, defs, i + 1, [...content.crops.keys()], {
-        fence: 'object.fence',
-        path: 'object.path.stone',
-        sign: 'object.sign',
-        chest: 'object.chest',
-        item: 'item.log',
-      });
+      const full = maxIslandV1(catalog, defs, i + 1, [...content.crops.keys()], PERF_PLACEABLES);
       const without = new Set(options.without ?? []);
       const document = {
         ...full,
@@ -114,13 +108,7 @@ export async function startHarness(options: {
     }
     let growable: PerfIsland | undefined;
     if (options.growable) {
-      const full = maxIslandV1(catalog, defs, 99, [...content.crops.keys()], {
-        fence: 'object.fence',
-        path: 'object.path.stone',
-        sign: 'object.sign',
-        chest: 'object.chest',
-        item: 'item.log',
-      });
+      const full = maxIslandV1(catalog, defs, 99, [...content.crops.keys()], PERF_PLACEABLES);
       // The free place: (2, 1), diagonally next to the start module (3, 0, on the east edge by the dock). Part
       // of it is in view from the arrival, and it is the heaviest case: eight neighbours join it.
       const document = { ...withFreeSlot(full, catalog, 2, 1), contentVersion: content.contentVersion };

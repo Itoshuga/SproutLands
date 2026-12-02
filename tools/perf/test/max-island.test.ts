@@ -1,7 +1,7 @@
 import { loadContent, placementCatalog } from '@cozy/content';
 import { INVENTORY_SLOTS, IslandTerrain, RECENT_REQUESTS, validateIslandDocument } from '@cozy/shared';
 import { describe, expect, it } from 'vitest';
-import { fullInventory, MAX_ISLAND, maxIslandDocument, maxIslandV1 } from '../src/max-island.ts';
+import { fullInventory, MAX_ISLAND, maxIslandDocument, maxIslandV1, PERF_PLACEABLES } from '../src/max-island.ts';
 
 describe('maxIslandDocument', () => {
   it('matches the hypothesis it claims to model', () => {
@@ -30,16 +30,9 @@ describe('maxIslandV1', () => {
   const catalog = placementCatalog(content);
   const defs = [...content.resources.keys()];
   const crops = [...content.crops.keys()];
-  const PLACEABLES = {
-    fence: 'object.fence',
-    path: 'object.path.stone',
-    sign: 'object.sign',
-    chest: 'object.chest',
-    item: 'item.log',
-  };
 
   it('is a valid island of the largest planned size, in the format the game serves', () => {
-    const doc = maxIslandV1(catalog, defs, 3, crops, PLACEABLES);
+    const doc = maxIslandV1(catalog, defs, 3, crops, PERF_PLACEABLES);
     expect(validateIslandDocument(doc, catalog)).toEqual([]);
     expect(Object.keys(doc.modules)).toHaveLength(MAX_ISLAND.modules);
     expect([...new IslandTerrain(doc.modules).landTiles()]).toHaveLength(MAX_ISLAND.modules * 100);
@@ -48,6 +41,11 @@ describe('maxIslandV1', () => {
     expect(doc.crops).toHaveLength(MAX_ISLAND.crops);
     expect(doc.soil.length).toBeGreaterThan(MAX_ISLAND.crops);
     expect(doc.objects).toHaveLength(MAX_ISLAND.objects);
+    // Furnished (lot 4.8): one house, eight pieces inside it, and furniture about the island.
+    const furniture = new Set<string>(PERF_PLACEABLES.furniture);
+    expect(doc.objects.filter((o) => o.def === 'object.house')).toHaveLength(1);
+    expect(doc.objects.filter((o) => o.id.startsWith('perf-h') && o.def !== 'object.house')).toHaveLength(8);
+    expect(doc.objects.filter((o) => !o.id.startsWith('perf-h') && furniture.has(o.def)).length).toBe(41);
   });
 
   it('is deterministic', () => {
