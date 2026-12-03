@@ -50,6 +50,8 @@ import {
   type RecipeUnlock,
   sell,
   type SellRequest,
+  buy,
+  type BuyRequest,
 } from '@cozy/shared';
 import type { Container } from 'pixi.js';
 import type { GameAssets } from '../assets.ts';
@@ -109,10 +111,14 @@ export type Refusal =
   | 'limit'
   | 'locked'
   | 'unsellable'
-  | 'too-rich';
+  | 'too-rich'
+  | 'too-poor'
+  | 'not-sold';
 const REFUSALS: ReadonlySet<string> = new Set<Refusal>([
   'unsellable',
   'too-rich',
+  'too-poor',
+  'not-sold',
   'inventory-full',
   'wrong-tool',
   'too-fast',
@@ -161,6 +167,7 @@ export class ActionController {
   readonly #content: Content;
   readonly #catalog: GameCatalog;
   readonly #pendingSales = new Map<string, SellRequest>();
+  readonly #pendingBuys = new Map<string, BuyRequest>();
   readonly #world: IslandView;
   readonly #presence: Presence;
   readonly #send: (request: UseRequest) => void;
@@ -455,6 +462,38 @@ export class ActionController {
     return true;
   }
 
+  /** Buys at the merchant's counter (lot 6.4): checked the same way, never predicted. */
+  buy(crate: string, item: string, qty: number, solins: number, send: (request: BuyRequest) => void): boolean {
+    const body = this.#presence.localBody;
+    if (!body) return false;
+    const request: BuyRequest = { id: crypto.randomUUID(), crate, item, qty };
+    const checked = buy(
+      {
+        island: this.#island,
+        character: { v: 3, slots: this.#slots, recent: [], progress: { xp: {}, found: [] }, solins },
+        body,
+        catalog: this.#catalog,
+        cost: (id) => this.#content.buyPrice.get(id),
+      },
+      request,
+    );
+    if (checked.outcome !== 'bought') {
+      if (REFUSALS.has(checked.outcome)) this.onRefusal(checked.outcome as Refusal);
+      return false;
+    }
+    this.#pendingBuys.set(request.id, request);
+    send(request);
+    return true;
+  }
+
+  /** Purchases not answered yet (sent again after a reconnection). */
+  unansweredBuys(): BuyRequest[] {
+    return [...this.#pendingBuys.values()];
+  }
+
+  /** A purchase answered: bought (with what it cost), or not. */
+  onBought: (request: BuyRequest, spent: number | undefined) => void = () => undefined;
+
   /** Sale requests the server has not answered yet (sent again after a reconnection). */
   unansweredSales(): SellRequest[] {
     return [...this.#pendingSales.values()];
@@ -635,6 +674,12 @@ export class ActionController {
 
   /** The server's answer to a request. */
   result(message: ResultMessage): void {
+    const purchase = this.#pendingBuys.get(message.id);
+    if (purchase) {
+      this.#pendingBuys.delete(message.id);
+      const cost = this.#content.buyPrice.get(purchase.item) ?? 0;
+      this.onBought(purchase, message.outcome === 'bought' ? cost * purchase.qty : undefined);
+    }
     const sale = this.#pendingSales.get(message.id);
     if (sale) {
       this.#pendingSales.delete(message.id);

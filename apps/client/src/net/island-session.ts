@@ -18,6 +18,8 @@ import {
   INVENTORY_MESSAGE,
   SELL_MESSAGE,
   type SellRequest,
+  BUY_MESSAGE,
+  type BuyRequest,
   type InventoryMessage,
   MOVE_ITEMS_MESSAGE,
   CLAIM_MESSAGE,
@@ -130,6 +132,8 @@ export interface IslandSession {
   craft(request: CraftRequest): void;
   /** Sells at the merchant's crate (lot 6.3). */
   sell(request: SellRequest): void;
+  /** Buys at the merchant's counter (lot 6.4). */
+  buy(request: BuyRequest): void;
   /** Receive a letter's reward (lot 5.5). */
   claim(request: ClaimRequest): void;
   /** Wear the title of an achievement reached, or none (lot 5.6). */
@@ -420,6 +424,9 @@ export async function joinIsland(
     },
     moveItems(request) {
       transmit(() => room.send(MOVE_ITEMS_MESSAGE, request));
+    },
+    buy(request) {
+      transmit(() => room.send(BUY_MESSAGE, request));
     },
     sell(request) {
       transmit(() => room.send(SELL_MESSAGE, request));
