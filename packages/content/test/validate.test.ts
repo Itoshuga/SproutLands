@@ -256,6 +256,20 @@ describe('validateContent', () => {
     expect(issuesOf(content)).toContain('recipe.planks: an output is also an input');
   });
 
+  it('reaches a bonus by a level of its skill, for what the skill rewards (lot 5.3)', () => {
+    const content = raw();
+    const skills = content['skills'] as { id: string; perks?: unknown[] }[];
+    const mining = skills.find((s) => s.id === 'skill.mining')!;
+    mining.perks = [
+      { level: 11, on: 'gathered', of: 'resource.rock.*', chance: 0.1 },
+      { level: 5, on: 'crafted', chance: 0.1 },
+    ];
+    expect(issuesOf(content)).toEqual([
+      'skill.mining: no level 11 to reach its bonus',
+      'skill.mining: its bonus on crafted rewards nothing it gives experience for',
+    ]);
+  });
+
   it('puts each item of the collection on one page, and only items of the content (lot 5.2)', () => {
     const content = raw();
     const pages = content['collections'] as { id: string; items: string[] }[];
@@ -269,7 +283,7 @@ describe('validateContent', () => {
   it('keeps skills rising, fed by things of the content, and named (lot 5.1)', () => {
     const content = raw();
     const skills = content['skills'] as { id: string; levels: number[]; sources: { of?: string }[] }[];
-    skills[0]!.levels = [50, 40];
+    skills[0]!.levels = [50, 40, 60, 70, 80, 90, 100, 110, 120, 130];
     skills[1]!.sources[0]!.of = 'resource.palm.*';
     skills[2]!.sources[0]!.of = 'resource.nothing';
     expect(issuesOf(content)).toEqual([

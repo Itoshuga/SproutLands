@@ -248,6 +248,19 @@ export function validateContent(raw: unknown, locale: Readonly<Record<string, st
       const matches = of.endsWith('.*') ? subjects.some((s) => s.startsWith(of.slice(0, -1))) : subjects.includes(of);
       if (!matches) issues.push(`${skill.id}: "${of}" matches nothing of the content`);
     }
+    // A bonus is reached by a level of the skill, and only for what the skill itself rewards.
+    for (const perk of skill.perks ?? []) {
+      if (perk.level > skill.levels.length) issues.push(`${skill.id}: no level ${perk.level} to reach its bonus`);
+      const fed = skill.sources.some(
+        (s) => s.on === perk.on && (perk.of === undefined ? s.of === undefined : s.of === perk.of),
+      );
+      if (!fed)
+        issues.push(
+          `${skill.id}: its bonus on ${perk.on} ${perk.of ?? ''} rewards nothing it gives experience for`
+            .replace(/ +$/, '')
+            .replace('  ', ' '),
+        );
+    }
   }
 
   // The collection: each page holds items of the content, and an item lies on one page only.

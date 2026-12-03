@@ -277,6 +277,20 @@ export const Skill = z.strictObject({
       xp: positiveInt,
     }),
   ),
+  /** Bonuses earned by playing (lot 5.3): from a level on, a chance of one more of a harvest or a craft. */
+  perks: z
+    .array(
+      z.strictObject({
+        level: positiveInt,
+        on: z.enum(['gathered', 'crafted']),
+        of: z
+          .string()
+          .regex(/^[a-z]+(\.[a-z0-9-]+)*(\.\*)?$/)
+          .optional(),
+        chance: z.number().gt(0).max(0.5),
+      }),
+    )
+    .optional(),
 });
 
 /**

@@ -20,6 +20,20 @@
         "of": "crop.*",
         "xp": 8
       }
+    ],
+    "perks": [
+      {
+        "level": 5,
+        "on": "gathered",
+        "of": "crop.*",
+        "chance": 0.1
+      },
+      {
+        "level": 10,
+        "on": "gathered",
+        "of": "crop.*",
+        "chance": 0.2
+      }
     ]
   },
   {
@@ -46,6 +60,20 @@
         "of": "resource.mushroom.*",
         "xp": 4
       }
+    ],
+    "perks": [
+      {
+        "level": 5,
+        "on": "gathered",
+        "of": "resource.tree.*",
+        "chance": 0.1
+      },
+      {
+        "level": 10,
+        "on": "gathered",
+        "of": "resource.tree.*",
+        "chance": 0.2
+      }
     ]
   },
   {
@@ -67,6 +95,20 @@
         "of": "resource.pebble",
         "xp": 2
       }
+    ],
+    "perks": [
+      {
+        "level": 5,
+        "on": "gathered",
+        "of": "resource.rock.*",
+        "chance": 0.1
+      },
+      {
+        "level": 10,
+        "on": "gathered",
+        "of": "resource.rock.*",
+        "chance": 0.2
+      }
     ]
   },
   {
@@ -76,6 +118,18 @@
       {
         "on": "crafted",
         "xp": 5
+      }
+    ],
+    "perks": [
+      {
+        "level": 5,
+        "on": "crafted",
+        "chance": 0.1
+      },
+      {
+        "level": 10,
+        "on": "crafted",
+        "chance": 0.2
       }
     ]
   },
