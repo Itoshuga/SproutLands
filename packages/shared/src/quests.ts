@@ -16,7 +16,7 @@ export interface QuestRule {
 export const emptyQuests = (): QuestState => ({ done: [], counts: {} });
 
 /** The letters a character has open: not done, and whatever comes before them done. */
-export function openQuests(state: QuestState | undefined, quests: readonly QuestRule[]): QuestRule[] {
+export function openQuests<Q extends QuestRule>(state: QuestState | undefined, quests: readonly Q[]): Q[] {
   const done = new Set(state?.done ?? []);
   return quests.filter((q) => !done.has(q.id) && (q.after === undefined || done.has(q.after)));
 }
