@@ -26,7 +26,15 @@ import {
   type TilePoint,
 } from '../island/footprint.ts';
 import { IslandTerrain, TILE } from '../island/terrain.ts';
-import { type DropOrigin, type DropSpring, popOrigin, scatterDrops, shakeFruit, TREE_FALL_MS } from './drops.ts';
+import {
+  type DropOrigin,
+  type DropSpring,
+  layDrops,
+  popOrigin,
+  scatterDrops,
+  shakeFruit,
+  TREE_FALL_MS,
+} from './drops.ts';
 import { objectAt, type RecipeRule } from './craft.ts';
 import { houseCovering, limitReached } from './house.ts';
 import { cropProgress, type CropRule, isRipe, settleCrop } from './farming.ts';
@@ -237,7 +245,16 @@ export function useOnTile(context: UseContext, request: UseRequest): UseResult {
       : undefined;
   const fruitAt = shaken && rule.fruit ? context.now + rule.fruit.regrowMs : target.fruitAt;
   const fruiting = fruitAt !== undefined && fruitAt > context.now ? { fruitAt } : {};
-  const withFruit = shaken ? { ...island, drops: [...island.drops, ...shaken.drops] } : island;
+  // Laid on the ground (a crowded ground grows its stacks instead): what changed there, and the island then.
+  const fruitLaid = shaken ? layDrops(island.drops, shaken.drops) : undefined;
+  const withFruit = fruitLaid ? { ...island, drops: fruitLaid.drops } : island;
+  const fruitSprings = (laid: readonly GroundDrop[]): Record<string, DropSpring> =>
+    Object.fromEntries(
+      laid.flatMap((d) => {
+        const spring = shaken?.springs[d.id];
+        return spring ? [[d.id, spring] as const] : [];
+      }),
+    );
   if (hits < rule.hits) {
     const { fruitAt: _, ...rest } = target;
     return {
@@ -245,7 +262,7 @@ export function useOnTile(context: UseContext, request: UseRequest): UseResult {
       action,
       target: target.id,
       island: replaceResource(withFruit, target, { ...rest, hits, ...fruiting }),
-      ...(shaken ? { dropped: shaken.drops, springs: shaken.springs } : {}),
+      ...(fruitLaid ? { dropped: fruitLaid.changed, springs: fruitSprings(fruitLaid.changed) } : {}),
     };
   }
 
@@ -269,12 +286,16 @@ export function useOnTile(context: UseContext, request: UseRequest): UseResult {
     }
     const from: DropOrigin = { ...origin, ...(fell ? { fall: fell } : {}) };
     const knocked = scatterDrops(withFruit, gained, from, scatter);
-    // The wood springs out of the crown as it meets the ground; the fruit, from where it hung, at once.
+    const laid = layDrops(withFruit.drops, knocked);
+    // The wood springs out of the crown as it meets the ground; the fruit, from where it hung, at once. A
+    // stack that only grew does not spring.
     const pop = popOrigin(from);
-    const springs: Record<string, DropSpring> = { ...shaken?.springs };
-    for (const drop of knocked) springs[drop.id] = { ...pop, afterMs: fell ? TREE_FALL_MS : 0 };
-    const dropped = [...(shaken?.drops ?? []), ...knocked];
-    const after = replaceResource(island, target, regrown);
+    const springs: Record<string, DropSpring> = fruitSprings(fruitLaid?.changed ?? []);
+    for (const drop of knocked)
+      if (laid.changed.some((d) => d.id === drop.id)) springs[drop.id] = { ...pop, afterMs: fell ? TREE_FALL_MS : 0 };
+    const changed = new Map([...(fruitLaid?.changed ?? []), ...laid.changed].map((d) => [d.id, d]));
+    const dropped = [...changed.values()];
+    const after = replaceResource(withFruit, target, regrown);
     return {
       outcome: 'gathered',
       action,
@@ -282,7 +303,7 @@ export function useOnTile(context: UseContext, request: UseRequest): UseResult {
       dropped,
       springs,
       ...(fell ? { fell } : {}),
-      island: { ...after, drops: [...after.drops, ...dropped] },
+      island: { ...after, drops: laid.drops },
     };
   }
 

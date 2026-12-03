@@ -18,8 +18,47 @@ export const TREE_FALL_MS = 600;
 export const PICKUP_DELAY_MS = 250;
 /** Who knocked it out alone may take it for this long once it is ready; then anyone allowed may. */
 export const PICKUP_PRIORITY_MS = 3_000;
-/** Beyond this many things on an island's ground, what a hit knocks out lies in stacks, not one by one. */
+/**
+ * Beyond this many things on an island's ground, what a hit knocks out lies in stacks, not one by one; and
+ * once the ground holds this many, a new stack joins the nearest of the same item (layDrops).
+ */
 export const MAX_GROUND_DROPS = 400;
+
+/**
+ * Lays things just knocked out on the ground (H-24). While it holds fewer than MAX_GROUND_DROPS things, each
+ * lies apart. Beyond, each joins the nearest stack of the same item already there: its quantity grows (never
+ * ready sooner than the newcomer), nothing is lost and nothing is counted twice. However long players knock
+ * things out, an island's ground therefore never holds more than MAX_GROUND_DROPS things plus one per kind
+ * of item, which bounds its document, its saves and what every client is sent. `changed`: what lies anew or
+ * grew, as it is now.
+ */
+export function layDrops(
+  ground: readonly GroundDrop[],
+  fresh: readonly GroundDrop[],
+): { drops: GroundDrop[]; changed: GroundDrop[] } {
+  const drops = [...ground];
+  const changed = new Map<string, GroundDrop>();
+  for (const drop of fresh) {
+    let nearest = -1;
+    if (drops.length >= MAX_GROUND_DROPS) {
+      let best = Infinity;
+      drops.forEach((d, i) => {
+        const distance = (d.x - drop.x) ** 2 + (d.y - drop.y) ** 2;
+        if (d.item === drop.item && distance < best) [best, nearest] = [distance, i];
+      });
+    }
+    const joined = drops[nearest];
+    if (joined) {
+      const grown = { ...joined, qty: joined.qty + drop.qty, readyAt: Math.max(joined.readyAt, drop.readyAt) };
+      drops[nearest] = grown;
+      changed.set(grown.id, grown);
+    } else {
+      drops.push(drop);
+      changed.set(drop.id, drop);
+    }
+  }
+  return { drops, changed: [...changed.values()] };
+}
 
 /** Where a thing knocked out springs from, for the eye (world source pixels), and how long after the hit. */
 export interface DropSpring {

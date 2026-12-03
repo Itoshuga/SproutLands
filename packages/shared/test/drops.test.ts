@@ -16,6 +16,7 @@ import {
   type HarvestRule,
   INVENTORY_SLOTS,
   type IslandDocument,
+  layDrops,
   MAX_GROUND_DROPS,
   migrateIslandDocument,
   type ModuleTemplate,
@@ -178,6 +179,46 @@ describe('a broken rock', () => {
       body: feet(6 * 16 + 8, 5 * 16 + 14),
     });
     expect(result.dropped?.map((d) => [d.item, d.qty])).toEqual([['item.stone', 2]]);
+  });
+
+  it('grows the nearest stack of the same item once the ground is full, and lays apart a new kind (H-24)', () => {
+    const full = Array.from({ length: MAX_GROUND_DROPS }, (_, i) =>
+      drop(`old${i}`, 'item.log', 1, i % 2 === 0 ? 40 : 120, 40, { readyAt: NOW - 1 }),
+    );
+    const laid = layDrops(full, [
+      drop('new-log', 'item.log', 3, 118, 44, { readyAt: NOW + 900 }),
+      drop('new-stone', 'item.stone', 2, 60, 60),
+    ]);
+    expect(laid.drops).toHaveLength(MAX_GROUND_DROPS + 1);
+    expect(laid.changed).toEqual([
+      { ...full[1], qty: 4, readyAt: NOW + 900 }, // the nearest log: grown, not ready before the newcomer
+      drop('new-stone', 'item.stone', 2, 60, 60),
+    ]);
+    expect(laid.drops.reduce((n, d) => n + d.qty, 0)).toBe(MAX_GROUND_DROPS + 5);
+  });
+
+  it('never holds more than its ceiling however long players fell, and never loses nor doubles a thing', () => {
+    let doc: IslandDocument = {
+      ...island,
+      drops: Array.from({ length: MAX_GROUND_DROPS - 2 }, (_, i) => drop(`old${i}`, 'item.log', 1, 40 + (i % 50), 40)),
+    };
+    const total = (d: IslandDocument, item: string) =>
+      d.drops.filter((g) => g.item === item).reduce((sum, g) => sum + g.qty, 0);
+    for (let felled = 1; felled <= 60; felled++) {
+      // The same oak felled again and again (grown back at once): 3 logs and a stick each time.
+      const result = use(5, 4, { island: { ...doc, resources: island.resources }, now: NOW + felled });
+      expect(result.outcome).toBe('gathered');
+      const changed = result.dropped ?? [];
+      doc = result.island ?? doc;
+      expect(doc.drops.length).toBeLessThanOrEqual(MAX_GROUND_DROPS + 2); // one stack per kind beyond
+      expect(new Set(doc.drops.map((d) => d.id)).size).toBe(doc.drops.length);
+      expect(total(doc, 'item.log')).toBe(MAX_GROUND_DROPS - 2 + 3 * felled);
+      expect(total(doc, 'item.stick')).toBe(felled);
+      // What changed on the ground is told as it now lies; a grown stack does not spring again.
+      for (const d of changed) expect(doc.drops).toContainEqual(d);
+      for (const id of Object.keys(result.springs ?? {})) expect(id.startsWith('old')).toBe(false);
+    }
+    expect(validateIslandDocument(doc, catalog.placement)).toEqual([]);
   });
 });
 

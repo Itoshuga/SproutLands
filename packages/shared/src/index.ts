@@ -175,6 +175,7 @@ export {
   PICKUP_PRIORITY_MS,
   PICKUP_RADIUS,
   popOrigin,
+  layDrops,
   scatterDrops,
   shakeFruit,
   TREE_FALL_MS,
