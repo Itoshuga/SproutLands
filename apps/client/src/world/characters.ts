@@ -3,11 +3,13 @@
 // their names in the interface layer above their heads (no text in the world). Where they stand and how
 // they move is decided elsewhere (LocalPlayer, RemotePlayer): this is only their picture.
 import type { CharacterAction, Direction, Motion } from '@cozy/shared';
-import { AnimatedSprite, type Container, type Texture } from 'pixi.js';
+import { AnimatedSprite, type Container, Sprite, type Texture } from 'pixi.js';
 import type { GameAssets } from '../assets.ts';
 import type { GameStage } from '../stage.ts';
 import { COLOURS, Label } from '../ui/text.ts';
 import type { ViewRect } from './camera.ts';
+import { type Appearance, DEFAULT_APPEARANCE } from './appearance-art.ts';
+import { Looks } from './looks.ts';
 import { motionReduced } from '../settings.ts';
 import { type DepthLayer, staysInOrder } from './depth.ts';
 
@@ -22,6 +24,9 @@ interface Clip {
   readonly frames: Texture[];
   readonly speed: number;
   readonly anchor: { x: number; y: number };
+  /** The atlas frame of each texture (where the head is, lot 5.8a), and the facing of the clip. */
+  readonly ids: readonly string[];
+  readonly facing: Direction;
 }
 
 class CharacterSprite {
@@ -40,21 +45,52 @@ class CharacterSprite {
   /** A small hop when picking something by hand (no animation in the pack). */
   hopFor = 0;
   #clip = '';
+  /** Its look (lot 5.8a): the hat follows the head frame by frame. */
+  look: Appearance = DEFAULT_APPEARANCE;
+  readonly hat = new Sprite();
+  #shownClip: Clip | undefined;
+  #placeHat:
+    ((frameId: string, facing: Direction) => { texture: Texture; x: number; y: number } | undefined) | undefined;
 
   constructor(sprite: AnimatedSprite, name: Label, shadow: Label) {
     this.sprite = sprite;
     this.name = name;
     this.shadow = shadow;
+    sprite.addChild(this.hat);
+    sprite.onFrameChange = () => this.#hatOnFrame();
+  }
+
+  /** How the hat is placed on a frame (set by the layer, which knows the looks). */
+  set hatPlacer(
+    placer: (frameId: string, facing: Direction) => { texture: Texture; x: number; y: number } | undefined,
+  ) {
+    this.#placeHat = placer;
   }
 
   play(id: string, clip: Clip, animate: boolean, restart = false): void {
     if (id === this.#clip && !restart) return;
     this.#clip = id;
+    this.#shownClip = clip;
     this.sprite.textures = clip.frames;
     this.sprite.animationSpeed = clip.speed;
     this.sprite.anchor.set(clip.anchor.x, clip.anchor.y);
     if (animate) this.sprite.gotoAndPlay(0);
     else this.sprite.gotoAndStop(0);
+    this.#hatOnFrame();
+  }
+
+  #hatOnFrame(): void {
+    const clip = this.#shownClip;
+    const frameId = clip?.ids[this.sprite.currentFrame];
+    const placed = clip && frameId ? this.#placeHat?.(frameId, clip.facing) : undefined;
+    this.hat.visible = placed !== undefined;
+    if (!placed || !clip) return;
+    this.hat.texture = placed.texture;
+    // The sprite's origin is its pivot: frame pixels are moved by it.
+    const frame = clip.frames[this.sprite.currentFrame];
+    const pivotX = Math.round(clip.anchor.x * (frame?.width ?? 0));
+    const pivotY = Math.round(clip.anchor.y * (frame?.height ?? 0));
+    this.hat.position.set(placed.x - pivotX, placed.y - pivotY);
   }
 
   destroy(): void {
@@ -72,6 +108,8 @@ export class CharacterLayer {
   readonly #depth: DepthLayer;
   readonly #shown = new Map<string, CharacterSprite>();
   readonly #clips = new Map<string, Clip>();
+  /** The looks of characters (lot 5.8a). */
+  readonly #looks: Looks;
   /** Reduced visual effects, as the settings say now (lot 3.8). */
   get #reducedMotion(): boolean {
     return motionReduced();
@@ -81,6 +119,16 @@ export class CharacterLayer {
     this.#assets = assets;
     this.#stage = stage;
     this.#depth = depth;
+    this.#looks = new Looks(assets);
+  }
+
+  /** Gives a character a look (lot 5.8a): its colours at once, its hat on its head. */
+  setLook(id: string, look: Appearance): void {
+    const shown = this.#shown.get(id);
+    if (!shown) return;
+    shown.look = look;
+    shown.hatPlacer = (frameId, facing) => this.#looks.hat(look, facing, frameId);
+    shown.play('', this.#clip('idle', 'down', look), !this.#reducedMotion, true); // the next place() picks the right clip
   }
 
   has(id: string): boolean {
@@ -107,6 +155,7 @@ export class CharacterLayer {
     this.#stage.ui.addChildAt(label, 1);
     const shown = new CharacterSprite(sprite, label, shadow);
     shown.text = name;
+    shown.hatPlacer = (frameId, facing) => this.#looks.hat(shown.look, facing, frameId);
     shown.play('idle.down', this.#clip('idle', 'down'), !this.#reducedMotion);
     this.#shown.set(id, shown);
   }
@@ -153,7 +202,11 @@ export class CharacterLayer {
     shown.depth = shown.y * 1000 + shown.x;
     this.#keepDepthOrder(shown);
     if (shown.actingFor > 0) return; // the action's animation plays to its end
-    shown.play(`${motion}.${facing}`, this.#clip(motion, facing), !this.#reducedMotion || motion !== 'idle');
+    shown.play(
+      `${motion}.${facing}`,
+      this.#clip(motion, facing, shown.look),
+      !this.#reducedMotion || motion !== 'idle',
+    );
   }
 
   /**
@@ -167,7 +220,7 @@ export class CharacterLayer {
       shown.hopFor = this.#reducedMotion ? 0 : 140;
       return;
     }
-    const clip = this.#clip(action, facing);
+    const clip = this.#clip(action, facing, shown.look);
     shown.actingFor = durationMs;
     // The whole animation fits the tool's pace: repeated hits stay in step with it.
     shown.play(`${action}.${facing}`, { ...clip, speed: (clip.frames.length * 1000) / 60 / durationMs }, true, true);
@@ -237,19 +290,22 @@ export class CharacterLayer {
     }
   }
 
-  #clip(motion: Motion | Exclude<CharacterAction, 'pick'>, facing: Direction): Clip {
+  #clip(motion: Motion | Exclude<CharacterAction, 'pick'>, facing: Direction, look = DEFAULT_APPEARANCE): Clip {
     const id = `character.player/${motion}.${facing}`;
-    const cached = this.#clips.get(id);
+    const key = `${look.fur}|${look.collar}|${id}`;
+    const cached = this.#clips.get(key);
     if (cached) return cached;
     const animation = this.#assets.atlas.animations[id];
     if (!animation) throw new Error(`Atlas lacks ${id}`);
     const frame = this.#assets.atlas.frames[animation.frames[0] ?? ''];
     const clip: Clip = {
-      frames: animation.frames.map((f) => this.#assets.texture(f)),
+      frames: animation.frames.map((f) => this.#looks.frame(f, look)),
+      ids: animation.frames,
+      facing,
       speed: 1000 / 60 / animation.frameMs,
       anchor: frame ? { x: frame.pivotX / frame.w, y: frame.pivotY / frame.h } : { x: 0.5, y: 1 },
     };
-    this.#clips.set(id, clip);
+    this.#clips.set(key, clip);
     return clip;
   }
 

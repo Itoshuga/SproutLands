@@ -7,6 +7,10 @@ export interface GameAssets {
   readonly atlas: AtlasDescription;
   texture(frame: string): Texture;
   font(id: string): AtlasFont;
+  /** The atlas image's pixels, read once when first asked (recoloured looks, lot 5.8a). */
+  pixels(): { readonly rgba: Uint8ClampedArray; readonly width: number; readonly height: number };
+  /** The atlas image itself, to draw parts of it again. */
+  readonly source: Texture['source'];
 }
 
 export async function loadAssets(onProgress: (ratio: number) => void): Promise<GameAssets> {
@@ -23,8 +27,22 @@ export async function loadAssets(onProgress: (ratio: number) => void): Promise<G
   onProgress(1);
 
   const textures = new Map<string, Texture>();
+  let pixels: { rgba: Uint8ClampedArray; width: number; height: number } | undefined;
   return {
     atlas,
+    source: base.source,
+    pixels() {
+      if (pixels) return pixels;
+      const { width, height } = base.source;
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const context = canvas.getContext('2d', { willReadFrequently: true });
+      if (!context) throw new Error('no 2D canvas to read the atlas');
+      context.drawImage(base.source.resource as CanvasImageSource, 0, 0);
+      pixels = { rgba: context.getImageData(0, 0, width, height).data, width, height };
+      return pixels;
+    },
     texture(frame) {
       let texture = textures.get(frame);
       if (!texture) {
