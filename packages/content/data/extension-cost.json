@@ -15,5 +15,9 @@
       "base": 0,
       "step": 6
     }
-  ]
+  ],
+  "solins": {
+    "base": 40,
+    "step": 40
+  }
 }

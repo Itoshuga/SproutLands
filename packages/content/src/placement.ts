@@ -34,6 +34,12 @@ export function extensionCostOf(content: Content, nth: number): Stack[] {
     .filter((stack) => stack.qty > 0);
 }
 
+/** The Solins the n-th extension costs (n from 1), lot 6.5; 0 when the content asks none. */
+export function extensionSolinsOf(content: Content, nth: number): number {
+  const solins = content.extensionCost.solins;
+  return solins ? solins.base + solins.step * Math.max(0, nth - 1) : 0;
+}
+
 /** What the game rules (@cozy/shared, rules/use.ts) need to know about the content. */
 export function gameCatalog(content: Content): GameCatalog {
   const toolsByItem = new Map(

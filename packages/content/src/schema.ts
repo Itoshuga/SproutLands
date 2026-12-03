@@ -272,6 +272,8 @@ export const ExtensionTemplate = z.strictObject({
 /** What the n-th extension costs: of each item, `base + step × (n − 1)` (hypothesis H-15). */
 export const ExtensionCost = z.strictObject({
   items: z.array(z.strictObject({ item: ItemId, base: z.number().int().min(0), step: z.number().int().min(0) })).min(1),
+  /** The share paid in Solins (lot 6.5), to the account `sink.extensions`: `base + step × (n − 1)`. */
+  solins: z.strictObject({ base: z.number().int().min(0), step: z.number().int().min(0) }).optional(),
 });
 
 /**
@@ -330,6 +332,8 @@ export const Quest = z.strictObject({
     count: positiveInt.max(999),
   }),
   reward: z.array(Stack).min(1).max(4),
+  /** Solins given with the reward (lot 6.5), once, from the account `source.letters`. */
+  solins: positiveInt.max(10_000).optional(),
 });
 
 /** What an achievement or a cosmetic needs: read from the progression the server keeps. */

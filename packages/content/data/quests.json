@@ -10,7 +10,8 @@
         "item": "item.wheat.seeds",
         "qty": 3
       }
-    ]
+    ],
+    "solins": 10
   },
   {
     "id": "quest.farm.plant",
@@ -24,7 +25,8 @@
         "item": "item.carrot.seeds",
         "qty": 3
       }
-    ]
+    ],
+    "solins": 15
   },
   {
     "id": "quest.farm.harvest",
@@ -39,7 +41,8 @@
         "item": "item.cauliflower.seeds",
         "qty": 2
       }
-    ]
+    ],
+    "solins": 25
   },
   {
     "id": "quest.wood.fell",
@@ -53,7 +56,8 @@
         "item": "item.plank",
         "qty": 4
       }
-    ]
+    ],
+    "solins": 10
   },
   {
     "id": "quest.wood.planks",
@@ -68,7 +72,8 @@
         "item": "item.stick",
         "qty": 4
       }
-    ]
+    ],
+    "solins": 15
   },
   {
     "id": "quest.wood.chest",
@@ -83,7 +88,8 @@
         "item": "item.basket",
         "qty": 1
       }
-    ]
+    ],
+    "solins": 25
   },
   {
     "id": "quest.stone.rocks",
@@ -97,7 +103,8 @@
         "item": "item.path.stone",
         "qty": 4
       }
-    ]
+    ],
+    "solins": 15
   },
   {
     "id": "quest.home.place",
@@ -110,7 +117,8 @@
         "item": "item.pot.flower",
         "qty": 1
       }
-    ]
+    ],
+    "solins": 15
   },
   {
     "id": "quest.home.flowers",
@@ -125,6 +133,7 @@
         "item": "item.pumpkin.seeds",
         "qty": 1
       }
-    ]
+    ],
+    "solins": 25
   }
 ]
