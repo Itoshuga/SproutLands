@@ -43,6 +43,8 @@ export interface CraftContext {
   readonly character: CharacterDocument;
   readonly body: Body;
   readonly catalog: GameCatalog;
+  /** How many more of the first output the maker's skills give this time (lot 5.3), drawn by the server. */
+  readonly bonus?: (recipe: string) => number;
 }
 
 export interface CraftResult {
@@ -50,6 +52,8 @@ export interface CraftResult {
   readonly slots?: Slot[];
   readonly gained?: readonly Stack[];
   readonly spent?: readonly Stack[];
+  /** One more made by a skill's bonus (lot 5.3), included in `gained`. */
+  readonly bonus?: number;
 }
 
 /**
@@ -94,6 +98,18 @@ export function craft(context: CraftContext, request: CraftRequest): CraftResult
     const size = catalog.stackSize(output.item) ?? 1;
     if (roomFor(slots, output.item, size) < output.qty) return { outcome: 'inventory-full' };
     slots = addItem(slots, output.item, output.qty, size).slots;
+  }
+  // A skill's bonus (lot 5.3): one more of the first output, if it still fits; never refused for it.
+  const first = recipe.outputs[0];
+  const extra = first ? (context.bonus?.(request.recipe) ?? 0) : 0;
+  if (first && extra > 0) {
+    const size = catalog.stackSize(first.item) ?? 1;
+    const fits = Math.min(extra, roomFor(slots, first.item, size));
+    if (fits > 0) {
+      slots = addItem(slots, first.item, fits, size).slots;
+      const gained = recipe.outputs.map((o, i) => (i === 0 ? { item: o.item, qty: o.qty + fits } : o));
+      return { outcome: 'crafted', slots, gained, spent: recipe.inputs, bonus: fits };
+    }
   }
   return { outcome: 'crafted', slots, gained: recipe.outputs, spent: recipe.inputs };
 }

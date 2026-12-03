@@ -238,6 +238,7 @@ export {
 } from './permissions.ts';
 export {
   awardProgress,
+  bonusChance,
   covers,
   discover,
   emptyProgress,
@@ -248,6 +249,7 @@ export {
   PROGRESS_KINDS,
   type ProgressKind,
   type SkillChange,
+  type SkillPerk,
   type SkillRule,
   validateProgress,
 } from './progress.ts';

@@ -98,6 +98,33 @@ describe('craft', () => {
     expect(countItem(result.slots ?? [], 'item.plank')).toBe(2);
   });
 
+  it('makes one more of the first output with a skill bonus, only if it fits, never refusing for it (lot 5.3)', () => {
+    const lucky = {
+      island,
+      character: character([0, { item: 'item.log', qty: 3 }]),
+      body: near,
+      catalog,
+      bonus: () => 1,
+    };
+    const result = craft(lucky, request('recipe.planks'));
+    expect(result).toMatchObject({ outcome: 'crafted', bonus: 1, gained: [{ item: 'item.plank', qty: 3 }] });
+    expect(countItem(result.slots ?? [], 'item.plank')).toBe(3);
+    // A bag with room for the two planks only: made, without the bonus.
+    const tight = character(
+      ...Array.from({ length: INVENTORY_SLOTS }, (_, i): [number, Slot] => [
+        i,
+        i === 0
+          ? { item: 'item.log', qty: 2 }
+          : i === 1
+            ? { item: 'item.plank', qty: 97 }
+            : { item: 'item.hoe', qty: 1 },
+      ]),
+    );
+    const full = craft({ ...lucky, character: tight }, request('recipe.planks'));
+    expect(full).toMatchObject({ outcome: 'crafted', gained: [{ item: 'item.plank', qty: 2 }] });
+    expect(full.bonus).toBeUndefined();
+  });
+
   it('changes nothing when an input is missing, the station is far, or the recipe is not made there', () => {
     const poor = character([0, { item: 'item.plank', qty: 7 }], [1, { item: 'item.stone', qty: 1 }]);
     expect(make(poor, 'recipe.chest')).toEqual({ outcome: 'missing-inputs' });

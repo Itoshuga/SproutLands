@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   awardProgress,
+  bonusChance,
   covers,
   discover,
   emptyProgress,
@@ -25,7 +26,15 @@ const SKILLS: SkillRule[] = [
       { on: 'hit', of: 'resource.tree.*', xp: 1 },
     ],
   },
-  { id: 'skill.crafting', levels: [10, 30], sources: [{ on: 'crafted', xp: 3 }] },
+  {
+    id: 'skill.crafting',
+    levels: [10, 30],
+    sources: [{ on: 'crafted', xp: 3 }],
+    perks: [
+      { level: 1, on: 'crafted', chance: 0.1 },
+      { level: 2, on: 'crafted', chance: 0.25 },
+    ],
+  },
   { id: 'skill.fishing', levels: [10], sources: [] },
 ];
 
@@ -66,6 +75,16 @@ describe('progression', () => {
     const progress = emptyProgress();
     const result = awardProgress(progress, [{ on: 'tilled' }, { on: 'gathered', of: 'resource.rock.small' }], SKILLS);
     expect(result).toEqual({ progress, changes: [] });
+  });
+
+  it('gives the chance of one more from the best bonus reached, and none before its level (lot 5.3)', () => {
+    const craft = { on: 'crafted', of: 'recipe.planks' } as const;
+    expect(bonusChance(emptyProgress(), SKILLS, craft)).toBe(0);
+    expect(bonusChance({ xp: { 'skill.crafting': 10 }, found: [] }, SKILLS, craft)).toBe(0.1);
+    expect(bonusChance({ xp: { 'skill.crafting': 30 }, found: [] }, SKILLS, craft)).toBe(0.25);
+    expect(bonusChance({ xp: { 'skill.crafting': 30 }, found: [] }, SKILLS, { on: 'gathered', of: 'crop.wheat' })).toBe(
+      0,
+    );
   });
 
   it('finds each item once, and never more than its ceiling', () => {

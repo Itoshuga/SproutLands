@@ -80,6 +80,8 @@ export interface ResultMessage {
   readonly outcome: RequestOutcome;
   /** The request had already been applied: this is its recorded outcome, nothing happened again. */
   readonly replayed: boolean;
+  /** One more gathered or made by a skill's bonus (lot 5.3): the client celebrates it. */
+  readonly bonus?: number;
 }
 
 /** Client → server: move items between two slots of one's own inventory (lot 3.2). */

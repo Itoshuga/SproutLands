@@ -154,6 +154,11 @@ export interface UseContext {
   readonly occupied?: (x: number, y: number) => boolean;
   /** Who acts (their character): what they knock out is theirs to pick up first (lot 4.9). */
   readonly actor?: string;
+  /**
+   * How many more of a harvest the actor's skills give this time (lot 5.3), drawn by the server for what is
+   * gathered (a resource or a crop id).
+   */
+  readonly bonus?: (subject: string) => number;
 }
 
 export interface UseResult {
@@ -171,6 +176,8 @@ export interface UseResult {
   readonly dropped?: readonly GroundDrop[];
   /** The side a felled tree fell to: −1 left, 1 right. */
   readonly fell?: -1 | 1;
+  /** One more gathered by a skill's bonus (lot 5.3), included in what was gained or knocked out. */
+  readonly bonus?: number;
   /** Where each thing that fell springs from and when, by its id, for the eye (world source pixels). */
   readonly springs?: Readonly<Record<string, DropSpring>>;
   /** What the character did, when it did something. */
@@ -269,9 +276,12 @@ export function useOnTile(context: UseContext, request: UseRequest): UseResult {
     };
   }
 
-  const gained = rule.drops
+  const rolled = rule.drops
     .map((drop) => ({ item: drop.item, qty: drop.min + Math.floor(context.random() * (drop.max - drop.min + 1)) }))
     .filter((stack) => stack.qty > 0);
+  // A skill's bonus (lot 5.3): one more of the first thing it gives.
+  const extra = rolled.length > 0 ? (context.bonus?.(target.def) ?? 0) : 0;
+  let gained = rolled.map((stack, i) => (i === 0 && extra > 0 ? { ...stack, qty: stack.qty + extra } : stack));
   const regrown: ResourceThing | null = rule.regrowMs
     ? { id: target.id, def: target.def, x: target.x, y: target.y, regrowAt: context.now + rule.regrowMs, ...fruiting }
     : null;
@@ -307,11 +317,18 @@ export function useOnTile(context: UseContext, request: UseRequest): UseResult {
       dropped,
       springs,
       ...(fell ? { fell } : {}),
+      ...(extra > 0 ? { bonus: extra } : {}),
       island: { ...after, drops: laid.drops },
     };
   }
 
-  // Picked by hand: every drop fits, or nothing happens (no item is ever lost to a full inventory).
+  // Picked by hand: every drop fits, or nothing happens (no item is ever lost to a full inventory). A bonus
+  // that does not fit is simply not given: it never makes the harvest refused.
+  let bonus = extra;
+  if (extra > 0 && !fitsAll(character.slots, gained, catalog)) {
+    gained = rolled;
+    bonus = 0;
+  }
   let slots: readonly Slot[] = character.slots;
   for (const stack of gained) {
     const size = catalog.stackSize(stack.item) ?? 1;
@@ -325,8 +342,20 @@ export function useOnTile(context: UseContext, request: UseRequest): UseResult {
     of: target.def,
     gained,
     slots,
+    ...(bonus > 0 ? { bonus } : {}),
     island: replaceResource(island, target, regrown),
   };
+}
+
+/** Whether all these stacks fit in a bag together. */
+function fitsAll(slots: readonly Slot[], stacks: readonly Stack[], catalog: GameCatalog): boolean {
+  let bag: readonly Slot[] = slots;
+  for (const stack of stacks) {
+    const size = catalog.stackSize(stack.item) ?? 1;
+    if (roomFor(bag, stack.item, size) < stack.qty) return false;
+    bag = addItem(bag, stack.item, stack.qty, size).slots;
+  }
+  return true;
 }
 
 /** The ground at a tile: a crop, tilled soil, or grass to till. */
@@ -342,10 +371,13 @@ function useOnGround(context: UseContext, request: UseRequest): UseResult {
     if (!rule) return { outcome: 'nothing' };
     if (isRipe(rule, cropProgress(crop, soil, rule, now))) {
       // Harvested by hand, whatever is held: the produce fits, or nothing happens.
-      const qty = rule.produce.min + Math.floor(context.random() * (rule.produce.max - rule.produce.min + 1));
+      const rolled = rule.produce.min + Math.floor(context.random() * (rule.produce.max - rule.produce.min + 1));
       const size = catalog.stackSize(rule.produce.item) ?? 1;
-      if (roomFor(character.slots, rule.produce.item, size) < qty)
-        return { outcome: 'inventory-full', target: crop.id };
+      const room = roomFor(character.slots, rule.produce.item, size);
+      if (room < rolled) return { outcome: 'inventory-full', target: crop.id };
+      // A skill's bonus (lot 5.3): one more, if it fits; never refused for it.
+      const bonus = Math.min(context.bonus?.(crop.def) ?? 0, room - rolled);
+      const qty = rolled + bonus;
       const slots = addItem(character.slots, rule.produce.item, qty, size).slots;
       return {
         outcome: 'gathered',
@@ -353,6 +385,7 @@ function useOnGround(context: UseContext, request: UseRequest): UseResult {
         target: crop.id,
         of: crop.def,
         gained: [{ item: rule.produce.item, qty }],
+        ...(bonus > 0 ? { bonus } : {}),
         slots,
         island: { ...island, crops: island.crops.filter((c) => c.id !== crop.id) },
       };

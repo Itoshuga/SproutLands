@@ -22,6 +22,34 @@ export interface SkillRule {
   readonly levels: readonly number[];
   /** What gives experience: an event, only for subjects matching `of` when given (an id, or a prefix ending "*"). */
   readonly sources: readonly { readonly on: ProgressKind; readonly of?: string | undefined; readonly xp: number }[];
+  /**
+   * Bonuses earned by playing (lot 5.3), every 5 levels: from `level` on, a `chance` in [0, 1] of one more of
+   * what an event of this kind gives (a harvest, a craft). Never sold (CLAUDE.md §7).
+   */
+  readonly perks?: readonly SkillPerk[] | undefined;
+}
+
+export interface SkillPerk {
+  readonly level: number;
+  readonly on: 'gathered' | 'crafted';
+  readonly of?: string | undefined;
+  readonly chance: number;
+}
+
+/**
+ * The chance of one more for an event, from the bonuses the character has reached: the best one of each
+ * skill, and the skills together never past 1.
+ */
+export function bonusChance(progress: Progress, skills: readonly SkillRule[], event: ProgressEvent): number {
+  let chance = 0;
+  for (const skill of skills) {
+    const level = levelOf(progress.xp[skill.id] ?? 0, skill.levels);
+    let best = 0;
+    for (const perk of skill.perks ?? [])
+      if (perk.level <= level && perk.on === event.on && covers(perk.of, event.of)) best = Math.max(best, perk.chance);
+    chance += best;
+  }
+  return Math.min(1, chance);
 }
 
 export interface Progress {
