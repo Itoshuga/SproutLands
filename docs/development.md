@@ -186,7 +186,7 @@ Dans le jeu, « Entrer sur l'île » demande un ticket à l'API, puis rejoint la
 ### Base de données locale
 
 ```sh
-docker compose up -d --wait     # PostgreSQL 18 sur 127.0.0.1:54329 (identifiants de développement)
+docker compose up -d --wait     # PostgreSQL 18 sur 127.0.0.1:15432 (identifiants de développement)
 pnpm db:migrate                 # applique les migrations versionnées et affiche leur état
 pnpm db:drill                   # exercice de reprise : pg_dump, restauration dans une base neuve, comparaison
 pnpm db:reset                   # ce qu'effacerait la remise à zéro ; avec --confirm, vide comptes, îles et sacs
@@ -195,6 +195,8 @@ pnpm --filter @cozy/spike-island-room load -- --islands 10 --seconds 30 [--crash
 ```
 
 Les scripts de compilation natifs des dépendances sont refusés par défaut : toute exception passe par une revue et la table `allowBuilds` de `pnpm-workspace.yaml`.
+
+Le port 15432 est volontairement sous 49152 : sous Windows, Hyper-V, WSL ou Docker réservent au hasard, après un redémarrage, des blocs de 100 ports au-dessus de 49152, et Docker ne peut plus les ouvrir (« An attempt was made to access a socket in a way forbidden by its access permissions »). L'ancien port, 54329, l'a été le 2026-12-03. Le `.env` d'un poste qui date d'avant ce changement doit passer `DATABASE_URL` sur 15432. Les plages réservées se lisent avec `netsh interface ipv4 show excludedportrange protocol=tcp`.
 
 Sans `DATABASE_URL`, les tests qui ont besoin de la base se désactivent d'eux-mêmes. Règles des migrations et procédures de restauration : [docs/operations/backup-and-restore.md](operations/backup-and-restore.md). En CI, un service PostgreSQL les exécute.
 

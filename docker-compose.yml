@@ -9,7 +9,10 @@ services:
       POSTGRES_PASSWORD: cozy-dev-only
       POSTGRES_DB: cozy
     ports:
-      - '127.0.0.1:54329:5432' # loopback only, uncommon port to avoid clashing with a local PostgreSQL
+      # Loopback only, on an uncommon port to avoid clashing with a local PostgreSQL. Below 49152 on purpose:
+      # Windows hands out the ports above it, and Hyper-V, WSL or Docker reserve blocks of them at random after
+      # a restart, which then refuses to bind (54329 was, on 2026-12-03).
+      - '127.0.0.1:15432:5432'
     volumes:
       - postgres-data:/var/lib/postgresql
     healthcheck:
