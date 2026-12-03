@@ -38,3 +38,17 @@ body.bench {
   border-color: var(--accent);
   color: var(--accent);
 }
+.bench table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.bench th,
+.bench td {
+  padding: 3px 8px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+.bench td.num {
+  text-align: right;
+}

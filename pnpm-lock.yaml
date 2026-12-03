@@ -386,6 +386,9 @@ importers:
       '@cozy/image-io':
         specifier: workspace:*
         version: link:../image-io
+      '@cozy/persistence':
+        specifier: workspace:*
+        version: link:../../packages/persistence
       '@cozy/shared':
         specifier: workspace:*
         version: link:../../packages/shared

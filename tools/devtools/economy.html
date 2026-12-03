@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <title>Outils internes — flux de Solins</title>
+    <link rel="stylesheet" href="/src/viewer.css" />
+    <link rel="stylesheet" href="/src/sounds.css" />
+  </head>
+  <body class="bench">
+    <main>
+      <h1>Flux de Solins</h1>
+      <p class="muted">
+        Lu dans le registre de la base locale (lot 6.6) : création par les sources, retrait par les puits, masse
+        monétaire en fin de journée (UTC), prix moyens. Agrégé : aucun personnage ni aucune île.
+      </p>
+      <p id="status" class="muted" aria-live="polite">Chargement…</p>
+      <section id="summary" aria-label="Résumé"></section>
+      <section id="days" aria-label="Par jour"></section>
+      <section id="prices" aria-label="Prix"></section>
+    </main>
+    <script type="module" src="/src/economy.ts"></script>
+  </body>
+</html>

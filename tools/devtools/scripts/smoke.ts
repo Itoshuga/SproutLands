@@ -122,6 +122,12 @@ try {
   await page.click('#made button:text("Ressac en boucle")');
   await page.waitForSelector('#pack button:text("sfx.bip.1")');
   await page.screenshot({ path: `${outDir}/sounds.png` });
+  // The economy dashboard (lot 6.6): its tables from the local database's register.
+  await page.goto(`${base}economy.html`);
+  await page.waitForFunction(() => document.querySelector('#status')?.textContent !== 'Chargement…');
+  const economy = (await page.locator('#status').textContent()) ?? '';
+  if (!/jour\(s\) avec des écritures/.test(economy)) errors.push(`economy dashboard: ${economy}`);
+  await page.screenshot({ path: `${outDir}/economy.png`, fullPage: true });
   await page.goto(base);
   await page.waitForSelector('#entries button');
   const listed = await page.locator('#entries button').count();
