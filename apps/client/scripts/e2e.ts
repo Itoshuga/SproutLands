@@ -956,6 +956,21 @@ try {
   );
   await page.waitForTimeout(200);
   await page.screenshot({ path: `${outDir}/6b-crate-sold.png` });
+  // The counter (lot 6.4): the apples sold too, then the "Acheter" tab, wheat seeds chosen, one bought.
+  const crateButton = (text: string) => page.locator('#a11y button:not([hidden])').filter({ hasText: text });
+  await crateButton(': Pomme').last().dispatchEvent('click');
+  await crateButton('Tout : ').dispatchEvent('click');
+  await poll('the apples sold', async () =>
+    (await actions()).slots.some((s) => s?.item === 'item.apple') ? undefined : true,
+  );
+  const seedsOf = (a: Actions) => a.slots.reduce((n, s) => n + (s?.item === 'item.wheat.seeds' ? s.qty : 0), 0);
+  const seedsBefore = seedsOf(await actions());
+  await crateButton('Acheter').first().dispatchEvent('click');
+  await crateButton(': Graines de blé').last().dispatchEvent('click');
+  await crateButton('Acheter 1 : ').dispatchEvent('click');
+  await poll('the seeds bought', async () => (seedsOf(await actions()) === seedsBefore + 1 ? true : undefined));
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: `${outDir}/6c-crate-bought.png` });
   await page.keyboard.press('Escape');
   await page.waitForTimeout(150);
   const modulesBefore = (await actions()).modules;
@@ -1252,7 +1267,7 @@ try {
 
   if (errors.length > 0) throw new Error(`Browser errors:\n  - ${errors.join('\n  - ')}`);
   console.log(
-    `E2E passed: title screen and credits, link followed, island created once (asked twice), home after reload, island entered, walked on at 150 ms and 2 % loss (pebble picked once, a dropped connection resumed, toolbar and bag by keyboard, oak felled with the axe and its logs picked up from the ground, a young tree felled and an apple tree shaken of its three apples at the first hit, a plot tilled, sown and watered, planks and a path made at the workbench, the path laid and taken back, prediction confirmed, a volume and the bag key changed in the settings and kept, a friend invited as a visitor who changed nothing, made a member then denied building alone (felt at once), and sent home when removed after a confirmation, the island extended south and walked onto, a fence placed, moved, put back and taken back in build mode, a table set on a rug and a chair turned, logs sold at the merchant's crate for Solins, a house built and walked into, its roof faded and a chair set inside, the register of extensions read, crisp pixels, no pop-in at the edges), left, signed out (screenshots in build/client/)`,
+    `E2E passed: title screen and credits, link followed, island created once (asked twice), home after reload, island entered, walked on at 150 ms and 2 % loss (pebble picked once, a dropped connection resumed, toolbar and bag by keyboard, oak felled with the axe and its logs picked up from the ground, a young tree felled and an apple tree shaken of its three apples at the first hit, a plot tilled, sown and watered, planks and a path made at the workbench, the path laid and taken back, prediction confirmed, a volume and the bag key changed in the settings and kept, a friend invited as a visitor who changed nothing, made a member then denied building alone (felt at once), and sent home when removed after a confirmation, the island extended south and walked onto, a fence placed, moved, put back and taken back in build mode, a table set on a rug and a chair turned, logs and apples sold at the merchant's crate for Solins and seeds bought there, a house built and walked into, its roof faded and a chair set inside, the register of extensions read, crisp pixels, no pop-in at the edges), left, signed out (screenshots in build/client/)`,
   );
 } catch (error) {
   // The page as it was, and the server's side of the story (local test accounts only; the mail key is blanked).
