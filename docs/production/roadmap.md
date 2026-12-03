@@ -138,6 +138,8 @@ Acceptation : raccords testés automatiquement pour chaque gabarit et chaque cô
 Métiers et compétences (complémentaires, sans bloquer le jeu en solo), recettes, collections, quêtes légères, succès, **cosmétiques gratuits** et système « paper doll » ; début de la vie du monde (cycle jour/nuit).
 Acceptation : progression non linéaire vérifiée (plusieurs chemins d'objectifs) ; un joueur solo peut tout débloquer ; cosmétiques gratuits de qualité dans chaque famille.
 
+**Audit et découpage proposés** (2026-12-03) : [phase-5-plan.md](phase-5-plan.md). Lots 5.1 à 5.9 et décisions P5-1 à P5-6 en attente ; aucune implémentation avant la validation définitive de la phase 4.
+
 ## Phase 6 — Économie interne
 
 Monnaie, ventes aux PNJ, sources et puits documentés, journal en partie double, tableau de bord des flux, équilibrage par données. Les échanges entre joueurs ne viennent **qu'après** les tests d'intégrité et de sécurité.
