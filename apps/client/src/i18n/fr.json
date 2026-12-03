@@ -302,5 +302,17 @@
   "sell.all-for": "Tout : {n}",
   "solins.balance": "{n} Solins",
   "action.refused.unsellable": "Le marchand n’en veut pas.",
-  "action.refused.too-rich": "Ma bourse est pleine."
+  "action.refused.too-rich": "Ma bourse est pleine.",
+  "sell.tab.sell": "Vendre",
+  "sell.tab.buy": "Acheter",
+  "buy.help": "Le marchand vend des graines et des matériaux, sans limite.",
+  "buy.offer": "{item} : {price} Solins l’un. J’ai {n} Solins.",
+  "buy.done": "Acheté : {item} ({qty}) pour {n} Solins.",
+  "buy.slot": "{price} Solins",
+  "buy.one": "Acheter 1",
+  "buy.one-for": "Acheter 1 : {n}",
+  "buy.lot": "Acheter {qty}",
+  "buy.lot-for": "{qty} : {n}",
+  "action.refused.too-poor": "Je n’ai pas assez de Solins.",
+  "action.refused.not-sold": "Le marchand n’en vend pas."
 }

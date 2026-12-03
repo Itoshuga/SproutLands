@@ -16,6 +16,7 @@ import {
   type UseRequest,
   CRATE,
   type SellRequest,
+  type BuyRequest,
 } from '@cozy/shared';
 import type { Ticker } from 'pixi.js';
 import type { Player } from '../api.ts';
@@ -129,6 +130,7 @@ export async function enterIsland(
     use: (request: UseRequest) => void;
     craft: (request: CraftRequest) => void;
     sell: (request: SellRequest) => void;
+    buy: (request: BuyRequest) => void;
     extend: (request: ExtendRequest) => void;
     chestMove: (request: ChestMoveRequest) => void;
     build: (request: BuildRequest) => void;
@@ -139,6 +141,7 @@ export async function enterIsland(
     use: () => undefined,
     craft: () => undefined,
     sell: () => undefined,
+    buy: () => undefined,
     extend: () => undefined,
     chestMove: () => undefined,
     build: () => undefined,
@@ -219,6 +222,7 @@ export async function enterIsland(
       const before = visit.latest.progress;
       visit.latest = { ...visit.latest, slots, progress, solins };
       visit.solins?.show(solins);
+      visit.sellPanel?.setSolins(solins);
       visit.journal?.show(progress.found);
       visit.skills?.show(progress);
       // An achievement reached (lot 5.6): said above the character, with the flute.
@@ -302,6 +306,7 @@ export async function enterIsland(
       for (const request of visit.actions?.unanswered() ?? []) visit.use(request);
       for (const request of visit.actions?.unansweredCrafts() ?? []) visit.craft(request);
       for (const request of visit.actions?.unansweredSales() ?? []) visit.sell(request);
+      for (const request of visit.actions?.unansweredBuys() ?? []) visit.buy(request);
       for (const request of visit.actions?.unansweredChestMoves() ?? []) visit.chestMove(request);
       for (const request of visit.actions?.unansweredBuilds() ?? []) visit.build(request);
       const extension = visit.planner?.unanswered();
@@ -323,6 +328,7 @@ export async function enterIsland(
   visit.use = (request) => session.use(request);
   visit.craft = (request) => session.craft(request);
   visit.sell = (request) => session.sell(request);
+  visit.buy = (request) => session.buy(request);
   visit.extend = (request) => session.extend(request);
   visit.chestMove = (request) => session.chestMove(request);
   visit.build = (request) => session.build(request);
@@ -481,14 +487,24 @@ export async function enterIsland(
     game.sounds,
     iconOf,
     (item) => game.content.sellPrice.get(item),
+    game.content.economy.counter,
     (crate, item, qty) => {
       if (!actions.sell(crate, item, qty, (request) => session.sell(request))) sellPanel.answered(undefined);
+    },
+    (crate, item, qty) => {
+      const solins = visit.latest.solins ?? 0;
+      if (!actions.buy(crate, item, qty, solins, (request) => session.buy(request))) sellPanel.bought(undefined);
     },
     () => {
       presence.paused = false;
     },
   );
   visit.sellPanel = sellPanel;
+  if (visit.latest.solins !== undefined) sellPanel.setSolins(visit.latest.solins);
+  actions.onBought = (request, spent) => {
+    sellPanel.bought(spent === undefined ? undefined : { item: request.item, qty: request.qty, spent });
+    if (spent !== undefined) game.sounds.play('sfx.squick.2', { bus: 'ui', vary: 40 });
+  };
   actions.onSold = (request, earned) => {
     sellPanel.answered(earned === undefined ? undefined : { item: request.item, qty: request.qty, earned });
     if (earned !== undefined) solinsHud.celebrate(earned, sellPanel.coinsFrom);
