@@ -1,0 +1,24 @@
+[
+  { "id": "cosmetic.fur.cream", "family": "fur", "value": "cream" },
+  { "id": "cosmetic.fur.peach", "family": "fur", "value": "peach", "needs": { "skill": "skill.farming", "level": 5 } },
+  { "id": "cosmetic.fur.grey", "family": "fur", "value": "grey", "needs": { "skill": "skill.mining", "level": 5 } },
+  { "id": "cosmetic.fur.cocoa", "family": "fur", "value": "cocoa", "needs": { "skill": "skill.foraging", "level": 5 } },
+  { "id": "cosmetic.collar.purple", "family": "collar", "value": "purple" },
+  { "id": "cosmetic.collar.red", "family": "collar", "value": "red" },
+  {
+    "id": "cosmetic.collar.green",
+    "family": "collar",
+    "value": "green",
+    "needs": { "collection": "collection.garden" }
+  },
+  {
+    "id": "cosmetic.collar.blue",
+    "family": "collar",
+    "value": "blue",
+    "needs": { "collection": "collection.materials" }
+  },
+  { "id": "cosmetic.hat.none", "family": "hat", "value": "none" },
+  { "id": "cosmetic.hat.straw", "family": "hat", "value": "straw", "needs": { "collection": "collection.harvest" } },
+  { "id": "cosmetic.hat.bow", "family": "hat", "value": "bow", "needs": { "letters": 2 } },
+  { "id": "cosmetic.hat.flower", "family": "hat", "value": "flower", "needs": { "collection": "collection.nature" } }
+]

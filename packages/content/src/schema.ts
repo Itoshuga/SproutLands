@@ -19,6 +19,7 @@ export const SkillId = id('skill');
 export const CollectionId = id('collection');
 export const QuestId = id('quest');
 export const AchievementId = id('achievement');
+export const CosmeticId = id('cosmetic');
 /** Atlas frame id from the asset manifest, e.g. "icons.crops/carrot" or "crops/carrot.stage0". */
 export const SpriteRef = z.string().regex(new RegExp(`^${SLUG}/${SLUG}(/\\d+)?$`), 'must be an atlas frame id');
 /** Atlas animation prefix whose four directions exist, e.g. "character.player/till". */
@@ -331,15 +332,26 @@ export const Quest = z.strictObject({
   reward: z.array(Stack).min(1).max(4),
 });
 
+/** What an achievement or a cosmetic needs: read from the progression the server keeps. */
+const Needs = z.union([
+  z.strictObject({ skill: SkillId, level: positiveInt }),
+  z.strictObject({ found: positiveInt }),
+  z.strictObject({ collection: CollectionId }),
+  z.strictObject({ letters: positiveInt }),
+]);
+
 /** An achievement (lot 5.6): read from the progression, it gives a free title. */
-export const Achievement = z.strictObject({
-  id: AchievementId,
-  needs: z.union([
-    z.strictObject({ skill: SkillId, level: positiveInt }),
-    z.strictObject({ found: positiveInt }),
-    z.strictObject({ collection: CollectionId }),
-    z.strictObject({ letters: positiveInt }),
-  ]),
+export const Achievement = z.strictObject({ id: AchievementId, needs: Needs });
+
+/**
+ * A free cosmetic of the wardrobe (lot 5.8b): a value of a look family, worn from the start (no needs) or
+ * earned by playing. Never sold here: paid looks will be entitlements apart (CLAUDE.md §7).
+ */
+export const Cosmetic = z.strictObject({
+  id: CosmeticId,
+  family: z.enum(['fur', 'collar', 'hat']),
+  value: z.string().regex(/^[a-z]+$/),
+  needs: Needs.optional(),
 });
 
 /** The common clock (lot 5.7, P5-4): real time in a game day, between 6 minutes and 4 hours. */
@@ -374,6 +386,8 @@ export const RawContent = z.strictObject({
   quests: z.array(Quest),
   /** Achievements and their titles (lot 5.6), in order. */
   achievements: z.array(Achievement),
+  /** The free cosmetics of the wardrobe (lot 5.8b), in the order it shows them. */
+  cosmetics: z.array(Cosmetic),
   /** The common clock (lot 5.7). */
   clock: Clock,
 });
@@ -397,3 +411,4 @@ export type Skill = z.infer<typeof Skill>;
 export type CollectionPage = z.infer<typeof CollectionPage>;
 export type Quest = z.infer<typeof Quest>;
 export type Achievement = z.infer<typeof Achievement>;
+export type Cosmetic = z.infer<typeof Cosmetic>;

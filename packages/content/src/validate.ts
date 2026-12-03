@@ -1,6 +1,9 @@
 // Validates raw content: shapes (Zod), then the rules a schema cannot express (unique ids, references
 // between files, crop stages, stack sizes, translations). Every problem is reported, not just the first.
 import {
+  DEFAULT_LOOK,
+  LOOK_FAMILIES,
+  LOOK_VALUES,
   createIslandDocument,
   extendIsland,
   extensionRefusal,
@@ -25,6 +28,7 @@ import {
   type CollectionPage,
   type Quest,
   type Achievement,
+  type Cosmetic,
   type Skill,
   type Stack,
   type Station,
@@ -55,6 +59,8 @@ export interface Content {
   readonly quests: ReadonlyMap<string, Quest>;
   /** Achievements and their titles (lot 5.6), in order. */
   readonly achievements: ReadonlyMap<string, Achievement>;
+  /** The free cosmetics of the wardrobe (lot 5.8b), in order. */
+  readonly cosmetics: ReadonlyMap<string, Cosmetic>;
   /** The common clock (lot 5.7). */
   readonly clock: { readonly dayMs: number };
 }
@@ -96,6 +102,7 @@ export function validateContent(raw: unknown, locale: Readonly<Record<string, st
   const collections = index(data.collections);
   const quests = index(data.quests);
   const achievements = index(data.achievements);
+  const cosmetics = index(data.cosmetics);
   const extensions = index(data.extensions);
 
   // Module templates: terrain text first, then the joining rules on the island they would create.
@@ -311,7 +318,8 @@ export function validateContent(raw: unknown, locale: Readonly<Record<string, st
 
   // An achievement can be reached: a level its skill has, a page, no more letters or finds than exist.
   const findable = new Set([...items.keys()]).size;
-  for (const a of data.achievements) {
+  for (const a of [...data.achievements, ...data.cosmetics]) {
+    if (!a.needs) continue;
     const needs = a.needs;
     if ('skill' in needs) {
       const skill = data.skills.find((s) => s.id === needs.skill);
@@ -323,6 +331,19 @@ export function validateContent(raw: unknown, locale: Readonly<Record<string, st
       if (needs.letters > data.quests.length) issues.push(`${a.id}: only ${data.quests.length} letters exist`);
     } else if (needs.found > findable) issues.push(`${a.id}: only ${findable} items can be found`);
   }
+
+  // The wardrobe: every value the game draws, each once, and the first of each family worn from the start.
+  const worn = new Set<string>();
+  for (const c of data.cosmetics) {
+    const values: readonly string[] = LOOK_VALUES[c.family];
+    if (!values.includes(c.value)) issues.push(`${c.id}: the game draws no ${c.family} ${c.value}`);
+    if (worn.has(`${c.family}.${c.value}`)) issues.push(`${c.id}: ${c.family} ${c.value} is already in the wardrobe`);
+    worn.add(`${c.family}.${c.value}`);
+    if (c.value === DEFAULT_LOOK[c.family] && c.needs) issues.push(`${c.id}: the first ${c.family} needs nothing`);
+  }
+  for (const family of LOOK_FAMILIES)
+    for (const value of LOOK_VALUES[family])
+      if (!worn.has(`${family}.${value}`)) issues.push(`the wardrobe lacks ${family} ${value}`);
 
   // The collection: each page holds items of the content, and an item lies on one page only.
   const onPage = new Map<string, string>();
@@ -344,6 +365,7 @@ export function validateContent(raw: unknown, locale: Readonly<Record<string, st
     ...collections.keys(),
     ...quests.keys(),
     ...achievements.keys(),
+    ...cosmetics.keys(),
   ];
   for (const id of named) if (!locale[nameKey(id)]) issues.push(`${id}: missing translation ${nameKey(id)}`);
   // A letter also has its text, an achievement its title.
@@ -377,6 +399,7 @@ export function validateContent(raw: unknown, locale: Readonly<Record<string, st
             collections,
             quests,
             achievements,
+            cosmetics,
             clock: data.clock,
           }
         : null,

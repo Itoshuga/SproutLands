@@ -104,5 +104,17 @@
   "achievement.letters.name": "Courrier fidèle",
   "achievement.letters.title": "Plume fidèle",
   "achievement.all-letters.name": "Toutes les lettres",
-  "achievement.all-letters.title": "Lettres d’or"
+  "achievement.all-letters.title": "Lettres d’or",
+  "cosmetic.fur.cream.name": "Pelage crème",
+  "cosmetic.fur.peach.name": "Pelage pêche",
+  "cosmetic.fur.grey.name": "Pelage gris perle",
+  "cosmetic.fur.cocoa.name": "Pelage cacao",
+  "cosmetic.collar.purple.name": "Collier lilas",
+  "cosmetic.collar.red.name": "Collier framboise",
+  "cosmetic.collar.green.name": "Collier feuille",
+  "cosmetic.collar.blue.name": "Collier lagon",
+  "cosmetic.hat.none.name": "Tête nue",
+  "cosmetic.hat.straw.name": "Chapeau de paille",
+  "cosmetic.hat.bow.name": "Noeud de ruban",
+  "cosmetic.hat.flower.name": "Fleur des champs"
 }
