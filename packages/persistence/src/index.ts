@@ -73,4 +73,4 @@ export {
   setMemberRole,
   type VisitableIsland,
 } from './access.ts';
-export { auditLedger, systemFlows, writeLedger } from './ledger.ts';
+export { auditLedger, type EconomyDay, type EconomyPrice, economyReport, systemFlows, writeLedger } from './ledger.ts';

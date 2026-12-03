@@ -79,3 +79,79 @@ export async function systemFlows(db: Db): Promise<{ code: string; solins: numbe
     SELECT system_code, balance FROM currency_accounts WHERE owner_kind = 'system' ORDER BY system_code`.execute(db);
   return rows.map((r) => ({ code: r.system_code, solins: -Number(r.balance) }));
 }
+
+/** One day of the economy (lot 6.6), aggregated: no character, no island, nothing personal. */
+export interface EconomyDay {
+  /** The day, UTC, as YYYY-MM-DD. */
+  readonly day: string;
+  /** Solins created by the sources, removed by the sinks, that day. */
+  readonly created: number;
+  readonly removed: number;
+  /** Solins held by all characters at the end of the day. */
+  readonly supply: number;
+  /** Each system account's flow that day: what it created (positive) or removed (negative). */
+  readonly accounts: Readonly<Record<string, number>>;
+}
+
+/** The price paid for an item over a day (lot 6.6): sales at the crate and purchases at the counter. */
+export interface EconomyPrice {
+  readonly day: string;
+  readonly kind: string;
+  readonly item: string;
+  readonly qty: number;
+  /** Mean price of one, weighted by quantity. */
+  readonly price: number;
+}
+
+/**
+ * The flows of the register by day (lot 6.6), for the internal dashboard: read from the system accounts'
+ * lines only, so that they always add up to the register (a source's line is the opposite of what it gave).
+ */
+export async function economyReport(
+  db: Db,
+  days = 30,
+): Promise<{ days: EconomyDay[]; prices: EconomyPrice[]; supply: number }> {
+  const flows = await sql<{ day: string; code: string; delta: string }>`
+    SELECT to_char(date_trunc('day', e.occurred_at AT TIME ZONE 'UTC'), 'YYYY-MM-DD') AS day,
+           a.system_code AS code, sum(l.delta)::text AS delta
+    FROM ledger_lines l
+    JOIN ledger_entries e ON e.id = l.entry_id
+    JOIN currency_accounts a ON a.id = l.account_id
+    WHERE a.owner_kind = 'system'
+    GROUP BY 1, 2 ORDER BY 1, 2`.execute(db);
+  const byDay = new Map<string, { created: number; removed: number; accounts: Record<string, number> }>();
+  for (const row of flows.rows) {
+    const gave = -Number(row.delta); // a source's line is negative: it gave that much
+    const day = byDay.get(row.day) ?? { created: 0, removed: 0, accounts: {} };
+    if (gave > 0) day.created += gave;
+    else day.removed += -gave;
+    day.accounts[row.code] = gave;
+    byDay.set(row.day, day);
+  }
+  let supply = 0;
+  const all = [...byDay.entries()].map(([day, d]) => {
+    supply += d.created - d.removed;
+    return { day, ...d, supply };
+  });
+  const recent = all.slice(-days);
+  const since = recent[0]?.day ?? '9999-12-31';
+  const prices = await sql<{ day: string; kind: string; item: string; qty: string; value: string }>`
+    SELECT to_char(date_trunc('day', occurred_at AT TIME ZONE 'UTC'), 'YYYY-MM-DD') AS day, kind,
+           details->>'item' AS item, sum((details->>'qty')::bigint)::text AS qty,
+           sum((details->>'qty')::bigint * (details->>'price')::numeric)::text AS value
+    FROM ledger_entries
+    WHERE kind IN ('sale', 'purchase') AND details ? 'item'
+      AND occurred_at >= ${since}::date
+    GROUP BY 1, 2, 3 ORDER BY 1, 2, 3`.execute(db);
+  return {
+    days: recent,
+    prices: prices.rows.map((r) => ({
+      day: r.day,
+      kind: r.kind,
+      item: r.item,
+      qty: Number(r.qty),
+      price: Math.round((Number(r.value) / Number(r.qty)) * 100) / 100,
+    })),
+    supply,
+  };
+}

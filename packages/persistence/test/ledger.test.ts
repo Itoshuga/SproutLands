@@ -8,6 +8,7 @@ import {
   acquireIslandLease,
   auditLedger,
   checkpoint,
+  economyReport,
   createPlayer,
   type Db,
   loadInventory,
@@ -59,6 +60,13 @@ describe.skipIf(!DATABASE_URL)('the register of the Solins on PostgreSQL', () =>
         occurredAt: new Date(),
       });
     return { p, save, entry };
+  }
+
+  /** The Solins every character holds, by their accounts (the audit checks they match their documents). */
+  async function heldByCharacters(): Promise<number> {
+    const { rows } = await sql<{ n: string | null }>`
+      SELECT sum(balance)::text AS n FROM currency_accounts WHERE owner_kind = 'character'`.execute(db);
+    return Number(rows[0]?.n ?? 0);
   }
 
   it('writes an entry with the balance, none when the save fails, and once when it is saved again', async () => {
@@ -117,5 +125,44 @@ describe.skipIf(!DATABASE_URL)('the register of the Solins on PostgreSQL', () =>
     await sql`UPDATE character_state SET inventory = '{"solins": 12}' WHERE character_id = ${p.characterId}`.execute(
       db,
     );
+  });
+
+  it('reports the flows by day exactly as the register holds them (lot 6.6)', async () => {
+    const { p: noaPlayer, save } = await seated('Noa');
+    const { p: other, save: saveOther } = await seated('Ode');
+    const traded = (
+      who: string,
+      key: string,
+      delta: number,
+      system: string,
+      details: Record<string, unknown>,
+    ): LedgerEntry =>
+      characterEntry({
+        key,
+        kind: delta > 0 ? 'sale' : 'purchase',
+        character: who,
+        system,
+        delta,
+        details,
+        occurredAt: new Date(),
+      });
+    const noa = noaPlayer.characterId;
+    await save(30, [traded(noa, 'r-noa-1', 30, 'source.merchant', { item: 'item.wheat', qty: 5, price: 6 })]);
+    await saveOther(2, [
+      traded(other.characterId, 'r-ode-1', 10, 'source.merchant', { item: 'item.wheat', qty: 1, price: 10 }),
+      traded(other.characterId, 'r-ode-2', -8, 'sink.merchant', { item: 'item.log', qty: 1, price: 8 }),
+    ]);
+    const report = await economyReport(db);
+    const flows = await systemFlows(db);
+    // Every system account's flows over the days add up to its balance; the supply to what characters hold.
+    for (const { code, solins } of flows)
+      expect(report.days.reduce((n, d) => n + (d.accounts[code] ?? 0), 0)).toBe(solins);
+    expect(report.supply).toBe(await heldByCharacters());
+    expect(report.days.at(-1)?.supply).toBe(report.supply);
+    const today = report.days.at(-1)?.day ?? '';
+    expect(report.prices.filter((p) => p.day === today && p.kind === 'sale' && p.item === 'item.wheat')).toEqual([
+      { day: today, kind: 'sale', item: 'item.wheat', qty: 6, price: 6.67 },
+    ]);
+    expect(await auditLedger(db)).toEqual([]);
   });
 });
