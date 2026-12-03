@@ -8,7 +8,7 @@ import type { ClaimOutcome } from './quests.ts';
 import type { ChestMoveRequest, ChestOutcome } from './rules/chest.ts';
 import type { IslandRole } from './permissions.ts';
 import type { CraftOutcome, CraftRequest } from './rules/craft.ts';
-import type { SellOutcome } from './rules/sell.ts';
+import type { BuyOutcome, SellOutcome } from './rules/sell.ts';
 import type { BuildOutcome, BuildRequest } from './rules/build.ts';
 import type { ExtendOutcome, ExtendRequest } from './rules/extend.ts';
 import type { IslandDocument } from './island/document.ts';
@@ -83,6 +83,7 @@ export type RequestOutcome =
   | BuildOutcome
   | ClaimOutcome
   | SellOutcome
+  | BuyOutcome
   | 'moved'
   | 'too-fast'
   | 'not-allowed';

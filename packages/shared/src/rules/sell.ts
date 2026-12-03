@@ -4,7 +4,7 @@
 // its outcome with the character). Selling touches only the seller's bag and balance, never the island:
 // it needs no permission. The tools are never taken (content: unsellable), so none can be lost for good.
 import type { IslandDocument } from '../island/document.ts';
-import { type CharacterDocument, countItem, removeItem, type Slot } from '../inventory.ts';
+import { addItem, type CharacterDocument, countItem, removeItem, roomFor, type Slot } from '../inventory.ts';
 import { balanceAfter } from '../ledger.ts';
 import type { Body } from '../movement.ts';
 import { withinReachOf } from './craft.ts';
@@ -76,3 +76,43 @@ export function parseSellRequest(value: unknown): SellRequest | null {
 
 /** Client → server: a sale. */
 export const SELL_MESSAGE = 'sell';
+
+/**
+ * Buying at the merchant's crate (lot 6.4, H-37): what the counter of the content sells, delivered into the
+ * bag at once, paid in Solins in the same step; refused whole, debiting nothing, without enough Solins or room.
+ * Stock is unlimited and prices fixed: no offer of the day, nothing that pushes to come back.
+ */
+export type BuyRequest = SellRequest;
+export type BuyOutcome = 'bought' | 'invalid' | 'out-of-reach' | 'not-sold' | 'too-poor' | 'inventory-full';
+
+export interface BuyContext extends Omit<SellContext, 'price'> {
+  /** What the counter asks for one of an item; undefined for what it does not sell. */
+  readonly cost: (item: string) => number | undefined;
+}
+
+export interface BuyResult {
+  readonly outcome: BuyOutcome;
+  readonly slots?: Slot[];
+  readonly spent?: number;
+  readonly solins?: number;
+}
+
+export function buy(context: BuyContext, request: BuyRequest): BuyResult {
+  const { island, character, body, catalog } = context;
+  const crate = island.objects.find((thing) => thing.id === request.crate);
+  if (!crate || crate.def !== CRATE) return { outcome: 'invalid' };
+  if (!(Number.isInteger(request.qty) && request.qty > 0 && request.qty <= MAX_SALE)) return { outcome: 'invalid' };
+  const cost = context.cost(request.item);
+  if (cost === undefined) return { outcome: 'not-sold' };
+  if (!withinReachOf(body, crate, catalog)) return { outcome: 'out-of-reach' };
+  const spent = cost * request.qty;
+  const solins = balanceAfter(character.solins ?? 0, -spent);
+  if (solins === undefined) return { outcome: 'too-poor' };
+  const size = catalog.stackSize(request.item) ?? 1;
+  if (roomFor(character.slots, request.item, size) < request.qty) return { outcome: 'inventory-full' };
+  const { slots } = addItem(character.slots, request.item, request.qty, size);
+  return { outcome: 'bought', slots, spent, solins };
+}
+
+/** Client → server: a purchase (same shape as a sale). */
+export const BUY_MESSAGE = 'buy';

@@ -307,6 +307,12 @@ export {
   MAX_SOLINS,
 } from './ledger.ts';
 export {
+  buy,
+  BUY_MESSAGE,
+  type BuyContext,
+  type BuyOutcome,
+  type BuyRequest,
+  type BuyResult,
   CRATE,
   MAX_SALE,
   parseSellRequest,
