@@ -281,3 +281,19 @@ export {
   parseClaimRequest,
   type QuestRule,
 } from './quests.ts';
+export {
+  type CosmeticRule,
+  decodeLook,
+  DEFAULT_LOOK,
+  encodeLook,
+  isDefaultLook,
+  isLook,
+  type Look,
+  LOOK_FAMILIES,
+  LOOK_MESSAGE,
+  LOOK_VALUES,
+  type LookFamily,
+  mayWear,
+  parseLookRequest,
+  wornLook,
+} from './looks.ts';

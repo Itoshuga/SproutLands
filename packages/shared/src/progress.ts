@@ -2,6 +2,7 @@
 // Pure: the server alone applies it, from the actions it applied itself (never from what a client declares),
 // in the same step that records the request, so that an action sent again never counts twice. The skills
 // and what feeds them are content (skills.json); a skill's level is read from its experience.
+import { isLook, type Look } from './looks.ts';
 
 /** What happened that may give experience: an outcome the server applied, and what it was applied to. */
 export interface ProgressEvent {
@@ -61,6 +62,8 @@ export interface Progress {
   readonly quests?: QuestState | undefined;
   /** The achievement whose title the character wears (lot 5.6); none when absent. */
   readonly title?: string | undefined;
+  /** The look the character chose in the wardrobe (lot 5.8b); the first look when absent. */
+  readonly look?: Look | undefined;
 }
 
 /** Where a character stands in the quests: those done (reward received), and the count of each open one. */
@@ -138,6 +141,7 @@ export function validateProgress(progress: Progress): string[] {
       if (!(Number.isSafeInteger(xp) && xp >= 0)) problems.push(`invalid experience in ${skill}`);
   if (progress.title !== undefined && (typeof progress.title !== 'string' || progress.title.length > 80))
     problems.push('invalid title');
+  if (progress.look !== undefined && !isLook(progress.look)) problems.push('invalid look');
   if (progress.quests !== undefined) {
     const q = progress.quests;
     if (
