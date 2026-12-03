@@ -39,6 +39,7 @@ import {
   type CharacterAction,
   collectDrops,
   type Collector,
+  type DropSpring,
   type GroundDrop,
   type Pickup,
   extend,
@@ -132,9 +133,9 @@ export interface ActionReport {
   /** What the action gave the character, and what it took (a seed sown). */
   readonly gained?: readonly Stack[];
   readonly spent?: readonly Stack[];
-  /** What fell to the ground (lot 4.9), where it springs from, and the side a felled tree fell to. */
+  /** What fell to the ground (lot 4.9), where and when each thing springs from, the side a tree fell to. */
   readonly dropped?: readonly GroundDrop[];
-  readonly from?: { readonly x: number; readonly y: number };
+  readonly springs?: Readonly<Record<string, DropSpring>>;
   readonly fell?: -1 | 1;
 }
 
@@ -461,7 +462,7 @@ export class IslandCore {
       ...(result.island && result.target ? { changed: result.target } : {}),
       ...(result.gained ? { gained: result.gained } : {}),
       ...(result.dropped && result.dropped.length > 0 ? { dropped: result.dropped } : {}),
-      ...(result.from ? { from: result.from } : {}),
+      ...(result.springs ? { springs: result.springs } : {}),
       ...(result.fell ? { fell: result.fell } : {}),
       ...((outcome === 'planted' || outcome === 'placed') && held ? { spent: [{ item: held.item, qty: 1 }] } : {}),
     };
@@ -774,19 +775,20 @@ export class IslandCore {
   }
 
   /**
-   * Resources whose time has come grow back (server time, whatever happened while the island was
-   * unloaded). A blocking one waits while a character stands where it would reappear.
+   * Resources whose time has come grow back, and fruit trees bear again (server time, whatever happened while
+   * the island was unloaded). A blocking one waits while a character stands where it would reappear.
+   * Returns the resources changed.
    */
   regrow(now = this.#clock()): string[] {
-    const { island, regrown } = regrowResources(this.#document, now, (thing) => {
+    const { island, regrown, fruited } = regrowResources(this.#document, now, (thing) => {
       const rule = this.catalog.placement(thing.def);
       if (!rule?.blocking) return true;
       const tiles = footprintTiles(thing, rule);
       const blocked: CollisionMap = { isBlocked: (tx, ty) => tiles.some((t) => t.x === tx && t.y === ty) };
       return ![...this.players.values()].some((p) => collides(blocked, p.x, p.y));
     });
-    if (regrown.length > 0) this.#setDocument(island);
-    return regrown;
+    if (regrown.length > 0 || fruited.length > 0) this.#setDocument(island);
+    return [...regrown, ...fruited];
   }
 
   /** Marks the island as changed. */

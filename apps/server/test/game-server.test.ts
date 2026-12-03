@@ -310,13 +310,19 @@ describe.skipIf(!DATABASE_URL)('game server on PostgreSQL', () => {
     type Drop = { item: string; qty: number; x: number; y: number; ox: number; oy: number; delay: number };
     const state = room.state as {
       players?: Map<string, { x: number; y: number }>;
-      resources?: Map<string, { def: string; x: number; y: number; present: boolean; fall: number }>;
+      resources?: Map<string, { def: string; x: number; y: number; present: boolean; fall: number; fruit: boolean }>;
       drops?: Map<string, Drop>;
       dropsVersion?: number;
     };
     await until('the starting inventory', () => inventories.length === 1);
     await until('the resources', () => (state.resources?.size ?? 0) > 0);
     expect(state.drops?.size).toBe(0);
+    // Everyone sees which trees bear their fruit (lot 4.10): the fruit trees, not the oaks.
+    const views = [...(state.resources?.values() ?? [])];
+    expect(views.filter((r) => r.fruit).map((r) => r.def)).toEqual(
+      views.filter((r) => r.def === 'resource.tree.apple' || r.def === 'resource.tree.pear').map((r) => r.def),
+    );
+    expect(views.some((r) => r.fruit)).toBe(true);
     // The ground's version moves with what lies there, and only then (clients look through it only then).
     expect(state.dropsVersion).toBe(0);
     const me = () => state.players?.get(room.sessionId);

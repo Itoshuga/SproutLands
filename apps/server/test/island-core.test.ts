@@ -679,6 +679,42 @@ describe.skipIf(!DATABASE_URL)('island room core on PostgreSQL', () => {
       await core.close();
     });
 
+    it('shakes the apple tree fruit to the ground at the first axe hit; it bears again later, saved (lot 4.10)', async () => {
+      const zoe = await newPlayer('Zoé');
+      let now = T0;
+      let core = await IslandCore.open(db, zoe.islandId, { ...options('room'), clock: () => now, random: () => 0.5 });
+      await core.join(zoe.characterId, 'Zoé');
+      const apple = core.document.resources.find((r) => r.def === 'resource.tree.apple');
+      const fruit = core.catalog.harvest('resource.tree.apple')?.fruit;
+      if (!apple || !fruit) throw new Error('no apple tree');
+      standOn(core, zoe.characterId, apple.x, apple.y + 1);
+      const axe = (core.slotsOf(zoe.characterId) ?? []).findIndex((s) => s?.item === 'item.axe');
+      now += 1_000;
+      const shaken = core.act(zoe.characterId, request(apple.x, apple.y, axe));
+      expect(shaken.outcome).toBe('hit');
+      expect(shaken.dropped?.map((d) => d.item)).toEqual(fruit.at.map(() => 'item.apple'));
+      for (const drop of shaken.dropped ?? []) expect(shaken.springs?.[drop.id]?.afterMs).toBe(0);
+      const fruitAt = now + fruit.regrowMs;
+      expect(core.document.resources.find((r) => r.id === apple.id)).toMatchObject({ hits: 1, fruitAt });
+      // Nothing left to shake: the next hit only hits.
+      now += 1_000;
+      const again = core.act(zoe.characterId, request(apple.x, apple.y, axe));
+      expect([again.outcome, again.dropped]).toEqual(['hit', undefined]);
+      now += 2_000;
+      pickUpAll(core, zoe.characterId, now);
+      expect(countItem(core.slotsOf(zoe.characterId) ?? [], 'item.apple')).toBe(fruit.at.length);
+      await core.close();
+      // Saved: reopened, the tree still owes its fruit, and bears it again at its time, not before.
+      core = await IslandCore.open(db, zoe.islandId, { ...options('room-2'), clock: () => now });
+      expect(core.document.resources.find((r) => r.id === apple.id)?.fruitAt).toBe(fruitAt);
+      now = fruitAt - 1;
+      expect(core.regrow()).toEqual([]);
+      now = fruitAt;
+      expect(core.regrow()).toEqual([apple.id]);
+      expect(core.document.resources.find((r) => r.id === apple.id)?.fruitAt).toBeUndefined();
+      await core.close();
+    });
+
     describe('things on the ground (lot 4.9)', () => {
       /** Felled from its right with the axe in the slots: the oak at (7, 5) falls left, its logs on its left. */
       const fellOak = (core: IslandCore, characterId: string, clock: { now: number }): void => {

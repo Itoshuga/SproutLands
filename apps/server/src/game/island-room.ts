@@ -43,11 +43,12 @@ import {
   parseUseRequest,
   type ResourceThing,
   type SoilTile,
-  TREE_FALL_MS,
   withinReachOf,
   USE_MESSAGE,
   RESULT_MESSAGE,
   type ResultMessage,
+  bearsFruit,
+  type DropSpring,
 } from '@cozy/shared';
 import type { Content } from '@cozy/content';
 import type { IslandRoomMetrics } from '@cozy/telemetry';
@@ -154,16 +155,25 @@ function mirror(view: PlayerView, player: PresentPlayer): void {
   view.acts = player.acts % 65536;
 }
 /**
- * What every client sees of a natural resource: where, how damaged, and whether it stands right now; and,
- * once felled, the side it fell to (−1 left, 1 right, 0 none: lot 4.9), so that everyone sees it fall.
+ * What every client sees of a natural resource: where, how damaged, and whether it stands right now; once
+ * felled, the side it fell to (−1 left, 1 right, 0 none: lot 4.9), so that everyone sees it fall; and
+ * whether a fruit tree bears its fruit (lot 4.10), so that everyone sees it shaken off and growing back.
  */
 const ResourceState = schema(
-  { def: t.string(), x: t.int16(), y: t.int16(), hits: t.uint8(), present: t.boolean(), fall: t.int8() },
+  {
+    def: t.string(),
+    x: t.int16(),
+    y: t.int16(),
+    hits: t.uint8(),
+    present: t.boolean(),
+    fall: t.int8(),
+    fruit: t.boolean(),
+  },
   'ResourceState',
 );
 type ResourceView = InstanceType<typeof ResourceState>;
 
-function mirrorResource(view: ResourceView, thing: ResourceThing, fell?: -1 | 1): void {
+function mirrorResource(view: ResourceView, thing: ResourceThing, fruit: boolean, fell?: -1 | 1): void {
   view.def = thing.def;
   view.x = thing.x;
   view.y = thing.y;
@@ -171,6 +181,7 @@ function mirrorResource(view: ResourceView, thing: ResourceThing, fell?: -1 | 1)
   view.present = isPresent(thing);
   const fall = view.present ? 0 : (fell ?? view.fall ?? 0);
   if (view.fall !== fall) view.fall = fall;
+  if (view.fruit !== fruit) view.fruit = fruit;
 }
 
 /**
@@ -185,16 +196,16 @@ const DropState = schema(
 type DropView = InstanceType<typeof DropState>;
 type DropViews = MapSchema<DropView>;
 
-function dropView(drop: GroundDrop, from?: { x: number; y: number }, delay = 0): DropView {
+function dropView(drop: GroundDrop, spring?: DropSpring): DropView {
   const view = new DropState();
   Object.assign(view, {
     item: drop.item,
     qty: drop.qty,
     x: drop.x,
     y: drop.y,
-    ox: from?.x ?? drop.x,
-    oy: from?.y ?? drop.y,
-    delay,
+    ox: spring?.x ?? drop.x,
+    oy: spring?.y ?? drop.y,
+    delay: spring?.afterMs ?? 0,
   });
   return view;
 }
@@ -306,6 +317,7 @@ export function islandRoomClass(deps: IslandRoomDependencies, registry: RoomRegi
       (this.state as { farmVersion: number }).farmVersion = 0; // a schema number starts undefined
       (this.state as { dropsVersion: number }).dropsVersion = 0;
       const core = this.#core;
+      const clock = deps.clock ?? Date.now;
       const resources = (this.state as { resources: Resources }).resources;
       const syncResource = (id: string, fell?: -1 | 1): void => {
         const thing = core.document.resources.find((r) => r.id === id);
@@ -314,7 +326,7 @@ export function islandRoomClass(deps: IslandRoomDependencies, registry: RoomRegi
           return;
         }
         const view = resources.get(id) ?? new ResourceState();
-        mirrorResource(view, thing, fell);
+        mirrorResource(view, thing, bearsFruit(thing, core.catalog.harvest(thing.def), clock()), fell);
         if (!resources.has(id)) resources.set(id, view);
       };
       const dropViews = (this.state as { drops: DropViews }).drops;
@@ -458,8 +470,7 @@ export function islandRoomClass(deps: IslandRoomDependencies, registry: RoomRegi
         const report = core.act(auth.characterId, request);
         if (report.outcome === 'too-fast') deps.metrics.rejectedMessages.inc();
         if (report.changed) syncResource(report.changed, report.fell);
-        const delay = report.fell ? TREE_FALL_MS : 0;
-        for (const drop of report.dropped ?? []) dropViews.set(drop.id, dropView(drop, report.from, delay));
+        for (const drop of report.dropped ?? []) dropViews.set(drop.id, dropView(drop, report.springs?.[drop.id]));
         if (report.dropped?.length) dropsChanged();
         if (report.outcome !== 'nothing' && report.outcome !== 'too-fast') syncFarm();
         if (report.outcome === 'placed' || report.outcome === 'removed') syncObjects();
