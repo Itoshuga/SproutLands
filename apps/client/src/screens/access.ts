@@ -290,7 +290,8 @@ export function accessMenu(game: Game, islandId: string, me: () => Membership, c
           ]
         : []),
       { label: t('access.members'), action: () => members() },
-      { label: t('access.register'), action: () => register() },
+      // The register is the members' (H-21): a visitor is not shown it.
+      ...(me().role === 'visitor' ? [] : [{ label: t('access.register'), action: () => register() }]),
       { label: t('access.close'), action: close },
     ],
   });

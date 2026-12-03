@@ -152,10 +152,14 @@ export function createAccessRoutes(deps: AccessRoutesDependencies): (request: Re
     return changed ? jsonResponse(200, next) : jsonResponse(409, { error: 'changed' });
   }
 
-  /** The register of the island's extensions (lot 4.7): what the island cost, and who paid, for every member. */
+  /**
+   * The register of the island's extensions (lot 4.7): what the island cost, and who paid, for its members
+   * only; a visitor does not read what the members spent (H-21, owner's decision of 2026-12-03).
+   */
   async function extensions(request: Request, islandId: string, id: string | undefined): Promise<Response> {
     const who = await caller(request, islandId);
     if (who instanceof Response) return who;
+    if (who.role === 'visitor') return jsonResponse(403, { error: 'members_only' });
     if (request.method !== 'GET' || id) return jsonResponse(405, { error: 'method_not_allowed' });
     const records = await listExtensionRecords(db, islandId);
     return jsonResponse(200, {

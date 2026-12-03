@@ -336,7 +336,7 @@ describe.skipIf(!DATABASE_URL)('server application on PostgreSQL', () => {
       ['Nina', 'member', 11],
     ]);
 
-    // The register of extensions: every member reads who paid what, nobody else does.
+    // The register of extensions: every member reads who paid what, nobody else does, not even a visitor.
     const register = `/api/islands/${owner.islandId}/extensions`;
     await db
       .insertInto('island_modules')
@@ -362,6 +362,14 @@ describe.skipIf(!DATABASE_URL)('server application on PostgreSQL', () => {
       }),
     ]);
     expect((await send('GET', register, stranger.cookie)).status).toBe(403);
+    const guest = await create('guest-47@example.com', 'Lina');
+    const { code } = (await (
+      await send('POST', `/api/islands/${owner.islandId}/invites`, owner.cookie, { role: 'visitor' })
+    ).json()) as { code: string };
+    expect((await post('/api/invites/redeem', guest.cookie, { code })).status).toBe(200);
+    const visiting = await send('GET', register, guest.cookie);
+    expect([visiting.status, await visiting.json()]).toEqual([403, { error: 'members_only' }]);
+    expect((await send('DELETE', `${members}/${await idOf('Lina')}`, owner.cookie)).status).toBe(200);
     expect((await fetch(`${base}${register}`)).status).toBe(401);
     expect((await send('POST', register, owner.cookie, {})).status).toBe(405);
 
