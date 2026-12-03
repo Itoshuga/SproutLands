@@ -57,6 +57,11 @@ import {
   type AchievementRule,
   isAchieved,
   type TitleRequest,
+  type CosmeticRule,
+  type Look,
+  mayWear,
+  wornLook,
+  LOOK_FAMILIES,
   advanceQuests,
   claimQuest,
   type ClaimRequest,
@@ -180,6 +185,8 @@ export interface PresentPlayer {
   acts: number;
   /** The achievement whose title the character wears (lot 5.6), seen by everyone. */
   title: string | undefined;
+  /** The look the character wears (lot 5.8b), seen by everyone. */
+  look: Look;
 }
 
 /** What became of a movement input. */
@@ -217,6 +224,8 @@ export class IslandCore {
   readonly #quests: readonly QuestRule[];
   /** Achievements and their titles (lot 5.6). */
   readonly #achievements: readonly AchievementRule[];
+  /** The free cosmetics of the wardrobe (lot 5.8b). */
+  readonly #cosmetics: readonly CosmeticRule[];
   #document: IslandDocument;
   #collisions: CollisionMap;
   readonly #clock: () => number;
@@ -259,6 +268,7 @@ export class IslandCore {
     this.#pages = [...options.content.collections.values()];
     this.#quests = [...options.content.quests.values()];
     this.#achievements = [...options.content.achievements.values()];
+    this.#cosmetics = [...options.content.cosmetics.values()];
     this.#collisions = collisionsOf(document, this.catalog);
     this.#clock = options.clock ?? Date.now;
     this.#nextRestorePointAt = this.#clock() + (options.restorePointMs ?? RESTORE_POINT_MS);
@@ -392,6 +402,7 @@ export class IslandCore {
       act: undefined,
       acts: 0,
       title: this.#wornTitle(this.#sessions.get(characterId)?.character.progress),
+      look: this.#wornLook(this.#sessions.get(characterId)?.character.progress),
     };
     this.players.set(characterId, player);
     this.#budgets.set(characterId, { tokens: MOVEMENT.burstSteps, refilledAt: undefined });
@@ -643,6 +654,29 @@ export class IslandCore {
     session.character = { ...session.character, progress: title ? { ...rest, title } : rest };
     session.dirty = true;
     player.title = title;
+    return true;
+  }
+
+  /** The look a character wears: each part it chose and may still wear (lot 5.8b). */
+  #wornLook(progress: CharacterDocument['progress'] | undefined): Look {
+    return wornLook(progress ?? { xp: {}, found: [] }, this.#cosmetics, this.#skills, this.#pages);
+  }
+
+  /**
+   * Wears a look whose every part the character may wear (lot 5.8b). Saved with the character; true when it
+   * changed (everyone then sees it). A look changes only pixels: nothing else reads it.
+   */
+  setLook(characterId: string, look: Look): boolean {
+    const session = this.#sessions.get(characterId);
+    const player = this.players.get(characterId);
+    if (this.#closed || !session || !player) return false;
+    const progress = session.character.progress;
+    if (!LOOK_FAMILIES.every((f) => mayWear(f, look[f], progress, this.#cosmetics, this.#skills, this.#pages)))
+      return false;
+    if (LOOK_FAMILIES.every((f) => player.look[f] === look[f])) return false;
+    session.character = { ...session.character, progress: { ...progress, look } };
+    session.dirty = true;
+    player.look = look;
     return true;
   }
 

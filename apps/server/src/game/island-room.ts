@@ -18,6 +18,9 @@ import {
   type ClockMessage,
   TITLE_MESSAGE,
   parseTitleRequest,
+  LOOK_MESSAGE,
+  parseLookRequest,
+  encodeLook,
   CRAFT_MESSAGE,
   parseClaimRequest,
   BUILD_MESSAGE,
@@ -148,6 +151,8 @@ const PlayerState = schema(
     acts: t.uint16(),
     /** The achievement whose title the character wears (lot 5.6); empty for none. */
     title: t.string(),
+    /** The look worn (lot 5.8b), "fur.collar.hat"; empty for the first look. */
+    look: t.string(),
   },
   'PlayerState',
 );
@@ -162,6 +167,7 @@ function mirror(view: PlayerView, player: PresentPlayer): void {
   view.act = player.act ? CHARACTER_ACTIONS.indexOf(player.act) + 1 : 0;
   view.acts = player.acts % 65536;
   view.title = player.title ?? '';
+  view.look = encodeLook(player.look);
 }
 /**
  * What every client sees of a natural resource: where, how damaged, and whether it stands right now; once
@@ -524,6 +530,20 @@ export function islandRoomClass(deps: IslandRoomDependencies, registry: RoomRegi
           return;
         }
         if (!core.setTitle(auth.characterId, request)) return;
+        const player = core.players.get(auth.characterId);
+        const view = (this.state as { players: Players }).players.get(client.sessionId);
+        if (player && view) mirror(view, player);
+        this.#sendInventory(client, core, auth.characterId);
+      });
+      // The wardrobe (lot 5.8b): a look among the cosmetics earned, seen by everyone.
+      this.onMessage(LOOK_MESSAGE, (client: Client, raw: unknown) => {
+        const auth = client.auth as SeatAuth | undefined;
+        const look = parseLookRequest(raw);
+        if (!auth || !look) {
+          deps.metrics.rejectedMessages.inc();
+          return;
+        }
+        if (!core.setLook(auth.characterId, look)) return;
         const player = core.players.get(auth.characterId);
         const view = (this.state as { players: Players }).players.get(client.sessionId);
         if (player && view) mirror(view, player);

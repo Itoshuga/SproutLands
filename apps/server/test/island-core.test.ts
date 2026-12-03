@@ -400,6 +400,41 @@ describe.skipIf(!DATABASE_URL)('island room core on PostgreSQL', () => {
       await core.close();
     });
 
+    it('wears only cosmetics earned, keeps the look after a reload, and shows a lost one as the first (lot 5.8b)', async () => {
+      const zoe = await newPlayer('Zoé');
+      let core = await IslandCore.open(db, zoe.islandId, { ...options('room'), clock: () => T0 });
+      await core.join(zoe.characterId, 'Zoé');
+      expect(core.players.get(zoe.characterId)?.look).toEqual({ fur: 'cream', collar: 'purple', hat: 'none' });
+      expect(core.setLook(zoe.characterId, { fur: 'peach', collar: 'purple', hat: 'none' })).toBe(false); // not earned
+      expect(core.setLook(zoe.characterId, { fur: 'cream', collar: 'red', hat: 'none' })).toBe(true); // free
+      expect(core.setLook(zoe.characterId, { fur: 'cream', collar: 'red', hat: 'none' })).toBe(false); // unchanged
+      await core.close();
+      const farming = content.skills.get('skill.farming');
+      await db
+        .updateTable('character_state')
+        .set({
+          inventory: sql`jsonb_set(inventory, '{progress,xp}', ${JSON.stringify({ 'skill.farming': farming?.levels[4] ?? 0 })}::jsonb)`,
+        })
+        .where('character_id', '=', zoe.characterId)
+        .execute();
+      core = await IslandCore.open(db, zoe.islandId, { ...options('room-2'), clock: () => T0 });
+      await core.join(zoe.characterId, 'Zoé');
+      expect(core.players.get(zoe.characterId)?.look.collar).toBe('red');
+      expect(core.setLook(zoe.characterId, { fur: 'peach', collar: 'red', hat: 'none' })).toBe(true);
+      await core.close();
+      // Its skill taken away (a restored save, a content change): the fur is shown as the first, kept as chosen.
+      await db
+        .updateTable('character_state')
+        .set({ inventory: sql`jsonb_set(inventory, '{progress,xp}', '{}'::jsonb)` })
+        .where('character_id', '=', zoe.characterId)
+        .execute();
+      core = await IslandCore.open(db, zoe.islandId, { ...options('room-3'), clock: () => T0 });
+      await core.join(zoe.characterId, 'Zoé');
+      expect(core.players.get(zoe.characterId)?.look).toEqual({ fur: 'cream', collar: 'red', hat: 'none' });
+      expect(core.progressOf(zoe.characterId)?.look?.fur).toBe('peach');
+      await core.close();
+    });
+
     it('counts a letter from tilling, gives its reward once, opens the next one, all saved (lot 5.5)', async () => {
       const zoe = await newPlayer('Zoé');
       let now = T0;
