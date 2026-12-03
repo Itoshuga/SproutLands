@@ -14,6 +14,8 @@ import {
   CHEST_OPEN_MESSAGE,
   type ChestContentsMessage,
   CLAIM_MESSAGE,
+  CLOCK_MESSAGE,
+  type ClockMessage,
   TITLE_MESSAGE,
   parseTitleRequest,
   CRAFT_MESSAGE,
@@ -736,6 +738,8 @@ export function islandRoomClass(deps: IslandRoomDependencies, registry: RoomRegi
       client.send(ISLAND_MESSAGE, { ...core.document, soil: [], crops: [], drops: [] });
       this.#sendInventory(client, core, auth.characterId);
       client.send(ROLE_MESSAGE, { role: auth.role, permissions: auth.permissions } satisfies RoleMessage);
+      // The server's time (lot 5.7): every player sees the same hour of the common clock.
+      client.send(CLOCK_MESSAGE, { now: (deps.clock ?? Date.now)() } satisfies ClockMessage);
     }
 
     /**
