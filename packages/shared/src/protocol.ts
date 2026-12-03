@@ -8,6 +8,7 @@ import type { ClaimOutcome } from './quests.ts';
 import type { ChestMoveRequest, ChestOutcome } from './rules/chest.ts';
 import type { IslandRole } from './permissions.ts';
 import type { CraftOutcome, CraftRequest } from './rules/craft.ts';
+import type { SellOutcome } from './rules/sell.ts';
 import type { BuildOutcome, BuildRequest } from './rules/build.ts';
 import type { ExtendOutcome, ExtendRequest } from './rules/extend.ts';
 import type { IslandDocument } from './island/document.ts';
@@ -81,6 +82,7 @@ export type RequestOutcome =
   | ExtendOutcome
   | BuildOutcome
   | ClaimOutcome
+  | SellOutcome
   | 'moved'
   | 'too-fast'
   | 'not-allowed';
@@ -108,6 +110,8 @@ export interface InventoryMessage {
   readonly slots: readonly Slot[];
   /** The character's progression (phase 5): experience by skill, things found. */
   readonly progress: Progress;
+  /** The character's Solins (phase 6). */
+  readonly solins: number;
 }
 
 const REQUEST_ID = /^[A-Za-z0-9-]{8,64}$/;

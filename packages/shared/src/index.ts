@@ -306,3 +306,14 @@ export {
   type LedgerLine,
   MAX_SOLINS,
 } from './ledger.ts';
+export {
+  CRATE,
+  MAX_SALE,
+  parseSellRequest,
+  sell,
+  SELL_MESSAGE,
+  type SellContext,
+  type SellOutcome,
+  type SellRequest,
+  type SellResult,
+} from './rules/sell.ts';
