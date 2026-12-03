@@ -51,6 +51,7 @@ create table characters (
   account_id    uuid not null unique references accounts (id),
   display_name  text not null,
   appearance    jsonb not null,           -- couches visuelles : identifiants cosmétiques gratuits ou possédés
+                                          -- (D-23 : l'apparence gratuite choisie vit dans progress.look ; cette colonne attend les droits payants)
   created_at    timestamptz not null default now()
 );
 
