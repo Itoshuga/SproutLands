@@ -236,3 +236,18 @@ export {
   removalRefusal,
   ROLE_PERMISSIONS,
 } from './permissions.ts';
+export {
+  awardProgress,
+  covers,
+  discover,
+  emptyProgress,
+  levelOf,
+  MAX_FOUND,
+  type Progress,
+  type ProgressEvent,
+  PROGRESS_KINDS,
+  type ProgressKind,
+  type SkillChange,
+  type SkillRule,
+  validateProgress,
+} from './progress.ts';
