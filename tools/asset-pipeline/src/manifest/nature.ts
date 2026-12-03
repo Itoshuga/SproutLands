@@ -75,17 +75,6 @@ export const NATURE_DECLARATIONS: readonly AssetDeclaration[] = [
   fruitLayer('apple', 'no_tree_appel_sprites.png'),
   fruitLayer('pear', 'no_tree_pear_sprites.png'),
   {
-    kind: 'sprites',
-    id: 'nature.fallen',
-    pack: 'sprout-lands.asset-pack',
-    image: { kind: 'png', file: 'Objects/Trees, stumps and bushes.png' },
-    // The young tree lying where it fell to the left, its two-lobed crown on its side and its trunk snapped
-    // on the right (a connected region of the bottom rows, measured on 2026-12-03). The pack draws no fall for
-    // it (lot 4.10): it topples onto this. Pivot: just past the snapped end, on the ground line, so that it
-    // lies against its stump's side.
-    sprites: { young: { x: 34, y: 84, width: 30, height: 12, pivot: { x: 30, y: 11 } } },
-  },
-  {
     kind: 'composed-fall',
     id: 'nature.tree-fall-young',
     pack: 'sprout-lands.asset-pack',
