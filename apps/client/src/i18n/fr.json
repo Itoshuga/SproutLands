@@ -265,5 +265,17 @@
   "letters.arrived": "Lettre accomplie ! (L)",
   "letters.claimed": "Reçu, merci !",
   "settings.action.letters": "Lettres",
-  "action.refused.not-ready": "Ce n’est pas encore fait."
+  "action.refused.not-ready": "Ce n’est pas encore fait.",
+  "achievements.title": "Succès",
+  "achievements.wear": "Porter ce titre",
+  "achievements.take-off": "Retirer le titre",
+  "achievements.reached": "obtenu",
+  "achievements.not-reached": "pas encore obtenu",
+  "achievements.gives": "Titre : {title}.",
+  "achievements.needs.skill": "Atteindre le niveau {level} en {skill}.",
+  "achievements.needs.found": "Inscrire {n} objets au carnet.",
+  "achievements.needs.letters": "Mener à bien {n} lettres.",
+  "achievements.needs.collection": "Compléter la page « {page} » du carnet.",
+  "achievements.unlocked": "Succès : {name} !",
+  "settings.action.achievements": "Succès"
 }

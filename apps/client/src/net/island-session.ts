@@ -19,6 +19,7 @@ import {
   type InventoryMessage,
   MOVE_ITEMS_MESSAGE,
   CLAIM_MESSAGE,
+  TITLE_MESSAGE,
   type ClaimRequest,
   CRAFT_MESSAGE,
   type CraftRequest,
@@ -66,6 +67,8 @@ export interface PresentCharacter {
   /** The last thing the character did, and how many things so far (a change means a new action). */
   readonly act: CharacterAction | undefined;
   readonly acts: number;
+  /** The achievement whose title the character wears (lot 5.6); empty for none. */
+  readonly title?: string;
 }
 
 export type SessionFailure = 'signed-out' | 'full' | 'unavailable' | 'ticket' | 'already-here' | 'revoked';
@@ -116,6 +119,8 @@ export interface IslandSession {
   craft(request: CraftRequest): void;
   /** Receive a letter's reward (lot 5.5). */
   claim(request: ClaimRequest): void;
+  /** Wear the title of an achievement reached, or none (lot 5.6). */
+  setTitle(title: string | null): void;
   /** Asks to extend the island (phase 4); the result comes with the other results. */
   extend(request: ExtendRequest): void;
   /** Places, moves or takes back an object in build mode (lot 4.4). */
@@ -164,6 +169,8 @@ interface StatePlayer {
   readonly seq: number;
   readonly act: number;
   readonly acts: number;
+  /** The achievement whose title the character wears (lot 5.6); empty for none. */
+  readonly title?: string;
 }
 interface StateResource {
   readonly def: string;
@@ -207,6 +214,7 @@ const characterOf = (p: StatePlayer): PresentCharacter => ({
   seq: p.seq,
   act: CHARACTER_ACTIONS[p.act - 1],
   acts: p.acts,
+  ...(p.title ? { title: p.title } : {}),
 });
 
 /** Joins the island; resolves once the island document has arrived. */
@@ -399,6 +407,9 @@ export async function joinIsland(
     },
     claim(request) {
       transmit(() => room.send(CLAIM_MESSAGE, request));
+    },
+    setTitle(title) {
+      transmit(() => room.send(TITLE_MESSAGE, { title }));
     },
     extend(request) {
       transmit(() => room.send(EXTEND_MESSAGE, request));

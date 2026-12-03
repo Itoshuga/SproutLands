@@ -2,7 +2,7 @@
 // and reconciled with the server, the others interpolated in the recent past, the camera locked on the
 // player at whole pixels (the world scrolls without blur or shimmer), and the selected tile. It runs
 // before the island view applies the camera, and the world is rendered after both (stage priorities).
-import { type Content, gameCatalog } from '@cozy/content';
+import { type Content, gameCatalog, LOCALES } from '@cozy/content';
 import {
   type Body,
   type CharacterAction,
@@ -137,7 +137,9 @@ export class Presence {
       this.#remotes.delete(id);
     }
     for (const [id, character] of characters) {
-      this.#characters.add(id, character.name);
+      // Its name, and the title it wears (lot 5.6), written above it.
+      const title = character.title ? LOCALES['fr']?.[`${character.title}.title`] : undefined;
+      this.#characters.add(id, title ? `${character.name} (${title})` : character.name);
       const acts = this.#acts.get(id);
       this.#acts.set(id, character.acts);
       // Another player's action (one's own was shown at once, predicted).

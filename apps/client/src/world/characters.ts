@@ -29,6 +29,8 @@ class CharacterSprite {
   readonly name: Label;
   readonly shadow: Label;
   bubble: { label: Label; shadow: Label; age: number } | undefined;
+  /** What is written above it: its name, and the title it wears. */
+  text = '';
   x = 0;
   y = 0;
   /** Where it belongs in the drawn order now (its zIndex is only written when that order changes). */
@@ -85,8 +87,17 @@ export class CharacterLayer {
     return this.#shown.has(id);
   }
 
+  /** Shows a character, or renames it when what is written above it changed (a title worn, lot 5.6). */
   add(id: string, name: string): void {
-    if (this.#shown.has(id)) return;
+    const known = this.#shown.get(id);
+    if (known) {
+      if (known.text !== name) {
+        known.text = name;
+        known.name.setText(name);
+        known.shadow.setText(name);
+      }
+      return;
+    }
     const sprite = new AnimatedSprite(this.#clip('idle', 'down').frames);
     // Its row is chosen when it is first placed (place below).
     // A dark copy one pixel lower keeps the name readable over sand, grass and water alike.
@@ -95,6 +106,7 @@ export class CharacterLayer {
     this.#stage.ui.addChildAt(shadow, 0);
     this.#stage.ui.addChildAt(label, 1);
     const shown = new CharacterSprite(sprite, label, shadow);
+    shown.text = name;
     shown.play('idle.down', this.#clip('idle', 'down'), !this.#reducedMotion);
     this.#shown.set(id, shown);
   }
