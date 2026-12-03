@@ -19,6 +19,14 @@ describe('declaredIds', () => {
     expect(ids.frames.has('terrain.grass#12')).toBe(false);
   });
 
+  it('gives a composed fall as many frames as the fall it follows (lot 4.11)', () => {
+    expect(ids.animations.has('nature.tree-fall-young/fall')).toBe(true);
+    const oak = [...ids.frames].filter((id) => id.startsWith('nature.tree-fall/fall/')).length;
+    const young = [...ids.frames].filter((id) => id.startsWith('nature.tree-fall-young/fall/')).length;
+    expect(oak).toBeGreaterThan(4);
+    expect(young).toBe(oak);
+  });
+
   it('declares the pickaxe icon as a composition: the pack has none of its own', () => {
     expect([...ids.frames].filter((id) => id.includes('pickaxe'))).toEqual(['icons.tools/pickaxe']);
   });

@@ -86,6 +86,24 @@ export const NATURE_DECLARATIONS: readonly AssetDeclaration[] = [
     sprites: { young: { x: 34, y: 84, width: 30, height: 12, pivot: { x: 30, y: 11 } } },
   },
   {
+    kind: 'composed-fall',
+    id: 'nature.tree-fall-young',
+    pack: 'sprout-lands.asset-pack',
+    image: { kind: 'png', file: 'Objects/Trees, stumps and bushes.png' },
+    // The young tree falls as the oak does (lot 4.11): the pack draws it standing and lying, never falling, so
+    // its fall is composed at build time from those sprites, following the oak's fall frame by frame
+    // (compose/tree-fall.ts). Standing: nature.trees/young. Lying: where it fell to the left, its two-lobed crown
+    // on its side and its trunk snapped on the right (bottom rows, measured on 2026-12-03); its pivot, just past
+    // the snapped end, lies 4 pixels left of the base, against the stump. Stump: nature.stumps/small. Cells
+    // wider than the oak's (72 px): its leaves fly further left of its base, the crown lying further out.
+    standing: { ...base(1, 1, 14, 29) },
+    lying: { x: 34, y: 84, width: 30, height: 12, pivot: { x: 30, y: 11 }, at: { x: -4, y: 0 } },
+    stump: { ...base(4, 99, 8, 10) },
+    follows: 'nature.tree-fall/fall',
+    cell: { width: 72, height: 48 },
+    pivot: { x: 48, y: 43 },
+  },
+  {
     kind: 'sprites',
     id: 'nature.stumps',
     pack: 'sprout-lands.asset-pack',
