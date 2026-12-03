@@ -12,6 +12,7 @@ export type Action =
   | 'use'
   | 'bag'
   | 'journal'
+  | 'skills'
   | 'build'
   | 'take'
   | 'turn'
@@ -41,6 +42,8 @@ export const DEFAULT_BINDINGS: Bindings = {
   bag: ['KeyI', 'KeyB'],
   // The collection journal (lot 5.2): J, at the same place on AZERTY and QWERTY.
   journal: ['KeyJ'],
+  // The skills (lot 5.3): K, at the same place on AZERTY and QWERTY.
+  skills: ['KeyK'],
   // Build mode (lot 4.4): C ("construire") and X sit at the same place on AZERTY and QWERTY.
   build: ['KeyC'],
   take: ['KeyX', 'Delete'],

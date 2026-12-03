@@ -339,6 +339,15 @@ try {
   await page.screenshot({ path: `${outDir}/5c2-carnet.png` });
   await page.keyboard.press('Escape');
 
+  // The skills (lot 5.3): K opens them; the pebble picked gave its experience to Mining, from the server.
+  await page.keyboard.press('KeyK');
+  await page.waitForTimeout(300);
+  const rows = await page.locator('#a11y p').allTextContents();
+  if (!rows.some((row) => row.startsWith('Minage : Niv. 0/10, 2/50')))
+    throw new Error(`the pebble gave no mining experience: ${rows.join(' | ')}`);
+  await page.screenshot({ path: `${outDir}/5c3-skills.png` });
+  await page.keyboard.press('Escape');
+
   // Fell the oak beside the arrival: one step up, the axe (key 3), five hits on it. It falls away from the
   // player, its logs land along its trunk (lot 4.9); a step left along it, and they all fly to the bag. The
   // step lasts until the feet are well inside the next row of tiles (a fixed time would leave them a pixel

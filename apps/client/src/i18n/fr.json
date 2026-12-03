@@ -238,5 +238,16 @@
   "journal.count": "Trouvés : {found} sur {of}",
   "journal.complete": "Page complète : {of} sur {of} !",
   "journal.help": "Tiens un objet une fois pour l’inscrire au carnet.",
-  "settings.action.journal": "Carnet"
+  "settings.action.journal": "Carnet",
+  "skills.title": "Métiers",
+  "skills.level": "Niv. {level}/{max}",
+  "skills.xp": "{into}/{span}",
+  "skills.top": "maîtrisé",
+  "skills.perk.gathered": "Niveau {level} : 1 chance sur {in} d’en récolter un de plus.",
+  "skills.perk.crafted": "Niveau {level} : 1 chance sur {in} d’en fabriquer un de plus.",
+  "skills.perk.all": "Tous les bonus sont atteints.",
+  "skills.perk.none": "Arrive avec la pêche.",
+  "skills.levelled": "{skill} : niveau {level} !",
+  "skills.bonus": "Un de plus !",
+  "settings.action.skills": "Métiers"
 }

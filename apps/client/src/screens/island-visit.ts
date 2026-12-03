@@ -21,6 +21,7 @@ import { SLOT_ACTIONS } from '../input/keyboard.ts';
 import { joinIsland, type PresentCharacter, type SessionFailure } from '../net/island-session.ts';
 import { BagPanel } from '../ui/bag-panel.ts';
 import { JournalPanel } from '../ui/journal-panel.ts';
+import { SkillsPanel, standing } from '../ui/skills-panel.ts';
 import { ChestPanel } from '../ui/chest-panel.ts';
 import { Button } from '../ui/kit.ts';
 import { MenuPanel } from '../ui/menu-panel.ts';
@@ -77,6 +78,7 @@ export async function enterIsland(
     toolbar?: Toolbar;
     bag?: BagPanel;
     journal?: JournalPanel;
+    skills?: SkillsPanel;
     workbench?: WorkbenchPanel;
     chest?: ChestPanel;
     planner?: ExtensionPlanner;
@@ -118,12 +120,24 @@ export async function enterIsland(
     build: () => undefined,
     ended: false,
   };
+  /** A level reached (lot 5.3): said above the character, with the flute; the highest one if several. */
+  const celebrateLevels = (before: Progress, after: Progress): void => {
+    for (const skill of game.content.skills.values()) {
+      const was = standing(skill, before.xp[skill.id] ?? 0).level;
+      const now = standing(skill, after.xp[skill.id] ?? 0).level;
+      if (now <= was) continue;
+      visit.presence?.say(t('skills.levelled', { skill: itemName(skill.id), level: String(now) }));
+      game.sounds.play('sfx.flute.3', { bus: 'sfx', volume: 0.8 });
+      return;
+    }
+  };
   const cleanUp = (): void => {
     visit.ended = true;
     visit.actions?.destroy();
     visit.toolbar?.destroy();
     visit.bag?.destroy();
     visit.journal?.destroy();
+    visit.skills?.destroy();
     visit.workbench?.destroy();
     visit.chest?.destroy();
     visit.planner?.destroy();
@@ -165,8 +179,11 @@ export async function enterIsland(
       visit.actions?.picked(message);
     },
     onInventory(slots, progress) {
+      const before = visit.latest.progress;
       visit.latest = { ...visit.latest, slots, progress };
       visit.journal?.show(progress.found);
+      visit.skills?.show(progress);
+      if (before) celebrateLevels(before, progress);
       visit.actions?.setSlots(slots);
       visit.planner?.refreshInventory();
     },
@@ -187,6 +204,11 @@ export async function enterIsland(
     onUseResult(result) {
       if (visit.planner?.result(result)) return; // an extension's answer
       visit.actions?.result(result);
+      // A skill's bonus (lot 5.3): one more, said above the character with a bright note.
+      if (result.bonus && !result.replayed && visit.presence) {
+        visit.presence.say(t('skills.bonus'));
+        game.sounds.play('sfx.bing.1', { bus: 'sfx', volume: 0.6, vary: 300 });
+      }
     },
     onReconnecting() {
       if (visit.presence) visit.presence.paused = true;
@@ -206,7 +228,10 @@ export async function enterIsland(
       visit.chest?.close(); // the chest is opened again by using it: the room may be another one now
       if (visit.presence)
         visit.presence.paused =
-          (visit.bag?.isOpen ?? false) || (visit.workbench?.isOpen ?? false) || (visit.journal?.isOpen ?? false);
+          (visit.bag?.isOpen ?? false) ||
+          (visit.workbench?.isOpen ?? false) ||
+          (visit.journal?.isOpen ?? false) ||
+          (visit.skills?.isOpen ?? false);
       visit.presence?.resynchronize();
       // Requests left unanswered by the drop are sent again: the server recognises them by their id.
       for (const request of visit.actions?.unanswered() ?? []) visit.use(request);
@@ -317,6 +342,12 @@ export async function enterIsland(
   );
   if (visit.latest.progress) journal.show(visit.latest.progress.found);
   visit.journal = journal;
+  // The skills (lot 5.3): levels, experience and the next bonus of each.
+  const skills = new SkillsPanel(game.assets, game.stage, game.sounds, [...game.content.skills.values()], () => {
+    presence.paused = false;
+  });
+  if (visit.latest.progress) skills.show(visit.latest.progress);
+  visit.skills = skills;
   // The workbench of the island: opened by using it within reach, closed by Escape or its button.
   const workbench = new WorkbenchPanel(
     game.assets,
@@ -352,7 +383,7 @@ export async function enterIsland(
     presence.say(t('chest.gone'));
   };
   actions.onStation = (object) => {
-    if (bag.isOpen || workbench.isOpen || chest.isOpen || journal.isOpen) return;
+    if (bag.isOpen || workbench.isOpen || chest.isOpen || journal.isOpen || skills.isOpen) return;
     if (object.def === 'station.workbench') {
       workbench.open(object.id);
       presence.paused = true;
@@ -379,8 +410,17 @@ export async function enterIsland(
   SLOT_ACTIONS.forEach((action, slot) =>
     presence.keyboard.onPress(action, () => (building.isOpen ? building.choose(slot) : actions.select(slot))),
   );
+  presence.keyboard.onPress('skills', () => {
+    if (bag.isOpen || workbench.isOpen || chest.isOpen || journal.isOpen) return; // one panel at a time
+    if (skills.isOpen) skills.close();
+    else {
+      building.close();
+      skills.open();
+      presence.paused = true;
+    }
+  });
   presence.keyboard.onPress('journal', () => {
-    if (bag.isOpen || workbench.isOpen || chest.isOpen) return; // one panel at a time
+    if (bag.isOpen || workbench.isOpen || chest.isOpen || skills.isOpen) return; // one panel at a time
     if (journal.isOpen) journal.close();
     else {
       building.close();
@@ -389,7 +429,7 @@ export async function enterIsland(
     }
   });
   presence.keyboard.onPress('bag', () => {
-    if (workbench.isOpen || chest.isOpen || journal.isOpen) return; // one panel at a time
+    if (workbench.isOpen || chest.isOpen || journal.isOpen || skills.isOpen) return; // one panel at a time
     building.close(); // the bag and build mode do not mix
     if (bag.isOpen) {
       bag.close();
@@ -403,8 +443,9 @@ export async function enterIsland(
   presence.keyboard.onPress('cancel', () => {
     if (building.isOpen && !bag.isOpen) {
       building.cancel(); // what is carried goes back first, then build mode closes
-    } else if (bag.isOpen || workbench.isOpen || chest.isOpen || journal.isOpen) {
+    } else if (bag.isOpen || workbench.isOpen || chest.isOpen || journal.isOpen || skills.isOpen) {
       journal.close();
+      skills.close();
       bag.close();
       workbench.close();
       chest.close();
@@ -413,7 +454,7 @@ export async function enterIsland(
     else if (!currentMenu()) openGameMenu();
   });
   const wheel = (event: WheelEvent): void => {
-    if (bag.isOpen || workbench.isOpen || chest.isOpen || journal.isOpen || event.deltaY === 0) return;
+    if (bag.isOpen || workbench.isOpen || chest.isOpen || journal.isOpen || skills.isOpen || event.deltaY === 0) return;
     if (building.isOpen) building.cycle(event.deltaY > 0 ? 1 : -1);
     else actions.cycle(event.deltaY > 0 ? 1 : -1);
   };
@@ -443,7 +484,16 @@ export async function enterIsland(
   /** The permissions the open game menu was made with: its entries depend on them. */
   let gameMenuPermissions = 0;
   const openGameMenu = (quiet = false): void => {
-    if (bag.isOpen || workbench.isOpen || chest.isOpen || journal.isOpen || visit.planner?.busy || visit.ended) return;
+    if (
+      bag.isOpen ||
+      workbench.isOpen ||
+      chest.isOpen ||
+      journal.isOpen ||
+      skills.isOpen ||
+      visit.planner?.busy ||
+      visit.ended
+    )
+      return;
     building.close();
     const permissions = visit.role?.permissions ?? 0;
     gameMenuPermissions = permissions;
@@ -532,7 +582,16 @@ export async function enterIsland(
   visit.building = building;
   actions.onCarry = () => building.refresh();
   presence.keyboard.onPress('build', () => {
-    if (bag.isOpen || workbench.isOpen || chest.isOpen || journal.isOpen || overlay || planner.busy || visit.ended)
+    if (
+      bag.isOpen ||
+      workbench.isOpen ||
+      chest.isOpen ||
+      journal.isOpen ||
+      skills.isOpen ||
+      overlay ||
+      planner.busy ||
+      visit.ended
+    )
       return;
     building.toggle();
   });
