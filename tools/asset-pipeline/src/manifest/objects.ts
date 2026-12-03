@@ -61,6 +61,52 @@ export const OBJECT_DECLARATIONS: readonly AssetDeclaration[] = [
     autotile: 'sprout-lands-blob-11x7',
   },
   {
+    kind: 'sprites',
+    id: 'objects.crate',
+    pack: 'sprout-lands.asset-pack',
+    image: { kind: 'png', file: 'Tilesets/Building parts/Chest.png' },
+    // The merchant's crate (lot 6.3): the pack has none, so the project draws it entirely over the closed
+    // chest's cell, in the chest's own colours: outline, gold (dark, middle, light), wood (light, middle, dark).
+    sprites: {
+      crate: {
+        x: 16,
+        y: 16,
+        width: 16,
+        height: 16,
+        pivot: { x: 8, y: 15 },
+        overlay: {
+          palette: {
+            a: { x: 2, y: 2 },
+            b: { x: 2, y: 3 },
+            c: { x: 1, y: 4 },
+            f: { x: 1, y: 8 },
+            e: { x: 5, y: 4 },
+            d: { x: 4, y: 4 },
+            i: { x: 3, y: 11 },
+          },
+          rows: [
+            '................',
+            '.aaaaaaaaaaaaaa.',
+            'aeeeeeeeeeeeeeea',
+            'adddddddddddddda',
+            'aaaaaaaaaaaaaaaa',
+            'aieeeeeeeeeeeeia',
+            'aidddddbbdddddia',
+            'aiddddbcfbddddia',
+            'aiiiiibccbiiiiia',
+            'aieeeeebbeeeeeia',
+            'aiddddddddddddia',
+            'aiddddddddddddia',
+            'aiiiiiiiiiiiiiia',
+            'aieeeeeeeeeeeeia',
+            '.aaaaaaaaaaaaaa.',
+            '................',
+          ],
+        },
+      },
+    },
+  },
+  {
     kind: 'sheet',
     id: 'objects.chest',
     pack: 'sprout-lands.asset-pack',
