@@ -2,18 +2,15 @@
 // accessories drawn for the project anchored on its head frame by frame. Pure (no rendering): it works on RGBA
 // pixels, so the client applies it to the atlas and tools draw the same thing. Every colour comes from the
 // pack's own palette (CLAUDE.md §8: no foreign palette); the accessories are original pixel art of the project.
+import { DEFAULT_LOOK, type Look } from '@cozy/shared';
 
-export type Fur = 'cream' | 'peach' | 'grey' | 'cocoa';
-export type Collar = 'purple' | 'red' | 'green' | 'blue';
-export type Hat = 'none' | 'straw' | 'bow';
+/** A look (lot 5.8b: shared, checked by the server). */
+export type Appearance = Look;
+type Fur = Look['fur'];
+type Collar = Look['collar'];
+type Hat = Look['hat'];
 
-export interface Appearance {
-  readonly fur: Fur;
-  readonly collar: Collar;
-  readonly hat: Hat;
-}
-
-export const DEFAULT_APPEARANCE: Appearance = { fur: 'cream', collar: 'purple', hat: 'none' };
+export const DEFAULT_APPEARANCE: Appearance = DEFAULT_LOOK;
 
 /** The cat's own colours that may change: its fur, the lighter patch on its head, its collar. */
 const FUR_BASE = 0xf3f2c0;
@@ -138,6 +135,18 @@ export const HATS: Record<Exclude<Hat, 'none'>, { readonly front: AccessoryArt; 
       rows: ['..oooo...', '.oyyyyo..', '.obbbbo..', 'oyyyyyyoo', '.ooooooo.'],
       palette: { o: 0x5c4e92, y: 0xeae178, b: 0xbd757e },
       sink: 3,
+    },
+  },
+  flower: {
+    front: {
+      rows: ['.o.o.', 'opopo', '.oyo.', 'opopo', '.o.o.'],
+      palette: { o: 0x5c4e92, p: 0xf3f4e7, y: 0xeae178 },
+      sink: 1,
+    },
+    side: {
+      rows: ['.o.', 'oyo', '.o.'],
+      palette: { o: 0x5c4e92, y: 0xeae178 },
+      sink: 1,
     },
   },
   bow: {

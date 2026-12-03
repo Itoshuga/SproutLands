@@ -26,7 +26,6 @@ import { motionReduced, useSettings } from '../settings.ts';
 import { ControlsHint } from '../ui/controls-hint.ts';
 import type { PresentCharacter } from '../net/island-session.ts';
 import type { GameStage } from '../stage.ts';
-import type { Appearance } from './appearance-art.ts';
 import type { ViewRect } from './camera.ts';
 import { CharacterLayer } from './characters.ts';
 import type { IslandView } from './island-view.ts';
@@ -117,9 +116,6 @@ export class Presence {
         __cozyContinuity?: (ms: number) => Promise<unknown>;
       };
       dev.__cozyPresence = () => this.#probe();
-      // The prototype of looks (lot 5.8a): tried on one's own character, nothing saved yet.
-      (window as { __cozyLook?: (look: Appearance) => void }).__cozyLook = (look) =>
-        this.#characters.setLook(this.#mine, look);
       dev.__cozyContinuity = (ms) =>
         import('../dev/continuity-probe.ts').then((probe) =>
           probe.measureContinuity(
@@ -145,6 +141,8 @@ export class Presence {
       // Its name, and the title it wears (lot 5.6), written above it.
       const title = character.title ? LOCALES['fr']?.[`${character.title}.title`] : undefined;
       this.#characters.add(id, title ? `${character.name} (${title})` : character.name);
+      // Its look (lot 5.8b), as the server shows it to everyone.
+      this.#characters.setLook(id, character.look);
       const acts = this.#acts.get(id);
       this.#acts.set(id, character.acts);
       // Another player's action (one's own was shown at once, predicted).

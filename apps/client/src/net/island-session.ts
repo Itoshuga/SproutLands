@@ -22,6 +22,9 @@ import {
   CLOCK_MESSAGE,
   type ClockMessage,
   TITLE_MESSAGE,
+  LOOK_MESSAGE,
+  decodeLook,
+  type Look,
   type ClaimRequest,
   CRAFT_MESSAGE,
   type CraftRequest,
@@ -71,6 +74,8 @@ export interface PresentCharacter {
   readonly acts: number;
   /** The achievement whose title the character wears (lot 5.6); empty for none. */
   readonly title?: string;
+  /** The look worn (lot 5.8b). */
+  readonly look: Look;
 }
 
 export type SessionFailure = 'signed-out' | 'full' | 'unavailable' | 'ticket' | 'already-here' | 'revoked';
@@ -125,6 +130,8 @@ export interface IslandSession {
   claim(request: ClaimRequest): void;
   /** Wear the title of an achievement reached, or none (lot 5.6). */
   setTitle(title: string | null): void;
+  /** Wear a look among the cosmetics earned (lot 5.8b); the server checks it. */
+  setLook(look: Look): void;
   /** Asks to extend the island (phase 4); the result comes with the other results. */
   extend(request: ExtendRequest): void;
   /** Places, moves or takes back an object in build mode (lot 4.4). */
@@ -175,6 +182,8 @@ interface StatePlayer {
   readonly acts: number;
   /** The achievement whose title the character wears (lot 5.6); empty for none. */
   readonly title?: string;
+  /** The look worn (lot 5.8b), "fur.collar.hat"; empty for the first look. */
+  readonly look?: string;
 }
 interface StateResource {
   readonly def: string;
@@ -219,6 +228,7 @@ const characterOf = (p: StatePlayer): PresentCharacter => ({
   act: CHARACTER_ACTIONS[p.act - 1],
   acts: p.acts,
   ...(p.title ? { title: p.title } : {}),
+  look: decodeLook(p.look ?? ''),
 });
 
 /** Joins the island; resolves once the island document has arrived. */
@@ -412,6 +422,9 @@ export async function joinIsland(
     },
     claim(request) {
       transmit(() => room.send(CLAIM_MESSAGE, request));
+    },
+    setLook(look) {
+      transmit(() => room.send(LOOK_MESSAGE, look));
     },
     setTitle(title) {
       transmit(() => room.send(TITLE_MESSAGE, { title }));

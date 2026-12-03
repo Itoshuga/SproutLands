@@ -125,7 +125,8 @@ export class CharacterLayer {
   /** Gives a character a look (lot 5.8a): its colours at once, its hat on its head. */
   setLook(id: string, look: Appearance): void {
     const shown = this.#shown.get(id);
-    if (!shown) return;
+    if (!shown || (shown.look.fur === look.fur && shown.look.collar === look.collar && shown.look.hat === look.hat))
+      return; // unchanged: nothing redrawn
     shown.look = look;
     shown.hatPlacer = (frameId, facing) => this.#looks.hat(look, facing, frameId);
     shown.play('', this.#clip('idle', 'down', look), !this.#reducedMotion, true); // the next place() picks the right clip
