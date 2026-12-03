@@ -54,6 +54,8 @@ import {
   type ChestMoveRequest,
   awardProgress,
   bonusChance,
+  type CollectionRule,
+  isUnlocked,
   PROGRESS_KINDS,
   can,
   discover,
@@ -198,6 +200,8 @@ export class IslandCore {
   readonly players = new Map<string, PresentPlayer>();
   readonly catalog: GameCatalog;
   readonly #skills: readonly SkillRule[];
+  /** The pages of the collection: some unlock recipes (lot 5.4). */
+  readonly #pages: readonly CollectionRule[];
   #document: IslandDocument;
   #collisions: CollisionMap;
   readonly #clock: () => number;
@@ -237,6 +241,7 @@ export class IslandCore {
     this.#stateVersion = stateVersion;
     this.catalog = gameCatalog(options.content);
     this.#skills = [...options.content.skills.values()];
+    this.#pages = [...options.content.collections.values()];
     this.#collisions = collisionsOf(document, this.catalog);
     this.#clock = options.clock ?? Date.now;
     this.#nextRestorePointAt = this.#clock() + (options.restorePointMs ?? RESTORE_POINT_MS);
@@ -654,6 +659,7 @@ export class IslandCore {
         character: session.character,
         body: player,
         catalog: this.catalog,
+        unlocked: (unlock) => isUnlocked(unlock, session.character.progress, this.#skills, this.#pages),
         bonus: (recipe) => this.#bonus(session, { on: 'crafted', of: recipe }),
       },
       request,

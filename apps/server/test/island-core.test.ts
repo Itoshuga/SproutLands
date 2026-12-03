@@ -371,6 +371,34 @@ describe.skipIf(!DATABASE_URL)('island room core on PostgreSQL', () => {
       await core.close();
     });
 
+    it('refuses a recipe not unlocked, whatever the client says, and makes it at the level asked (lot 5.4)', async () => {
+      const zoe = await newPlayer('Zoé');
+      await giveSlots(zoe.characterId, { item: 'item.wheat', qty: 2 });
+      const core = await IslandCore.open(db, zoe.islandId, { ...options('room'), clock: () => T0 });
+      await core.join(zoe.characterId, 'Zoé');
+      standOn(core, zoe.characterId, 5, 8);
+      const bench = core.document.objects[0];
+      const seeds = () => ({ id: `request-${randomUUID()}`, station: bench?.id ?? '', recipe: 'recipe.seeds.wheat' });
+      expect(core.craft(zoe.characterId, seeds())).toMatchObject({ outcome: 'locked', inventoryChanged: false });
+      expect(countItem(core.slotsOf(zoe.characterId) ?? [], 'item.wheat')).toBe(2);
+      await core.close();
+      // Farming level 1 reached (as if harvested): the recipe is made.
+      const farming = content.skills.get('skill.farming');
+      await db
+        .updateTable('character_state')
+        .set({
+          inventory: sql`jsonb_set(inventory, '{progress,xp}', ${JSON.stringify({ 'skill.farming': farming?.levels[0] ?? 0 })}::jsonb)`,
+        })
+        .where('character_id', '=', zoe.characterId)
+        .execute();
+      const again = await IslandCore.open(db, zoe.islandId, { ...options('room-2'), clock: () => T0 + 1_000 });
+      await again.join(zoe.characterId, 'Zoé');
+      standOn(again, zoe.characterId, 5, 8);
+      expect(again.craft(zoe.characterId, seeds())).toMatchObject({ outcome: 'crafted' });
+      expect(countItem(again.slotsOf(zoe.characterId) ?? [], 'item.wheat.seeds')).toBe(2);
+      await again.close();
+    });
+
     it('draws a skill bonus on the server: a crafter of level 5 makes one more, a beginner none (lot 5.3)', async () => {
       const zoe = await newPlayer('Zoé');
       const max = await newPlayer('Max');
