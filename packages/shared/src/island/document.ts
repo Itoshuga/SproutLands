@@ -2,7 +2,8 @@
 // Schema version 2 (lot 3.1) gives resources a state: hits taken, and the server time they grow back at
 // while they are gone. Version 3 (lot 3.4) adds the tilled soil and the crops, version 4 (lot 3.5) the
 // placed objects (the workbench first), version 5 (lot 4.9) what lies on the ground. Older documents are
-// brought up to date by pure migrations (migrations.ts).
+// brought up to date by pure migrations (migrations.ts). A fruit tree's `fruitAt` (lot 4.10) needs no new
+// version: absent, the tree bears its fruit, as every tree of an older document does.
 // `validateIslandDocument` enforces the joining rules that keep shores coherent.
 import type { Slot } from '../inventory.ts';
 import {
@@ -54,6 +55,11 @@ export interface ResourceThing extends PlacedThing {
   /** Hits taken since it last grew (trees and rocks take several). */
   readonly hits?: number;
   readonly regrowAt?: number;
+  /**
+   * A fruit tree whose fruit was shaken off (lot 4.10): the server time it bears fruit again. It outlives a
+   * felling: a tree grown back bears fruit only once that time has come.
+   */
+  readonly fruitAt?: number;
 }
 
 /** Whether a resource stands on the island (it is not waiting to grow back). */
@@ -225,10 +231,12 @@ export function validateIslandDocument(doc: IslandDocument, catalog: PlacementCa
       if (ids.has(thing.id)) problems.push(`${label}: duplicate id`);
       ids.add(thing.id);
       if (kind === 'resource') {
-        const { hits, regrowAt } = thing as ResourceThing;
+        const { hits, regrowAt, fruitAt } = thing as ResourceThing;
         if (hits !== undefined && !(Number.isInteger(hits) && hits > 0)) problems.push(`${label}: invalid hits`);
         if (regrowAt !== undefined && !(Number.isSafeInteger(regrowAt) && regrowAt > 0))
           problems.push(`${label}: invalid regrowth time`);
+        if (fruitAt !== undefined && !(Number.isSafeInteger(fruitAt) && fruitAt > 0))
+          problems.push(`${label}: invalid fruit time`);
       }
       const rule = catalog(thing.def);
       if (!rule) {

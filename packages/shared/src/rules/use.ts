@@ -4,7 +4,7 @@
 // questions to show what an action would do. On a resource: picking by hand, hitting with the right tool.
 // On the ground (lot 3.4): tilling grass with the hoe, sowing on tilled soil, watering it, harvesting.
 // What the hand picks goes straight to the bag; what a tool knocks out falls to the ground (lot 4.9,
-// rules/drops.ts), even when the bag is full.
+// rules/drops.ts), even when the bag is full. A fruit tree's fruit falls at any hit of its tool (lot 4.10).
 import { type Body, type CollisionMap, createCollisionMap, SUBPIXELS, withinReach } from '../movement.ts';
 import {
   type CropThing,
@@ -26,7 +26,7 @@ import {
   type TilePoint,
 } from '../island/footprint.ts';
 import { IslandTerrain, TILE } from '../island/terrain.ts';
-import { type DropOrigin, popOrigin, scatterDrops } from './drops.ts';
+import { type DropOrigin, type DropSpring, popOrigin, scatterDrops, shakeFruit, TREE_FALL_MS } from './drops.ts';
 import { objectAt, type RecipeRule } from './craft.ts';
 import { houseCovering, limitReached } from './house.ts';
 import { cropProgress, type CropRule, isRipe, settleCrop } from './farming.ts';
@@ -52,6 +52,24 @@ export interface HarvestRule {
   readonly remains?: { readonly sprite: string; readonly blocking: boolean } | undefined;
   /** How a felled tree falls (an animation, lot 4.9): its wood then lies along its trunk. */
   readonly fall?: string | undefined;
+  /** The lying sprite a tree the pack draws no fall for topples onto (lot 4.10); its wood lies as for a fall. */
+  readonly topple?: string | undefined;
+  /**
+   * The fruit a tree bears (lot 4.10): any hit of its tool shakes it off, one of `item` per fruit hanging at
+   * `at` (from the tree's base, source pixels), and it bears again `regrowMs` later.
+   */
+  readonly fruit?:
+    | {
+        readonly item: string;
+        readonly at: readonly { readonly x: number; readonly y: number }[];
+        readonly regrowMs: number;
+      }
+    | undefined;
+}
+
+/** Whether a tree bears its fruit now: it stands, and its fruit was never shaken off or has grown back. */
+export function bearsFruit(thing: ResourceThing, rule: HarvestRule | undefined, now: number): boolean {
+  return rule?.fruit !== undefined && isPresent(thing) && (thing.fruitAt === undefined || thing.fruitAt <= now);
 }
 
 /** What the character did, for everyone to see (animation); the state carries its index + 1 (0: nothing). */
@@ -145,8 +163,8 @@ export interface UseResult {
   readonly dropped?: readonly GroundDrop[];
   /** The side a felled tree fell to: −1 left, 1 right. */
   readonly fell?: -1 | 1;
-  /** Where what fell springs from, for the eye (world source pixels). */
-  readonly from?: { readonly x: number; readonly y: number };
+  /** Where each thing that fell springs from and when, by its id, for the eye (world source pixels). */
+  readonly springs?: Readonly<Record<string, DropSpring>>;
   /** What the character did, when it did something. */
   readonly action?: CharacterAction;
 }
@@ -203,24 +221,47 @@ export function useOnTile(context: UseContext, request: UseRequest): UseResult {
   }
   const action: CharacterAction = rule.tool === 'hand' ? 'pick' : rule.tool === 'axe' ? 'chop' : 'mine';
   const hits = (target.hits ?? 0) + 1;
+  const width = catalog.placement(target.def)?.footprint.width ?? 1;
+  const origin = { x: target.x * TILE + (width * TILE) / 2, y: (target.y + 1) * TILE - 3 };
+  const terrain = terrainOf(island);
+  const scatter = {
+    now: context.now,
+    random: context.random,
+    newId: context.newId,
+    isLand: (tx: number, ty: number) => terrain.isLand(tx, ty),
+    by: context.actor,
+  };
+  // Its fruit (lot 4.10): the hit shakes it all to the ground, whatever else the hit does; it bears again
+  // later, even if the tree is felled and grows back meanwhile.
+  const shaken =
+    rule.tool !== 'hand' && rule.fruit && bearsFruit(target, rule, context.now)
+      ? shakeFruit(island, rule.fruit.item, rule.fruit.at, origin, scatter)
+      : undefined;
+  const fruitAt = shaken && rule.fruit ? context.now + rule.fruit.regrowMs : target.fruitAt;
+  const fruiting = fruitAt !== undefined && fruitAt > context.now ? { fruitAt } : {};
+  const withFruit = shaken ? { ...island, drops: [...island.drops, ...shaken.drops] } : island;
   if (hits < rule.hits) {
-    return { outcome: 'hit', action, target: target.id, island: replaceResource(island, target, { ...target, hits }) };
+    const { fruitAt: _, ...rest } = target;
+    return {
+      outcome: 'hit',
+      action,
+      target: target.id,
+      island: replaceResource(withFruit, target, { ...rest, hits, ...fruiting }),
+      ...(shaken ? { dropped: shaken.drops, springs: shaken.springs } : {}),
+    };
   }
 
   const gained = rule.drops
     .map((drop) => ({ item: drop.item, qty: drop.min + Math.floor(context.random() * (drop.max - drop.min + 1)) }))
     .filter((stack) => stack.qty > 0);
   const regrown: ResourceThing | null = rule.regrowMs
-    ? { id: target.id, def: target.def, x: target.x, y: target.y, regrowAt: context.now + rule.regrowMs }
+    ? { id: target.id, def: target.def, x: target.x, y: target.y, regrowAt: context.now + rule.regrowMs, ...fruiting }
     : null;
   if (rule.tool !== 'hand') {
     // Knocked out with a tool: it falls to the ground around the resource, a felled tree away from the
     // player (towards land), whatever the bag holds.
-    const width = catalog.placement(target.def)?.footprint.width ?? 1;
-    const origin = { x: target.x * TILE + (width * TILE) / 2, y: (target.y + 1) * TILE - 3 };
-    const terrain = terrainOf(island);
     let fell: -1 | 1 | undefined;
-    if (rule.fall) {
+    if (rule.fall || rule.topple) {
       const away: -1 | 1 = body.x / SUBPIXELS >= origin.x ? -1 : 1;
       const side = (s: -1 | 1): number => (s === -1 ? target.x - 1 : target.x + width);
       fell =
@@ -229,20 +270,19 @@ export function useOnTile(context: UseContext, request: UseRequest): UseResult {
           : (-away as -1 | 1);
     }
     const from: DropOrigin = { ...origin, ...(fell ? { fall: fell } : {}) };
-    const dropped = scatterDrops(island, gained, from, {
-      now: context.now,
-      random: context.random,
-      newId: context.newId,
-      isLand: (tx, ty) => terrain.isLand(tx, ty),
-      by: context.actor,
-    });
+    const knocked = scatterDrops(withFruit, gained, from, scatter);
+    // The wood springs out of the crown as it meets the ground; the fruit, from where it hung, at once.
+    const pop = popOrigin(from);
+    const springs: Record<string, DropSpring> = { ...shaken?.springs };
+    for (const drop of knocked) springs[drop.id] = { ...pop, afterMs: fell ? TREE_FALL_MS : 0 };
+    const dropped = [...(shaken?.drops ?? []), ...knocked];
     const after = replaceResource(island, target, regrown);
     return {
       outcome: 'gathered',
       action,
       target: target.id,
       dropped,
-      from: popOrigin(from),
+      springs,
       ...(fell ? { fell } : {}),
       island: { ...after, drops: [...after.drops, ...dropped] },
     };
@@ -501,14 +541,27 @@ export function regrowResources(
   island: IslandDocument,
   now: number,
   canRegrow: (thing: ResourceThing) => boolean = () => true,
-): { island: IslandDocument; regrown: string[] } {
+): { island: IslandDocument; regrown: string[]; fruited: string[] } {
   const regrown: string[] = [];
-  const resources = island.resources.map((thing) => {
-    if (thing.regrowAt === undefined || thing.regrowAt > now || !canRegrow(thing)) return thing;
-    regrown.push(thing.id);
-    return { id: thing.id, def: thing.def, x: thing.x, y: thing.y };
+  const fruited: string[] = [];
+  const resources = island.resources.map((thing): ResourceThing => {
+    if (thing.regrowAt !== undefined) {
+      if (thing.regrowAt > now || !canRegrow(thing)) return thing;
+      regrown.push(thing.id);
+      // Back as it first stood, no hits taken; its fruit, if shaken off, still on its way (lot 4.10).
+      const fruiting = thing.fruitAt !== undefined && thing.fruitAt > now ? { fruitAt: thing.fruitAt } : {};
+      return { id: thing.id, def: thing.def, x: thing.x, y: thing.y, ...fruiting };
+    }
+    // A standing tree whose fruit has grown back (lot 4.10).
+    if (thing.fruitAt !== undefined && thing.fruitAt <= now) {
+      fruited.push(thing.id);
+      const { fruitAt: _, ...rest } = thing;
+      return rest;
+    }
+    return thing;
   });
-  return { island: regrown.length > 0 ? { ...island, resources } : island, regrown };
+  const changed = regrown.length > 0 || fruited.length > 0;
+  return { island: changed ? { ...island, resources } : island, regrown, fruited };
 }
 
 function replaceResource(island: IslandDocument, target: ResourceThing, next: ResourceThing | null): IslandDocument {

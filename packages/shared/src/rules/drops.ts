@@ -21,6 +21,13 @@ export const PICKUP_PRIORITY_MS = 3_000;
 /** Beyond this many things on an island's ground, what a hit knocks out lies in stacks, not one by one. */
 export const MAX_GROUND_DROPS = 400;
 
+/** Where a thing knocked out springs from, for the eye (world source pixels), and how long after the hit. */
+export interface DropSpring {
+  readonly x: number;
+  readonly y: number;
+  readonly afterMs: number;
+}
+
 /** Where things knocked out come from, and how they go. */
 export interface DropOrigin {
   /** The bottom centre of the resource, in world source pixels. */
@@ -87,6 +94,42 @@ export function scatterDrops(
       ...(context.by ? { by: context.by } : {}),
     };
   });
+}
+
+/**
+ * A fruit tree's fruit shaken off by a hit (lot 4.10): each fruit falls from where it hangs (`hanging`, from
+ * the tree's base) and lies beside the trunk on its side, 16 to 20 pixels out and about the base's depth, as
+ * the pack's own animation lays it (measured on 2026-12-03); two on one side, one behind the other. Nothing lands in the water. One by one, or in a
+ * single stack when the island's ground already holds many. They may be picked up once landed, the one who
+ * shook them first.
+ */
+export function shakeFruit(
+  island: IslandDocument,
+  item: string,
+  hanging: readonly { readonly x: number; readonly y: number }[],
+  base: { readonly x: number; readonly y: number },
+  context: ScatterContext,
+): { drops: GroundDrop[]; springs: Record<string, DropSpring> } {
+  const oneByOne = island.drops.length + hanging.length <= MAX_GROUND_DROPS;
+  const fruits = oneByOne
+    ? hanging.map((at) => ({ at, qty: 1 }))
+    : hanging.slice(0, 1).map((at) => ({ at, qty: hanging.length }));
+  const readyAt = context.now + DROP_LANDING_MS + PICKUP_DELAY_MS;
+  const drops: GroundDrop[] = [];
+  const springs: Record<string, DropSpring> = {};
+  let [left, right] = [0, 0];
+  for (const { at, qty } of fruits) {
+    const side = at.x >= 0 ? 1 : -1;
+    // Two on one side lie one behind the other (5 pixels apart in depth), not on top of each other.
+    const behind = (side === 1 ? right++ : left++) % 2;
+    const x = base.x + side * (16 + context.random() * 4);
+    const y = base.y - 8 + behind * 5 + context.random() * 4;
+    const lands = onLand(Math.round(x), Math.round(y), base, context.isLand);
+    const id = context.newId();
+    drops.push({ id, item, qty, x: lands.x, y: lands.y, readyAt, ...(context.by ? { by: context.by } : {}) });
+    springs[id] = { x: Math.round(base.x + at.x), y: Math.round(base.y + at.y), afterMs: 0 };
+  }
+  return { drops, springs };
 }
 
 /**

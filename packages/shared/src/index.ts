@@ -140,6 +140,7 @@ export {
   validateCharacterDocument,
 } from './inventory.ts';
 export {
+  bearsFruit,
   type CharacterAction,
   CHARACTER_ACTIONS,
   collisionsOf,
@@ -166,6 +167,7 @@ export {
   distanceTo,
   DROP_LANDING_MS,
   type DropOrigin,
+  type DropSpring,
   MAX_GROUND_DROPS,
   mayCollect,
   type Pickup,
@@ -174,6 +176,7 @@ export {
   PICKUP_RADIUS,
   popOrigin,
   scatterDrops,
+  shakeFruit,
   TREE_FALL_MS,
 } from './rules/drops.ts';
 export { cropProgress, type CropRule, cropStage, isRipe, settleCrop } from './rules/farming.ts';
