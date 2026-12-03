@@ -64,6 +64,7 @@ export {
   CHEST_OPEN_MESSAGE,
   type ChestContentsMessage,
   CLAIM_MESSAGE,
+  TITLE_MESSAGE,
   CRAFT_MESSAGE,
   EXTEND_MESSAGE,
   GAME_CODES,
@@ -258,6 +259,14 @@ export {
   validateProgress,
   type QuestState,
 } from './progress.ts';
+export {
+  type AchievementNeed,
+  type AchievementRule,
+  achieved,
+  isAchieved,
+  parseTitleRequest,
+  type TitleRequest,
+} from './achievements.ts';
 export {
   advanceQuests,
   claimQuest,

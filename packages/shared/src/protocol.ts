@@ -196,6 +196,8 @@ export function parseBuildRequest(value: unknown): BuildRequest | null {
 }
 /** Client → server: receive the reward of a letter whose goal is reached (lot 5.5). */
 export const CLAIM_MESSAGE = 'claim';
+/** Client → server: wear the title of an achievement reached, or none (lot 5.6). */
+export const TITLE_MESSAGE = 'title';
 export const CRAFT_MESSAGE = 'craft';
 /** Content identifiers ("recipe.planks") and object identifiers (UUIDs), as they may come from a client. */
 const IDENTIFIER = /^[A-Za-z0-9._-]{1,64}$/;

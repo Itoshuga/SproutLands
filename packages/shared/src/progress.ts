@@ -59,6 +59,8 @@ export interface Progress {
   readonly found: readonly string[];
   /** The letters (quests, lot 5.5); none yet in a document from before them. */
   readonly quests?: QuestState | undefined;
+  /** The achievement whose title the character wears (lot 5.6); none when absent. */
+  readonly title?: string | undefined;
 }
 
 /** Where a character stands in the quests: those done (reward received), and the count of each open one. */
@@ -134,6 +136,8 @@ export function validateProgress(progress: Progress): string[] {
   else
     for (const [skill, xp] of Object.entries(progress.xp))
       if (!(Number.isSafeInteger(xp) && xp >= 0)) problems.push(`invalid experience in ${skill}`);
+  if (progress.title !== undefined && (typeof progress.title !== 'string' || progress.title.length > 80))
+    problems.push('invalid title');
   if (progress.quests !== undefined) {
     const q = progress.quests;
     if (
