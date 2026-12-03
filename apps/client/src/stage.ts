@@ -27,6 +27,8 @@ export class GameStage {
   readonly world = new Container();
   /** Drawn in device pixels over the enlarged world. */
   readonly ui = new Container();
+  /** Lights drawn over the enlarged world and under the interface: lamps at night (lot 5.7). */
+  readonly light = new Container();
   #target: RenderTexture;
   readonly #view: Sprite;
   #metrics!: StageMetrics;
@@ -38,7 +40,7 @@ export class GameStage {
     // smoothed enlargement would blur every pixel of the world.
     this.#target = RenderTexture.create({ width: 1, height: 1, scaleMode: 'nearest' });
     this.#view = new Sprite(this.#target);
-    app.stage.addChild(this.#view, this.ui);
+    app.stage.addChild(this.#view, this.light, this.ui);
     // Render the world into its target AFTER every update of the frame (camera, characters: NORMAL and
     // above), so the world and the interface anchored to it show the same frame, and just before the
     // application renders the stage (LOW priority).
@@ -70,6 +72,11 @@ export class GameStage {
   /** The low-resolution world image of the frame (read back by development checks). */
   get worldTarget(): RenderTexture {
     return this.#target;
+  }
+
+  /** The light of the hour over the world (lot 5.7): a multiplying tint of its enlarged image, one draw. */
+  setWorldTint(tint: number): void {
+    if (this.#view.tint !== tint) this.#view.tint = tint;
   }
 
   get metrics(): StageMetrics {

@@ -26,6 +26,7 @@ import { motionReduced, useSettings } from '../settings.ts';
 import { ControlsHint } from '../ui/controls-hint.ts';
 import type { PresentCharacter } from '../net/island-session.ts';
 import type { GameStage } from '../stage.ts';
+import type { ViewRect } from './camera.ts';
 import { CharacterLayer } from './characters.ts';
 import type { IslandView } from './island-view.ts';
 import { LocalPlayer } from './local-player.ts';
@@ -276,9 +277,13 @@ export class Presence {
     const view = this.#world.camera.view(this.#stage.metrics);
     this.#characters.update(frameMs);
     this.#characters.placeNames(view, (x, y) => this.#world.objects.covered(x, y));
+    this.onFrame?.(view);
     this.#selector.select(local && !this.paused ? this.#target(local.body, view) : undefined);
     this.#selector.update(frameMs);
   }
+
+  /** Called each frame with the camera view drawn (the light of the hour, lot 5.7). */
+  onFrame?: (view: ViewRect) => void;
 
   /** The tile under the pointer when it is within reach, otherwise the tile the character faces. */
   #target(body: Body, view: { left: number; top: number }): { x: number; y: number } | undefined {

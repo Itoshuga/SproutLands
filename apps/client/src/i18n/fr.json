@@ -277,5 +277,6 @@
   "achievements.needs.letters": "Mener à bien {n} lettres.",
   "achievements.needs.collection": "Compléter la page « {page} » du carnet.",
   "achievements.unlocked": "Succès : {name} !",
-  "settings.action.achievements": "Succès"
+  "settings.action.achievements": "Succès",
+  "clock.time": "Jour {day} - {time}"
 }

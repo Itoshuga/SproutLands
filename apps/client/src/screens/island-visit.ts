@@ -26,6 +26,8 @@ import { JournalPanel } from '../ui/journal-panel.ts';
 import { SkillsPanel, standing } from '../ui/skills-panel.ts';
 import { LettersPanel } from '../ui/letters-panel.ts';
 import { AchievementsPanel } from '../ui/achievements-panel.ts';
+import { ClockHud } from '../ui/clock-hud.ts';
+import { Daylight } from '../world/daylight.ts';
 import { ChestPanel } from '../ui/chest-panel.ts';
 import { Button } from '../ui/kit.ts';
 import { MenuPanel } from '../ui/menu-panel.ts';
@@ -85,6 +87,9 @@ export async function enterIsland(
     skills?: SkillsPanel;
     letters?: LettersPanel;
     achievements?: AchievementsPanel;
+    daylight?: Daylight;
+    clock?: ClockHud;
+    clockOffset?: number;
     /** The recipes unlocked changed (lot 5.4): the workbench follows. */
     unlocksChanged?: () => void;
     workbench?: WorkbenchPanel;
@@ -148,6 +153,8 @@ export async function enterIsland(
     visit.skills?.destroy();
     visit.letters?.destroy();
     visit.achievements?.destroy();
+    visit.daylight?.destroy();
+    visit.clock?.destroy();
     visit.workbench?.destroy();
     visit.chest?.destroy();
     visit.planner?.destroy();
@@ -180,6 +187,12 @@ export async function enterIsland(
     onObjects(objects) {
       visit.latest = { ...visit.latest, objects };
       visit.actions?.setObjects(objects);
+      visit.daylight?.setObjects(objects);
+    },
+    onClock(now) {
+      // Kept as the gap with this computer's clock: the screen may be built a moment later.
+      visit.clockOffset = now - Date.now();
+      visit.daylight?.setServerTime(now);
     },
     onDrops(drops, arrival) {
       visit.latest = { ...visit.latest, drops };
@@ -409,6 +422,18 @@ export async function enterIsland(
   );
   if (visit.latest.progress) achievements.show(visit.latest.progress);
   visit.achievements = achievements;
+  // Day and night (lot 5.7): the common clock at the server's time, the world tinted by the hour, lamps
+  // glowing at night, the hour in the HUD.
+  const daylight = new Daylight(game.stage, game.content.clock, (def) => game.content.objects.get(def)?.light);
+  if (visit.clockOffset !== undefined) daylight.setServerTime(Date.now() + visit.clockOffset);
+  if (visit.latest.objects) daylight.setObjects(visit.latest.objects);
+  const clockHud = new ClockHud(game.assets, game.stage);
+  visit.daylight = daylight;
+  visit.clock = clockHud;
+  presence.onFrame = (view) => {
+    daylight.update(view);
+    clockHud.show(daylight.now());
+  };
   // The workbench of the island: opened by using it within reach, closed by Escape or its button.
   const workbench = new WorkbenchPanel(
     game.assets,

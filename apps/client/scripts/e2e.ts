@@ -370,6 +370,14 @@ try {
   await page.screenshot({ path: `${outDir}/5c5-achievements.png` });
   await page.keyboard.press('Escape');
 
+  // Day and night (lot 5.7): the hour is set to deep night, the world darkens, the interface does not; then
+  // back to midday for the captures that follow.
+  await page.evaluate(() => (window as unknown as { __cozyHour: (hour: number) => void }).__cozyHour(23));
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${outDir}/5c6-night.png` });
+  await page.evaluate(() => (window as unknown as { __cozyHour: (hour: number) => void }).__cozyHour(12));
+  await page.waitForTimeout(100);
+
   // Fell the oak beside the arrival: one step up, the axe (key 3), five hits on it. It falls away from the
   // player, its logs land along its trunk (lot 4.9); a step left along it, and they all fly to the bag. The
   // step lasts until the feet are well inside the next row of tiles (a fixed time would leave them a pixel

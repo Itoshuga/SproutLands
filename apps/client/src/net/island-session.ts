@@ -19,6 +19,8 @@ import {
   type InventoryMessage,
   MOVE_ITEMS_MESSAGE,
   CLAIM_MESSAGE,
+  CLOCK_MESSAGE,
+  type ClockMessage,
   TITLE_MESSAGE,
   type ClaimRequest,
   CRAFT_MESSAGE,
@@ -82,6 +84,8 @@ export interface IslandSessionEvents {
   onFarm(soil: readonly ShownSoil[], crops: readonly ShownCrop[]): void;
   /** The placed objects as the server shows them, each time one is placed or taken. */
   onObjects(objects: readonly ShownObject[]): void;
+  /** The server's time, on arrival (lot 5.7). */
+  onClock(now: number): void;
   /**
    * What lies on the ground as the server shows it, each time something falls or is picked up (lot 4.9);
    * `arrival`: the first time in this room, what was already lying there.
@@ -356,6 +360,7 @@ export async function joinIsland(
       receive(() => events.onChestContents(message)),
     );
     current.onMessage(ROLE_MESSAGE, (message: RoleMessage) => receive(() => events.onRole(message)));
+    current.onMessage(CLOCK_MESSAGE, (message: ClockMessage) => receive(() => events.onClock(message.now)));
     current.onMessage(PICKED_MESSAGE, (message: PickedMessage) => receive(() => events.onPicked(message)));
     current.onLeave((code: number) => {
       connected = false;
