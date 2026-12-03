@@ -48,6 +48,8 @@ import {
   type ResultMessage,
   useOnTile,
   type RecipeUnlock,
+  sell,
+  type SellRequest,
 } from '@cozy/shared';
 import type { Container } from 'pixi.js';
 import type { GameAssets } from '../assets.ts';
@@ -105,8 +107,12 @@ export type Refusal =
   | 'not-removable'
   | 'missing-item'
   | 'limit'
-  | 'locked';
+  | 'locked'
+  | 'unsellable'
+  | 'too-rich';
 const REFUSALS: ReadonlySet<string> = new Set<Refusal>([
+  'unsellable',
+  'too-rich',
   'inventory-full',
   'wrong-tool',
   'too-fast',
@@ -154,6 +160,7 @@ const islandResources = (resources: readonly ShownResource[]): IslandDocument['r
 export class ActionController {
   readonly #content: Content;
   readonly #catalog: GameCatalog;
+  readonly #pendingSales = new Map<string, SellRequest>();
   readonly #world: IslandView;
   readonly #presence: Presence;
   readonly #send: (request: UseRequest) => void;
@@ -421,6 +428,41 @@ export class ActionController {
     send(request);
   }
 
+  /**
+   * Sells at the merchant's crate (lot 6.3): asked of the server after the same check, never predicted (the
+   * bag and the Solins change when it answers). Refused at once when the check fails.
+   */
+  sell(crate: string, item: string, qty: number, send: (request: SellRequest) => void): boolean {
+    const body = this.#presence.localBody;
+    if (!body) return false;
+    const request: SellRequest = { id: crypto.randomUUID(), crate, item, qty };
+    const checked = sell(
+      {
+        island: this.#island,
+        character: { v: 3, slots: this.#slots, recent: [], progress: { xp: {}, found: [] } },
+        body,
+        catalog: this.#catalog,
+        price: (id) => this.#content.sellPrice.get(id),
+      },
+      request,
+    );
+    if (checked.outcome !== 'sold') {
+      if (REFUSALS.has(checked.outcome)) this.onRefusal(checked.outcome as Refusal);
+      return false;
+    }
+    this.#pendingSales.set(request.id, request);
+    send(request);
+    return true;
+  }
+
+  /** Sale requests the server has not answered yet (sent again after a reconnection). */
+  unansweredSales(): SellRequest[] {
+    return [...this.#pendingSales.values()];
+  }
+
+  /** A sale answered: sold (with what it brought), or not. */
+  onSold: (request: SellRequest, earned: number | undefined) => void = () => undefined;
+
   /** A chest is opened: its contents come from the server. */
   openChest(id: string): void {
     this.#chest = { id, confirmed: undefined, shown: undefined };
@@ -593,6 +635,12 @@ export class ActionController {
 
   /** The server's answer to a request. */
   result(message: ResultMessage): void {
+    const sale = this.#pendingSales.get(message.id);
+    if (sale) {
+      this.#pendingSales.delete(message.id);
+      const price = this.#content.sellPrice.get(sale.item) ?? 0;
+      this.onSold(sale, message.outcome === 'sold' ? price * sale.qty : undefined);
+    }
     const pending = this.#pending.get(message.id);
     this.#pending.delete(message.id);
     if (pending?.hidden && message.outcome !== 'gathered') this.#world.resources.unhide(pending.hidden);

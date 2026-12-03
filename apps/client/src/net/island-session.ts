@@ -16,6 +16,8 @@ import {
   type Motion,
   MOTIONS,
   INVENTORY_MESSAGE,
+  SELL_MESSAGE,
+  type SellRequest,
   type InventoryMessage,
   MOVE_ITEMS_MESSAGE,
   CLAIM_MESSAGE,
@@ -106,7 +108,7 @@ export interface IslandSessionEvents {
   onRole(message: RoleMessage): void;
   /** The player's own slots, after joining and after each change. */
   /** The character's bag, and their progression (phase 5: shown by the screens of lots 5.2 and 5.3). */
-  onInventory(slots: readonly Slot[], progress: Progress): void;
+  onInventory(slots: readonly Slot[], progress: Progress, solins: number): void;
   /** The answer to a use request. */
   onUseResult(result: ResultMessage): void;
   /** The connection dropped: a reconnection is under way. */
@@ -126,6 +128,8 @@ export interface IslandSession {
   /** Moves items between two slots of the player's inventory. */
   moveItems(request: MoveItemsRequest): void;
   craft(request: CraftRequest): void;
+  /** Sells at the merchant's crate (lot 6.3). */
+  sell(request: SellRequest): void;
   /** Receive a letter's reward (lot 5.5). */
   claim(request: ClaimRequest): void;
   /** Wear the title of an achievement reached, or none (lot 5.6). */
@@ -362,7 +366,7 @@ export async function joinIsland(
       },
     );
     current.onMessage(INVENTORY_MESSAGE, (message: InventoryMessage) =>
-      receive(() => events.onInventory(message.slots, message.progress)),
+      receive(() => events.onInventory(message.slots, message.progress, message.solins)),
     );
     current.onMessage(RESULT_MESSAGE, (message: ResultMessage) => receive(() => events.onUseResult(message)));
     current.onMessage(ISLAND_SHAPE_MESSAGE, (message: IslandShapeMessage) => receive(() => events.onShape(message)));
@@ -416,6 +420,9 @@ export async function joinIsland(
     },
     moveItems(request) {
       transmit(() => room.send(MOVE_ITEMS_MESSAGE, request));
+    },
+    sell(request) {
+      transmit(() => room.send(SELL_MESSAGE, request));
     },
     craft(request) {
       transmit(() => room.send(CRAFT_MESSAGE, request));
