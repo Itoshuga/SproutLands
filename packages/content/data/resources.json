@@ -53,6 +53,11 @@
           "item": "item.stick",
           "min": 0,
           "max": 1
+        },
+        {
+          "item": "item.branch",
+          "min": 0,
+          "max": 1
         }
       ],
       "regrowMs": 900000,
@@ -417,7 +422,19 @@
       "height": 1
     },
     "blocking": false,
-    "on": "ground"
+    "on": "ground",
+    "harvest": {
+      "tool": "hand",
+      "hits": 1,
+      "drops": [
+        {
+          "item": "item.wheat.seeds",
+          "min": 0,
+          "max": 1
+        }
+      ],
+      "regrowMs": 1200000
+    }
   },
   {
     "id": "resource.tuft.large",
@@ -427,6 +444,18 @@
       "height": 1
     },
     "blocking": false,
-    "on": "grass"
+    "on": "grass",
+    "harvest": {
+      "tool": "hand",
+      "hits": 1,
+      "drops": [
+        {
+          "item": "item.carrot.seeds",
+          "min": 0,
+          "max": 1
+        }
+      ],
+      "regrowMs": 1200000
+    }
   }
 ]

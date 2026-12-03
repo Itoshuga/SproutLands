@@ -59,6 +59,11 @@
         "on": "gathered",
         "of": "resource.mushroom.*",
         "xp": 4
+      },
+      {
+        "on": "gathered",
+        "of": "resource.tuft.*",
+        "xp": 1
       }
     ],
     "perks": [
