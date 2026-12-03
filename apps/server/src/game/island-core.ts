@@ -186,6 +186,9 @@ interface Session {
   lastMoveAt: number | undefined;
 }
 
+/** The stacks a bag holds. */
+const heldStacks = (slots: readonly Slot[]): Stack[] => slots.filter((slot): slot is Stack => slot !== null);
+
 export class IslandCore {
   readonly islandId: string;
   readonly epoch: number;
@@ -597,10 +600,13 @@ export class IslandCore {
     );
     if (result.island) this.#setDocument(result.island);
     record(result.outcome, result.slots ?? session.character.slots);
+    // An object taken back is held: found, if it was not (lot 5.2).
+    const progress = result.slots ? this.#progress(session, [], heldStacks(result.slots)) : {};
     return {
       outcome: result.outcome,
       replayed: false,
       inventoryChanged: result.slots !== undefined,
+      ...progress,
       ...(result.gained ? { gained: result.gained } : {}),
       ...(result.spent ? { spent: result.spent } : {}),
     };
@@ -793,10 +799,13 @@ export class IslandCore {
       recent: remember(session.character.recent, request.id, result.outcome),
     };
     session.dirty = true;
+    // What was taken out of the chest is held: found, if it was not (lot 5.2).
+    const progress = result.slots ? this.#progress(session, [], heldStacks(result.slots)) : {};
     return {
       outcome: result.outcome,
       replayed: false,
       inventoryChanged: result.slots !== undefined,
+      ...progress,
       ...(result.island ? { changed: request.chest } : {}),
     };
   }

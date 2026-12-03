@@ -569,6 +569,9 @@ describe.skipIf(!DATABASE_URL)('island room core on PostgreSQL', () => {
       // Both take the 5 fences at once: the first gets them, the second finds nothing there.
       const outcomes = [move(zoe.characterId, INVENTORY_SLOTS, 0, 5), move(max.characterId, INVENTORY_SLOTS, 0, 5)];
       expect(outcomes.map((o) => o.report.outcome)).toEqual(['moved', 'invalid']);
+      // What came out of the chest is in the carnet of who took it, and of no one else (lot 5.2).
+      expect(outcomes[0]?.report.found).toEqual(['item.fence']);
+      expect(core.progressOf(max.characterId)?.found).not.toContain('item.fence');
       const fences = (who: string) => countItem(core.slotsOf(who) ?? [], 'item.fence');
       expect([
         fences(zoe.characterId),
@@ -615,6 +618,27 @@ describe.skipIf(!DATABASE_URL)('island room core on PostgreSQL', () => {
       core.setPermissions(max.characterId, ROLE_PERMISSIONS.member);
       expect(act(7, 8, 0)).toBe('gathered');
       expect(act(7, 6, 0)).toBe('tilled');
+      await core.close();
+    });
+
+    it('writes a first find in the carnet of who found it, once, and in nobody else’s (lot 5.2)', async () => {
+      const zoe = await newPlayer('Zoé');
+      const max = await newPlayer('Max');
+      let now = T0;
+      const core = await IslandCore.open(db, zoe.islandId, { ...options('room'), clock: () => now });
+      await core.join(zoe.characterId, 'Zoé');
+      await core.join(max.characterId, 'Max');
+      standOn(core, zoe.characterId, 7, 7);
+      const report = core.act(zoe.characterId, request(7, 8));
+      expect(report).toMatchObject({ outcome: 'gathered', found: ['item.stone'] });
+      expect(core.progressOf(zoe.characterId)?.found.filter((f) => f === 'item.stone')).toHaveLength(1);
+      expect(core.progressOf(max.characterId)?.found).not.toContain('item.stone');
+      now += 1_000;
+      standOn(core, zoe.characterId, 6, 7);
+      expect(core.act(zoe.characterId, request(6, 6))).toMatchObject({
+        outcome: 'gathered',
+        found: ['item.flower.white'],
+      });
       await core.close();
     });
 
