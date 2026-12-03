@@ -371,6 +371,35 @@ describe.skipIf(!DATABASE_URL)('island room core on PostgreSQL', () => {
       await core.close();
     });
 
+    it('wears only a title reached, sees it after a reload, and takes it off (lot 5.6)', async () => {
+      const zoe = await newPlayer('Zoé');
+      let core = await IslandCore.open(db, zoe.islandId, { ...options('room'), clock: () => T0 });
+      await core.join(zoe.characterId, 'Zoé');
+      expect(core.setTitle(zoe.characterId, { title: 'achievement.green-thumb' })).toBe(false); // not reached
+      expect(core.setTitle(zoe.characterId, { title: 'achievement.nowhere' })).toBe(false);
+      expect(core.players.get(zoe.characterId)?.title).toBeUndefined();
+      await core.close();
+      const farming = content.skills.get('skill.farming');
+      await db
+        .updateTable('character_state')
+        .set({
+          inventory: sql`jsonb_set(inventory, '{progress,xp}', ${JSON.stringify({ 'skill.farming': farming?.levels[0] ?? 0 })}::jsonb)`,
+        })
+        .where('character_id', '=', zoe.characterId)
+        .execute();
+      core = await IslandCore.open(db, zoe.islandId, { ...options('room-2'), clock: () => T0 });
+      await core.join(zoe.characterId, 'Zoé');
+      expect(core.setTitle(zoe.characterId, { title: 'achievement.green-thumb' })).toBe(true);
+      expect(core.setTitle(zoe.characterId, { title: 'achievement.green-thumb' })).toBe(false); // unchanged
+      await core.close();
+      core = await IslandCore.open(db, zoe.islandId, { ...options('room-3'), clock: () => T0 });
+      await core.join(zoe.characterId, 'Zoé');
+      expect(core.players.get(zoe.characterId)?.title).toBe('achievement.green-thumb');
+      expect(core.setTitle(zoe.characterId, { title: null })).toBe(true);
+      expect(core.progressOf(zoe.characterId)?.title).toBeUndefined();
+      await core.close();
+    });
+
     it('counts a letter from tilling, gives its reward once, opens the next one, all saved (lot 5.5)', async () => {
       const zoe = await newPlayer('Zoé');
       let now = T0;

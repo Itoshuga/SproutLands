@@ -14,6 +14,8 @@ import {
   CHEST_OPEN_MESSAGE,
   type ChestContentsMessage,
   CLAIM_MESSAGE,
+  TITLE_MESSAGE,
+  parseTitleRequest,
   CRAFT_MESSAGE,
   parseClaimRequest,
   BUILD_MESSAGE,
@@ -142,6 +144,8 @@ const PlayerState = schema(
     /** Index + 1 in CHARACTER_ACTIONS of the last action (0: none), and the count of actions so far. */
     act: t.uint8(),
     acts: t.uint16(),
+    /** The achievement whose title the character wears (lot 5.6); empty for none. */
+    title: t.string(),
   },
   'PlayerState',
 );
@@ -155,6 +159,7 @@ function mirror(view: PlayerView, player: PresentPlayer): void {
   view.seq = player.seq;
   view.act = player.act ? CHARACTER_ACTIONS.indexOf(player.act) + 1 : 0;
   view.acts = player.acts % 65536;
+  view.title = player.title ?? '';
 }
 /**
  * What every client sees of a natural resource: where, how damaged, and whether it stands right now; once
@@ -507,6 +512,20 @@ export function islandRoomClass(deps: IslandRoomDependencies, registry: RoomRegi
         client.send(RESULT_MESSAGE, result);
         if (report.inventoryChanged || report.progressed || report.found || report.ready)
           this.#sendInventory(client, core, auth.characterId);
+      });
+      // Titles (lot 5.6): worn when reached, seen by everyone with the state.
+      this.onMessage(TITLE_MESSAGE, (client: Client, raw: unknown) => {
+        const auth = client.auth as SeatAuth | undefined;
+        const request = parseTitleRequest(raw);
+        if (!auth || !request) {
+          deps.metrics.rejectedMessages.inc();
+          return;
+        }
+        if (!core.setTitle(auth.characterId, request)) return;
+        const player = core.players.get(auth.characterId);
+        const view = (this.state as { players: Players }).players.get(client.sessionId);
+        if (player && view) mirror(view, player);
+        this.#sendInventory(client, core, auth.characterId);
       });
       // The letters (lot 5.5): a reward received, into the bag of who asked.
       this.onMessage(CLAIM_MESSAGE, (client: Client, raw: unknown) => {

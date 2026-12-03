@@ -54,6 +54,9 @@ import {
   type ChestMoveRequest,
   awardProgress,
   bonusChance,
+  type AchievementRule,
+  isAchieved,
+  type TitleRequest,
   advanceQuests,
   claimQuest,
   type ClaimRequest,
@@ -175,6 +178,8 @@ export interface PresentPlayer {
   /** The last thing the character did (for everyone's animation), and how many things so far. */
   act: CharacterAction | undefined;
   acts: number;
+  /** The achievement whose title the character wears (lot 5.6), seen by everyone. */
+  title: string | undefined;
 }
 
 /** What became of a movement input. */
@@ -210,6 +215,8 @@ export class IslandCore {
   readonly #pages: readonly CollectionRule[];
   /** The letters (lot 5.5). */
   readonly #quests: readonly QuestRule[];
+  /** Achievements and their titles (lot 5.6). */
+  readonly #achievements: readonly AchievementRule[];
   #document: IslandDocument;
   #collisions: CollisionMap;
   readonly #clock: () => number;
@@ -251,6 +258,7 @@ export class IslandCore {
     this.#skills = [...options.content.skills.values()];
     this.#pages = [...options.content.collections.values()];
     this.#quests = [...options.content.quests.values()];
+    this.#achievements = [...options.content.achievements.values()];
     this.#collisions = collisionsOf(document, this.catalog);
     this.#clock = options.clock ?? Date.now;
     this.#nextRestorePointAt = this.#clock() + (options.restorePointMs ?? RESTORE_POINT_MS);
@@ -383,6 +391,7 @@ export class IslandCore {
       seq: 0,
       act: undefined,
       acts: 0,
+      title: this.#wornTitle(this.#sessions.get(characterId)?.character.progress),
     };
     this.players.set(characterId, player);
     this.#budgets.set(characterId, { tokens: MOVEMENT.burstSteps, refilledAt: undefined });
@@ -609,6 +618,32 @@ export class IslandCore {
   #bonus(session: Session, event: ProgressEvent): number {
     const chance = bonusChance(session.character.progress, this.#skills, event);
     return chance > 0 && this.#random() < chance ? 1 : 0;
+  }
+
+  /** A worn title, if its achievement is still in the content and reached (lot 5.6). */
+  #wornTitle(progress: CharacterDocument['progress'] | undefined): string | undefined {
+    const rule = progress?.title ? this.#achievements.find((a) => a.id === progress.title) : undefined;
+    return rule && progress && isAchieved(rule.needs, progress, this.#skills, this.#pages) ? rule.id : undefined;
+  }
+
+  /**
+   * Wears the title of an achievement the character reached, or none (lot 5.6). Saved with the character;
+   * true when it changed (everyone then sees it).
+   */
+  setTitle(characterId: string, request: TitleRequest): boolean {
+    const session = this.#sessions.get(characterId);
+    const player = this.players.get(characterId);
+    if (this.#closed || !session || !player) return false;
+    const progress = session.character.progress;
+    const rule = request.title === null ? undefined : this.#achievements.find((a) => a.id === request.title);
+    if (request.title !== null && !(rule && isAchieved(rule.needs, progress, this.#skills, this.#pages))) return false;
+    const title = rule?.id;
+    if (title === player.title) return false;
+    const { title: _old, ...rest } = progress;
+    session.character = { ...session.character, progress: title ? { ...rest, title } : rest };
+    session.dirty = true;
+    player.title = title;
+    return true;
   }
 
   /** The progression of a present character, as saved (phase 5). */
