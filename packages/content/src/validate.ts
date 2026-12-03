@@ -66,6 +66,8 @@ export interface Content {
   readonly economy: Economy;
   /** What the merchant's crate pays for an item; absent for what it never takes. */
   readonly sellPrice: ReadonlyMap<string, number>;
+  /** What the merchant's counter asks for one of an item it sells (lot 6.4). */
+  readonly buyPrice: ReadonlyMap<string, number>;
   /** The common clock (lot 5.7). */
   readonly clock: { readonly dayMs: number };
 }
@@ -410,6 +412,7 @@ export function validateContent(raw: unknown, locale: Readonly<Record<string, st
             clock: data.clock,
             economy: data.economy,
             sellPrice: new Map(data.economy.prices.map((p) => [p.item, p.sell])),
+            buyPrice: new Map(data.economy.counter.map((c) => [c.item, c.buy])),
           }
         : null,
     issues,
