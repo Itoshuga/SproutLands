@@ -360,9 +360,11 @@ try {
   // Achievements (lot 5.6): U opens them; none reached yet, so no title can be worn.
   await page.keyboard.press('KeyU');
   await page.waitForTimeout(300);
-  const cells = await page.locator('#a11y button').evaluateAll((buttons) =>
-    buttons.filter((b) => !b.hidden).map((b) => b.getAttribute('aria-label') ?? b.textContent ?? ''),
-  );
+  const cells = await page
+    .locator('#a11y button')
+    .evaluateAll((buttons) =>
+      buttons.filter((b) => !(b as HTMLElement).hidden).map((b) => b.getAttribute('aria-label') ?? b.textContent ?? ''),
+    );
   if (!cells.some((label) => label.startsWith('Première pousse, pas encore obtenu')))
     throw new Error(`the first achievement is missing: ${cells.join(' | ')}`);
   await page.screenshot({ path: `${outDir}/5c5-achievements.png` });
