@@ -13,6 +13,7 @@ import extensionQuarry from '../data/extensions/quarry.json' with { type: 'json'
 import moduleStart from '../data/modules/start.json' with { type: 'json' };
 import recipes from '../data/recipes.json' with { type: 'json' };
 import resources from '../data/resources.json' with { type: 'json' };
+import skills from '../data/skills.json' with { type: 'json' };
 import starterKit from '../data/starter-kit.json' with { type: 'json' };
 import stations from '../data/stations.json' with { type: 'json' };
 import objects from '../data/objects.json' with { type: 'json' };
@@ -35,6 +36,7 @@ export type {
   Recipe,
   RecipeCategory,
   Resource,
+  Skill,
   Stack,
   Station,
   Tool,
@@ -65,6 +67,7 @@ export const RAW_CONTENT: unknown = {
   extensionCost,
   farming,
   starterKit,
+  skills,
 };
 export const LOCALES: Readonly<Record<string, Readonly<Record<string, string>>>> = { fr };
 

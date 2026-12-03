@@ -22,6 +22,7 @@ import {
   RawContent,
   type Recipe,
   type Resource,
+  type Skill,
   type Stack,
   type Station,
   type Tool,
@@ -43,6 +44,8 @@ export interface Content {
   readonly extensionCost: ExtensionCost;
   readonly starterKit: readonly Stack[];
   readonly farming: { readonly waterLastsMs: number };
+  /** Skills (phase 5), in the order players see them. */
+  readonly skills: ReadonlyMap<string, Skill>;
 }
 
 export interface ValidationResult {
@@ -78,6 +81,7 @@ export function validateContent(raw: unknown, locale: Readonly<Record<string, st
   const resources = index(data.resources);
   const decor = index(data.decor);
   const modules = index(data.modules);
+  const skills = index(data.skills);
   const extensions = index(data.extensions);
 
   // Module templates: terrain text first, then the joining rules on the island they would create.
@@ -229,8 +233,21 @@ export function validateContent(raw: unknown, locale: Readonly<Record<string, st
       issues.push(`starter kit: ${stack.qty} x ${stack.item} exceeds its stack size`);
   }
 
-  // Every named thing (items, stations, extension modules) has a French name; no translation points at nothing.
-  const named = [...items.keys(), ...stations.keys(), ...extensions.keys()];
+  // Skills: rising levels, and sources that each name something of the content.
+  const subjects = [...resources.keys(), ...crops.keys(), ...recipes.keys(), ...items.keys()];
+  for (const skill of data.skills) {
+    if (skill.levels.some((need, i) => i > 0 && need <= (skill.levels[i - 1] ?? 0)))
+      issues.push(`${skill.id}: levels must need more experience each time`);
+    for (const source of skill.sources) {
+      const of = source.of;
+      if (of === undefined) continue;
+      const matches = of.endsWith('.*') ? subjects.some((s) => s.startsWith(of.slice(0, -1))) : subjects.includes(of);
+      if (!matches) issues.push(`${skill.id}: "${of}" matches nothing of the content`);
+    }
+  }
+
+  // Every named thing (items, stations, extension modules, skills) has a French name; no translation points at nothing.
+  const named = [...items.keys(), ...stations.keys(), ...extensions.keys(), ...skills.keys()];
   for (const id of named) if (!locale[nameKey(id)]) issues.push(`${id}: missing translation ${nameKey(id)}`);
   const known = new Set(named.map(nameKey));
   for (const key of Object.keys(locale)) if (!known.has(key)) issues.push(`translation ${key} matches no content`);
@@ -253,6 +270,7 @@ export function validateContent(raw: unknown, locale: Readonly<Record<string, st
             extensionCost: data.extensionCost,
             starterKit: data.starterKit,
             farming: data.farming,
+            skills,
           }
         : null,
     issues,

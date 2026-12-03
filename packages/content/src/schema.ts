@@ -1,5 +1,6 @@
 // Shape of every content file. Stable identifiers are namespaced by kind ("item.carrot") and are never
 // renamed once released: saves reference them (data model §1).
+import { PROGRESS_KINDS } from '@cozy/shared';
 import { z } from 'zod';
 
 const SLUG = '[a-z][a-z0-9-]*(\\.[a-z0-9-]+)*';
@@ -14,6 +15,7 @@ export const PlaceableId = id('object');
 export const ResourceId = id('resource');
 export const DecorId = id('decor');
 export const ModuleTemplateId = id('module');
+export const SkillId = id('skill');
 /** Atlas frame id from the asset manifest, e.g. "icons.crops/carrot" or "crops/carrot.stage0". */
 export const SpriteRef = z.string().regex(new RegExp(`^${SLUG}/${SLUG}(/\\d+)?$`), 'must be an atlas frame id');
 /** Atlas animation prefix whose four directions exist, e.g. "character.player/till". */
@@ -256,6 +258,26 @@ export const ExtensionCost = z.strictObject({
   items: z.array(z.strictObject({ item: ItemId, base: z.number().int().min(0), step: z.number().int().min(0) })).min(1),
 });
 
+/**
+ * A skill (phase 5, lot 5.1): the experience each level needs, rising (hypotheses for playtests), and what
+ * gives it: an action the server applied, for the content ids `of` matches (an id, or a prefix ending "*").
+ * A skill may have no source yet (fishing, until phase 7).
+ */
+export const Skill = z.strictObject({
+  id: SkillId,
+  levels: z.array(positiveInt).min(1).max(30),
+  sources: z.array(
+    z.strictObject({
+      on: z.enum(PROGRESS_KINDS),
+      of: z
+        .string()
+        .regex(/^[a-z]+(\.[a-z0-9-]+)*(\.\*)?$/)
+        .optional(),
+      xp: positiveInt,
+    }),
+  ),
+});
+
 /** Semantic version of the content: saves record it, and migrations key on it. */
 export const ContentVersion = z.strictObject({ contentVersion: z.string().regex(/^\d+\.\d+\.\d+$/) });
 
@@ -277,6 +299,8 @@ export const RawContent = z.strictObject({
   farming: z.strictObject({ waterLastsMs: positiveInt }),
   /** What every new character starts with, in this order (tools first: they land in the toolbar). */
   starterKit: z.array(Stack).max(32),
+  /** Skills (phase 5). */
+  skills: z.array(Skill),
 });
 
 export type Item = z.infer<typeof Item>;
@@ -294,3 +318,4 @@ export type ModuleTemplate = z.infer<typeof ModuleTemplate>;
 export type ExtensionTemplate = z.infer<typeof ExtensionTemplate>;
 export type ExtensionCost = z.infer<typeof ExtensionCost>;
 export type RawContent = z.infer<typeof RawContent>;
+export type Skill = z.infer<typeof Skill>;

@@ -1,0 +1,87 @@
+[
+  {
+    "id": "skill.farming",
+    "levels": [50, 150, 300, 500, 800, 1200, 1700, 2400, 3300, 4500],
+    "sources": [
+      {
+        "on": "tilled",
+        "xp": 1
+      },
+      {
+        "on": "planted",
+        "xp": 2
+      },
+      {
+        "on": "watered",
+        "xp": 1
+      },
+      {
+        "on": "gathered",
+        "of": "crop.*",
+        "xp": 8
+      }
+    ]
+  },
+  {
+    "id": "skill.foraging",
+    "levels": [50, 150, 300, 500, 800, 1200, 1700, 2400, 3300, 4500],
+    "sources": [
+      {
+        "on": "hit",
+        "of": "resource.tree.*",
+        "xp": 1
+      },
+      {
+        "on": "gathered",
+        "of": "resource.tree.*",
+        "xp": 10
+      },
+      {
+        "on": "gathered",
+        "of": "resource.flower.*",
+        "xp": 3
+      },
+      {
+        "on": "gathered",
+        "of": "resource.mushroom.*",
+        "xp": 4
+      }
+    ]
+  },
+  {
+    "id": "skill.mining",
+    "levels": [50, 150, 300, 500, 800, 1200, 1700, 2400, 3300, 4500],
+    "sources": [
+      {
+        "on": "hit",
+        "of": "resource.rock.*",
+        "xp": 1
+      },
+      {
+        "on": "gathered",
+        "of": "resource.rock.*",
+        "xp": 8
+      },
+      {
+        "on": "gathered",
+        "of": "resource.pebble",
+        "xp": 2
+      }
+    ]
+  },
+  {
+    "id": "skill.crafting",
+    "levels": [50, 150, 300, 500, 800, 1200, 1700, 2400, 3300, 4500],
+    "sources": [
+      {
+        "on": "crafted",
+        "xp": 5
+      }
+    ]
+  },
+  {
+    "id": "skill.fishing",
+    "levels": [50, 150, 300, 500, 800, 1200, 1700, 2400, 3300, 4500],
+    "sources": []
+  }
+]

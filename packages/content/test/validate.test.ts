@@ -255,4 +255,19 @@ describe('validateContent', () => {
     (content['recipes'] as { outputs: { item: string }[] }[])[0]!.outputs[0]!.item = 'item.log';
     expect(issuesOf(content)).toContain('recipe.planks: an output is also an input');
   });
+
+  it('keeps skills rising, fed by things of the content, and named (lot 5.1)', () => {
+    const content = raw();
+    const skills = content['skills'] as { id: string; levels: number[]; sources: { of?: string }[] }[];
+    skills[0]!.levels = [50, 40];
+    skills[1]!.sources[0]!.of = 'resource.palm.*';
+    skills[2]!.sources[0]!.of = 'resource.nothing';
+    expect(issuesOf(content)).toEqual([
+      'skill.farming: levels must need more experience each time',
+      'skill.foraging: "resource.palm.*" matches nothing of the content',
+      'skill.mining: "resource.nothing" matches nothing of the content',
+    ]);
+    const { ['skill.fishing.name']: _, ...unnamed } = fr;
+    expect(issuesOf(raw(), unnamed)).toEqual(['skill.fishing: missing translation skill.fishing.name']);
+  });
 });

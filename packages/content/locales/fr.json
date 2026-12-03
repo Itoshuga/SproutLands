@@ -54,5 +54,10 @@
   "item.pot.sunflower.name": "Fleur jaune en pot",
   "item.pot.leafy.name": "Pousse en pot",
   "item.pot.flower.name": "Fleur bleue en pot",
-  "item.basket.name": "Panier de pique-nique"
+  "item.basket.name": "Panier de pique-nique",
+  "skill.farming.name": "Agriculture",
+  "skill.foraging.name": "Cueillette",
+  "skill.mining.name": "Minage",
+  "skill.crafting.name": "Artisanat",
+  "skill.fishing.name": "Pêche"
 }
