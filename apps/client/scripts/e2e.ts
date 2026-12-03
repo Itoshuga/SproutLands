@@ -919,11 +919,45 @@ try {
     { item: 'item.table', qty: 1 },
     { item: 'item.chair', qty: 1 },
     { item: 'item.house', qty: 1 },
+    { item: 'item.log', qty: 1 }, // sold at the merchant's crate (lot 6.3)
   ]);
   await page.focus('#a11y button:not([hidden]):text("Entrer sur l’île")');
   await page.keyboard.press('Enter');
   await page.waitForSelector('#a11y button:not([hidden]):text("Menu")', { timeout: 15_000 });
   await poll('the character back', async () => ((await probe()).predicted ? true : undefined));
+  // The merchant's crate (lot 6.3), by the dock, within reach of the arrival: pointing at it opens it; the
+  // logs are chosen, their price shown (one and all) before selling; "Vendre 1" is pressed, then one log
+  // leaves the bag and its Solins arrive in the HUD, once.
+  const logsOf = (a: Actions) => a.slots.reduce((n, s) => n + (s?.item === 'item.log' ? s.qty : 0), 0);
+  const atCrate = await probe();
+  await page.mouse.move(
+    atCrate.origin.x + (9 * 16 + 8 - atCrate.view.left) * atCrate.zoom,
+    atCrate.origin.y + (8 * 16 + 8 - atCrate.view.top) * atCrate.zoom,
+  );
+  await page.mouse.down();
+  await page.mouse.up();
+  await page.waitForSelector('#a11y button:not([hidden]):text("Tout vendre")', { timeout: 5_000 });
+  await poll('the bag with its logs', async () =>
+    (await actions()).slots.some((s) => s?.item === 'item.log') ? true : undefined,
+  );
+  await page.locator('#a11y button:not([hidden])').filter({ hasText: ': Bûche' }).last().dispatchEvent('click');
+  await page.waitForSelector('#a11y button:not([hidden]):text("Tout : ")', { timeout: 5_000 });
+  await page.screenshot({ path: `${outDir}/6a-crate-offer.png` });
+  const logsBefore = logsOf(await actions());
+  await page.locator('#a11y button:not([hidden])').filter({ hasText: 'Vendre 1 : ' }).dispatchEvent('click');
+  await poll('the sale confirmed', async () => (logsOf(await actions()) === logsBefore - 1 ? true : undefined));
+  await page.waitForFunction(
+    () =>
+      [...document.querySelectorAll('#a11y p')].some(
+        (p) => /^\d+ Solins$/.test(p.textContent ?? '') && !p.textContent?.startsWith('0 '),
+      ),
+    undefined,
+    { timeout: 5_000 },
+  );
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: `${outDir}/6b-crate-sold.png` });
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(150);
   const modulesBefore = (await actions()).modules;
   await page.keyboard.press('Escape');
   await page.focus('#a11y button:not([hidden]):text("Agrandir l’île")');
@@ -1218,7 +1252,7 @@ try {
 
   if (errors.length > 0) throw new Error(`Browser errors:\n  - ${errors.join('\n  - ')}`);
   console.log(
-    `E2E passed: title screen and credits, link followed, island created once (asked twice), home after reload, island entered, walked on at 150 ms and 2 % loss (pebble picked once, a dropped connection resumed, toolbar and bag by keyboard, oak felled with the axe and its logs picked up from the ground, a young tree felled and an apple tree shaken of its three apples at the first hit, a plot tilled, sown and watered, planks and a path made at the workbench, the path laid and taken back, prediction confirmed, a volume and the bag key changed in the settings and kept, a friend invited as a visitor who changed nothing, made a member then denied building alone (felt at once), and sent home when removed after a confirmation, the island extended south and walked onto, a fence placed, moved, put back and taken back in build mode, a table set on a rug and a chair turned, a house built and walked into, its roof faded and a chair set inside, the register of extensions read, crisp pixels, no pop-in at the edges), left, signed out (screenshots in build/client/)`,
+    `E2E passed: title screen and credits, link followed, island created once (asked twice), home after reload, island entered, walked on at 150 ms and 2 % loss (pebble picked once, a dropped connection resumed, toolbar and bag by keyboard, oak felled with the axe and its logs picked up from the ground, a young tree felled and an apple tree shaken of its three apples at the first hit, a plot tilled, sown and watered, planks and a path made at the workbench, the path laid and taken back, prediction confirmed, a volume and the bag key changed in the settings and kept, a friend invited as a visitor who changed nothing, made a member then denied building alone (felt at once), and sent home when removed after a confirmation, the island extended south and walked onto, a fence placed, moved, put back and taken back in build mode, a table set on a rug and a chair turned, logs sold at the merchant's crate for Solins, a house built and walked into, its roof faded and a chair set inside, the register of extensions read, crisp pixels, no pop-in at the edges), left, signed out (screenshots in build/client/)`,
   );
 } catch (error) {
   // The page as it was, and the server's side of the story (local test accounts only; the mail key is blanked).
