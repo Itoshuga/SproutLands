@@ -11,6 +11,26 @@ const base = (x: number, y: number, width: number, height: number): Region & { p
   pivot: { x: Math.floor(width / 2), y: height - 1 },
 });
 
+/**
+ * A fruit tree's fruit alone (lot 4.10), in the pack's "Fruit animations without tree": the same 48 x 48 cells
+ * as the bare tree's animations (nature.tree-anim), so that tree and fruit drawn at one base make the fruit
+ * tree. Measured on 2026-12-03: every cell of the pack's fruit trees is exactly the bare tree's cell with the
+ * fruit's over it, for the four fruits. Row 0, the fruit hanging; row 1, the fruit growing back (small, then
+ * swollen, then as it hangs), under the crown's own row 1.
+ */
+const fruitLayer = (fruit: string, file: string): AssetDeclaration => ({
+  kind: 'sheet',
+  id: `nature.fruit-${fruit}`,
+  pack: 'sprout-lands.asset-pack',
+  image: { kind: 'png', file: `Objects/Tree animations/Fruit animations without tree/${file}` },
+  cell: { width: 48, height: 48 },
+  pivot: { x: 24, y: 43 },
+  animations: {
+    hanging: { row: 0, frames: 1, frameMs: 100, loop: false },
+    grow: { row: 1, frames: 4, frameMs: 100, loop: false },
+  },
+});
+
 export const NATURE_DECLARATIONS: readonly AssetDeclaration[] = [
   {
     kind: 'sprites',
@@ -35,10 +55,35 @@ export const NATURE_DECLARATIONS: readonly AssetDeclaration[] = [
     // A felled tree falls to the left, its crown bursts into leaves, its stump stays (lot 4.9): 13 cells of
     // 64 x 48. Its first cell holds the oak of nature.trees/oak exactly, at x 28-51, y 13-43 (measured on
     // 2026-12-02), hence the pivot: the same base pixel. Falling right is its mirror. 100 ms a frame, as the
-    // pack's preview. Its crown is the oak's: fruit trees, whose crowns bear fruit, do not use it.
+    // pack's preview. Its crown is the oak's, and so the fruit trees' once their fruit has fallen (lot 4.10).
     cell: { width: 64, height: 48 },
     pivot: { x: 40, y: 43 },
     animations: { fall: { row: 0, frames: 13, frameMs: 100, loop: false } },
+  },
+  {
+    kind: 'sheet',
+    id: 'nature.tree-anim',
+    pack: 'sprout-lands.asset-pack',
+    image: { kind: 'png', file: 'Objects/Tree animations/tree_sprites.png' },
+    // The bare tree's animations (lot 4.10), 48 x 48 cells. Row 0 holds nature.trees/oak exactly (x 12-35,
+    // y 13-43, measured on 2026-12-03), hence the pivot: the same base pixel. Row 1: the crown swells as the
+    // fruit comes back (its first two cells differ from the tree at rest, the last two are the tree at rest).
+    cell: { width: 48, height: 48 },
+    pivot: { x: 24, y: 43 },
+    animations: { grow: { row: 1, frames: 4, frameMs: 100, loop: false } },
+  },
+  fruitLayer('apple', 'no_tree_appel_sprites.png'),
+  fruitLayer('pear', 'no_tree_pear_sprites.png'),
+  {
+    kind: 'sprites',
+    id: 'nature.fallen',
+    pack: 'sprout-lands.asset-pack',
+    image: { kind: 'png', file: 'Objects/Trees, stumps and bushes.png' },
+    // The young tree lying where it fell to the left, its two-lobed crown on its side and its trunk snapped
+    // on the right (a connected region of the bottom rows, measured on 2026-12-03). The pack draws no fall for
+    // it (lot 4.10): it topples onto this. Pivot: just past the snapped end, on the ground line, so that it
+    // lies against its stump's side.
+    sprites: { young: { x: 34, y: 84, width: 30, height: 12, pivot: { x: 30, y: 11 } } },
   },
   {
     kind: 'sprites',

@@ -151,6 +151,17 @@ export const FARMING_DECLARATIONS: readonly AssetDeclaration[] = [
   },
   {
     kind: 'sprites',
+    id: 'icons.fruits',
+    pack: 'sprout-lands.asset-pack',
+    image: { kind: 'png', file: 'Objects/Items/fruit and berries items.png' },
+    // The fruit of the trees (lot 4.10): the first row holds the apple, orange, pear and peach, 16 px each.
+    sprites: {
+      apple: { x: 0, y: 0, width: TILE, height: TILE, pivot: { x: 0, y: 0 } },
+      pear: { x: 2 * TILE, y: 0, width: TILE, height: TILE, pivot: { x: 0, y: 0 } },
+    },
+  },
+  {
+    kind: 'sprites',
     id: 'stations',
     pack: 'sprout-lands.asset-pack',
     image: { kind: 'png', file: 'Objects/work station.png' },
