@@ -1,6 +1,6 @@
 # Phase 5 — Progression : audit et découpage
 
-> **Phase 4 validée et décisions prises le 2026-12-03 (D-22)** : les métiers sont Agriculture, Cueillette, Minage, Artisanat et Pêche, avec des recettes à chaque niveau et un bonus tous les 5 niveaux (lot 5.3) ; le Combat n'est pas retenu (CLAUDE.md §3). **Lots 5.1 à 5.6 faits** (la récompense de page complète attend 5.4 et 5.8b). Préparé le 2026-12-03, à la demande du porteur du projet. Implémentation commencée après la validation de la phase 4 (mesure des performances sur un poste au repos, validation en jeu : voir [la validation de la phase 4](phase-4-validation.md)). Ce document distingue ce qui a été **constaté** dans le code et les assets de ce qui est **proposé**. Les décisions de la section 5 attendent le porteur du projet.
+> **Phase 4 validée et décisions prises le 2026-12-03 (D-22)** : les métiers sont Agriculture, Cueillette, Minage, Artisanat et Pêche, avec des recettes à chaque niveau et un bonus tous les 5 niveaux (lot 5.3) ; le Combat n'est pas retenu (CLAUDE.md §3). **Lots 5.1 à 5.7 faits** (la récompense de page complète attend 5.4 et 5.8b). Préparé le 2026-12-03, à la demande du porteur du projet. Implémentation commencée après la validation de la phase 4 (mesure des performances sur un poste au repos, validation en jeu : voir [la validation de la phase 4](phase-4-validation.md)). Ce document distingue ce qui a été **constaté** dans le code et les assets de ce qui est **proposé**. Les décisions de la section 5 attendent le porteur du projet.
 
 ## 1. Périmètre (roadmap)
 
