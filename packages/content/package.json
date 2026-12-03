@@ -9,6 +9,7 @@
   "scripts": {
     "check": "node scripts/check.ts",
     "lock": "node scripts/check.ts --lock",
+    "solo": "node scripts/solo.ts",
     "typecheck": "tsc --noEmit -p ."
   },
   "dependencies": {

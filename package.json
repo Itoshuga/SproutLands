@@ -20,6 +20,7 @@
     "assets:build": "pnpm --filter @cozy/asset-pipeline run build",
     "content:check": "pnpm --filter @cozy/content run check",
     "content:lock": "pnpm --filter @cozy/content run lock",
+    "content:solo": "pnpm --filter @cozy/content run solo",
     "db:migrate": "pnpm --filter @cozy/persistence run migrate",
     "db:drill": "pnpm --filter @cozy/persistence run drill",
     "db:reset": "pnpm --filter @cozy/persistence run reset",
