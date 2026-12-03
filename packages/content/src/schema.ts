@@ -17,6 +17,7 @@ export const DecorId = id('decor');
 export const ModuleTemplateId = id('module');
 export const SkillId = id('skill');
 export const CollectionId = id('collection');
+export const QuestId = id('quest');
 /** Atlas frame id from the asset manifest, e.g. "icons.crops/carrot" or "crops/carrot.stage0". */
 export const SpriteRef = z.string().regex(new RegExp(`^${SLUG}/${SLUG}(/\\d+)?$`), 'must be an atlas frame id');
 /** Atlas animation prefix whose four directions exist, e.g. "character.player/till". */
@@ -309,6 +310,24 @@ export const Skill = z.strictObject({
  */
 export const CollectionPage = z.strictObject({ id: CollectionId, items: z.array(ItemId).min(1).max(24) });
 
+/**
+ * A letter (lot 5.5): an optional goal counted from the actions the server applied, its reward received once,
+ * and the letter that comes before it in its chain.
+ */
+export const Quest = z.strictObject({
+  id: QuestId,
+  after: QuestId.optional(),
+  goal: z.strictObject({
+    on: z.enum(PROGRESS_KINDS),
+    of: z
+      .string()
+      .regex(/^[a-z]+(\.[a-z0-9-]+)*(\.\*)?$/)
+      .optional(),
+    count: positiveInt.max(999),
+  }),
+  reward: z.array(Stack).min(1).max(4),
+});
+
 /** Semantic version of the content: saves record it, and migrations key on it. */
 export const ContentVersion = z.strictObject({ contentVersion: z.string().regex(/^\d+\.\d+\.\d+$/) });
 
@@ -334,6 +353,8 @@ export const RawContent = z.strictObject({
   skills: z.array(Skill),
   /** The pages of the collection (lot 5.2), in order. */
   collections: z.array(CollectionPage),
+  /** The letters (lot 5.5), in the order the journal shows them. */
+  quests: z.array(Quest),
 });
 
 export type Item = z.infer<typeof Item>;
@@ -353,3 +374,4 @@ export type ExtensionCost = z.infer<typeof ExtensionCost>;
 export type RawContent = z.infer<typeof RawContent>;
 export type Skill = z.infer<typeof Skill>;
 export type CollectionPage = z.infer<typeof CollectionPage>;
+export type Quest = z.infer<typeof Quest>;

@@ -256,6 +256,24 @@ describe('validateContent', () => {
     expect(issuesOf(content)).toContain('recipe.planks: an output is also an input');
   });
 
+  it('chains letters back to a first one, counting and rewarding things of the content (lot 5.5)', () => {
+    const content = raw();
+    const quests = content['quests'] as { id: string; after?: string; goal: { of?: string }; reward: unknown[] }[];
+    quests[0]!.after = 'quest.farm.harvest'; // till → harvest → plant → till: a loop
+    quests[3]!.goal.of = 'resource.palm.*';
+    quests[6]!.reward = [{ item: 'item.unicorn', qty: 1 }];
+    quests[7]!.after = 'quest.nowhere';
+    expect(issuesOf(content)).toEqual([
+      'quest.farm.till: its chain loops',
+      'quest.farm.plant: its chain loops',
+      'quest.farm.harvest: its chain loops',
+      'quest.wood.fell: "resource.palm.*" matches nothing of the content',
+      'quest.stone.rocks: unknown item item.unicorn',
+      'quest.home.place: comes after unknown quest.nowhere',
+      'quest.home.flowers: comes after unknown quest.nowhere',
+    ]);
+  });
+
   it('unlocks a recipe by a level its skill has, or a page of the collection (lot 5.4)', () => {
     const content = raw();
     const recipes = content['recipes'] as { id: string; unlock?: unknown }[];

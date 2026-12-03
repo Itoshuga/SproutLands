@@ -1,0 +1,130 @@
+[
+  {
+    "id": "quest.farm.till",
+    "goal": {
+      "on": "tilled",
+      "count": 4
+    },
+    "reward": [
+      {
+        "item": "item.wheat.seeds",
+        "qty": 3
+      }
+    ]
+  },
+  {
+    "id": "quest.farm.plant",
+    "after": "quest.farm.till",
+    "goal": {
+      "on": "planted",
+      "count": 4
+    },
+    "reward": [
+      {
+        "item": "item.carrot.seeds",
+        "qty": 3
+      }
+    ]
+  },
+  {
+    "id": "quest.farm.harvest",
+    "after": "quest.farm.plant",
+    "goal": {
+      "on": "gathered",
+      "of": "crop.*",
+      "count": 4
+    },
+    "reward": [
+      {
+        "item": "item.cauliflower.seeds",
+        "qty": 2
+      }
+    ]
+  },
+  {
+    "id": "quest.wood.fell",
+    "goal": {
+      "on": "gathered",
+      "of": "resource.tree.*",
+      "count": 1
+    },
+    "reward": [
+      {
+        "item": "item.plank",
+        "qty": 4
+      }
+    ]
+  },
+  {
+    "id": "quest.wood.planks",
+    "after": "quest.wood.fell",
+    "goal": {
+      "on": "crafted",
+      "of": "recipe.planks",
+      "count": 2
+    },
+    "reward": [
+      {
+        "item": "item.stick",
+        "qty": 4
+      }
+    ]
+  },
+  {
+    "id": "quest.wood.chest",
+    "after": "quest.wood.planks",
+    "goal": {
+      "on": "crafted",
+      "of": "recipe.chest",
+      "count": 1
+    },
+    "reward": [
+      {
+        "item": "item.basket",
+        "qty": 1
+      }
+    ]
+  },
+  {
+    "id": "quest.stone.rocks",
+    "goal": {
+      "on": "gathered",
+      "of": "resource.rock.*",
+      "count": 2
+    },
+    "reward": [
+      {
+        "item": "item.path.stone",
+        "qty": 4
+      }
+    ]
+  },
+  {
+    "id": "quest.home.place",
+    "goal": {
+      "on": "placed",
+      "count": 3
+    },
+    "reward": [
+      {
+        "item": "item.pot.flower",
+        "qty": 1
+      }
+    ]
+  },
+  {
+    "id": "quest.home.flowers",
+    "after": "quest.home.place",
+    "goal": {
+      "on": "gathered",
+      "of": "resource.flower.*",
+      "count": 5
+    },
+    "reward": [
+      {
+        "item": "item.pumpkin.seeds",
+        "qty": 1
+      }
+    ]
+  }
+]

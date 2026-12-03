@@ -23,6 +23,7 @@ import {
   type Recipe,
   type Resource,
   type CollectionPage,
+  type Quest,
   type Skill,
   type Stack,
   type Station,
@@ -49,6 +50,8 @@ export interface Content {
   readonly skills: ReadonlyMap<string, Skill>;
   /** The pages of the collection (lot 5.2), in order. */
   readonly collections: ReadonlyMap<string, CollectionPage>;
+  /** The letters (lot 5.5), in order. */
+  readonly quests: ReadonlyMap<string, Quest>;
 }
 
 export interface ValidationResult {
@@ -86,6 +89,7 @@ export function validateContent(raw: unknown, locale: Readonly<Record<string, st
   const modules = index(data.modules);
   const skills = index(data.skills);
   const collections = index(data.collections);
+  const quests = index(data.quests);
   const extensions = index(data.extensions);
 
   // Module templates: terrain text first, then the joining rules on the island they would create.
@@ -276,6 +280,29 @@ export function validateContent(raw: unknown, locale: Readonly<Record<string, st
       issues.push(`${recipe.id}: unknown page ${unlock.collection}`);
   }
 
+  // The letters: what they count names something of the content, their rewards are items, their chains lead
+  // back to a first letter (no letter waits for itself).
+  for (const quest of data.quests) {
+    const of = quest.goal.of;
+    if (of !== undefined) {
+      const matches = of.endsWith('.*') ? subjects.some((s) => s.startsWith(of.slice(0, -1))) : subjects.includes(of);
+      if (!matches) issues.push(`${quest.id}: "${of}" matches nothing of the content`);
+    }
+    for (const stack of quest.reward) item(quest.id, stack.item);
+    const seen = new Set<string>([quest.id]);
+    for (let before = quest.after; before !== undefined; before = quests.get(before)?.after) {
+      if (!quests.has(before)) {
+        issues.push(`${quest.id}: comes after unknown ${before}`);
+        break;
+      }
+      if (seen.has(before)) {
+        issues.push(`${quest.id}: its chain loops`);
+        break;
+      }
+      seen.add(before);
+    }
+  }
+
   // The collection: each page holds items of the content, and an item lies on one page only.
   const onPage = new Map<string, string>();
   for (const page of data.collections)
@@ -288,9 +315,19 @@ export function validateContent(raw: unknown, locale: Readonly<Record<string, st
 
   // Every named thing (items, stations, extension modules, skills, collection pages) has a French name; no
   // translation points at nothing.
-  const named = [...items.keys(), ...stations.keys(), ...extensions.keys(), ...skills.keys(), ...collections.keys()];
+  const named = [
+    ...items.keys(),
+    ...stations.keys(),
+    ...extensions.keys(),
+    ...skills.keys(),
+    ...collections.keys(),
+    ...quests.keys(),
+  ];
   for (const id of named) if (!locale[nameKey(id)]) issues.push(`${id}: missing translation ${nameKey(id)}`);
-  const known = new Set(named.map(nameKey));
+  // A letter also has its text.
+  const texts = [...quests.keys()].map((id) => `${id}.text`);
+  for (const key of texts) if (!locale[key]) issues.push(`missing translation ${key}`);
+  const known = new Set([...named.map(nameKey), ...texts]);
   for (const key of Object.keys(locale)) if (!known.has(key)) issues.push(`translation ${key} matches no content`);
 
   return {
@@ -313,6 +350,7 @@ export function validateContent(raw: unknown, locale: Readonly<Record<string, st
             farming: data.farming,
             skills,
             collections,
+            quests,
           }
         : null,
     issues,
