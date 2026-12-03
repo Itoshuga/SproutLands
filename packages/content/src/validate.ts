@@ -24,6 +24,7 @@ import {
   type Resource,
   type CollectionPage,
   type Quest,
+  type Achievement,
   type Skill,
   type Stack,
   type Station,
@@ -52,6 +53,8 @@ export interface Content {
   readonly collections: ReadonlyMap<string, CollectionPage>;
   /** The letters (lot 5.5), in order. */
   readonly quests: ReadonlyMap<string, Quest>;
+  /** Achievements and their titles (lot 5.6), in order. */
+  readonly achievements: ReadonlyMap<string, Achievement>;
 }
 
 export interface ValidationResult {
@@ -90,6 +93,7 @@ export function validateContent(raw: unknown, locale: Readonly<Record<string, st
   const skills = index(data.skills);
   const collections = index(data.collections);
   const quests = index(data.quests);
+  const achievements = index(data.achievements);
   const extensions = index(data.extensions);
 
   // Module templates: terrain text first, then the joining rules on the island they would create.
@@ -303,6 +307,21 @@ export function validateContent(raw: unknown, locale: Readonly<Record<string, st
     }
   }
 
+  // An achievement can be reached: a level its skill has, a page, no more letters or finds than exist.
+  const findable = new Set([...items.keys()]).size;
+  for (const a of data.achievements) {
+    const needs = a.needs;
+    if ('skill' in needs) {
+      const skill = data.skills.find((s) => s.id === needs.skill);
+      if (!skill) issues.push(`${a.id}: unknown skill ${needs.skill}`);
+      else if (needs.level > skill.levels.length) issues.push(`${a.id}: ${needs.skill} has no level ${needs.level}`);
+    } else if ('collection' in needs) {
+      if (!collections.has(needs.collection)) issues.push(`${a.id}: unknown page ${needs.collection}`);
+    } else if ('letters' in needs) {
+      if (needs.letters > data.quests.length) issues.push(`${a.id}: only ${data.quests.length} letters exist`);
+    } else if (needs.found > findable) issues.push(`${a.id}: only ${findable} items can be found`);
+  }
+
   // The collection: each page holds items of the content, and an item lies on one page only.
   const onPage = new Map<string, string>();
   for (const page of data.collections)
@@ -322,10 +341,14 @@ export function validateContent(raw: unknown, locale: Readonly<Record<string, st
     ...skills.keys(),
     ...collections.keys(),
     ...quests.keys(),
+    ...achievements.keys(),
   ];
   for (const id of named) if (!locale[nameKey(id)]) issues.push(`${id}: missing translation ${nameKey(id)}`);
-  // A letter also has its text.
-  const texts = [...quests.keys()].map((id) => `${id}.text`);
+  // A letter also has its text, an achievement its title.
+  const texts = [
+    ...[...quests.keys()].map((id) => `${id}.text`),
+    ...[...achievements.keys()].map((id) => `${id}.title`),
+  ];
   for (const key of texts) if (!locale[key]) issues.push(`missing translation ${key}`);
   const known = new Set([...named.map(nameKey), ...texts]);
   for (const key of Object.keys(locale)) if (!known.has(key)) issues.push(`translation ${key} matches no content`);
@@ -351,6 +374,7 @@ export function validateContent(raw: unknown, locale: Readonly<Record<string, st
             skills,
             collections,
             quests,
+            achievements,
           }
         : null,
     issues,

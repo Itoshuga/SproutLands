@@ -256,6 +256,21 @@ describe('validateContent', () => {
     expect(issuesOf(content)).toContain('recipe.planks: an output is also an input');
   });
 
+  it('keeps every achievement within reach, each with its title (lot 5.6)', () => {
+    const content = raw();
+    const list = content['achievements'] as { id: string; needs: unknown }[];
+    list[0]!.needs = { skill: 'skill.farming', level: 11 };
+    list[1]!.needs = { letters: 99 };
+    list[2]!.needs = { found: 9999 };
+    list[3]!.needs = { collection: 'collection.moon' };
+    expect(issuesOf(content).map((i) => i.replace(/only \d+/, 'only N'))).toEqual([
+      'achievement.green-thumb: skill.farming has no level 11',
+      'achievement.fields: only N letters exist',
+      'achievement.woods: only N items can be found',
+      'achievement.stone: unknown page collection.moon',
+    ]);
+  });
+
   it('chains letters back to a first one, counting and rewarding things of the content (lot 5.5)', () => {
     const content = raw();
     const quests = content['quests'] as { id: string; after?: string; goal: { of?: string }; reward: unknown[] }[];

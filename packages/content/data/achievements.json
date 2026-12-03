@@ -1,0 +1,73 @@
+[
+  {
+    "id": "achievement.green-thumb",
+    "needs": {
+      "skill": "skill.farming",
+      "level": 1
+    }
+  },
+  {
+    "id": "achievement.fields",
+    "needs": {
+      "skill": "skill.farming",
+      "level": 5
+    }
+  },
+  {
+    "id": "achievement.woods",
+    "needs": {
+      "skill": "skill.foraging",
+      "level": 5
+    }
+  },
+  {
+    "id": "achievement.stone",
+    "needs": {
+      "skill": "skill.mining",
+      "level": 5
+    }
+  },
+  {
+    "id": "achievement.craft",
+    "needs": {
+      "skill": "skill.crafting",
+      "level": 5
+    }
+  },
+  {
+    "id": "achievement.curious",
+    "needs": {
+      "found": 25
+    }
+  },
+  {
+    "id": "achievement.collector",
+    "needs": {
+      "found": 50
+    }
+  },
+  {
+    "id": "achievement.herbarium",
+    "needs": {
+      "collection": "collection.nature"
+    }
+  },
+  {
+    "id": "achievement.furnished",
+    "needs": {
+      "collection": "collection.furniture"
+    }
+  },
+  {
+    "id": "achievement.letters",
+    "needs": {
+      "letters": 4
+    }
+  },
+  {
+    "id": "achievement.all-letters",
+    "needs": {
+      "letters": 9
+    }
+  }
+]

@@ -1,6 +1,7 @@
 // Game content, validated when first loaded: an invalid content set stops the server at startup and
 // fails the client build instead of producing a half-working game.
 import collections from '../data/collections.json' with { type: 'json' };
+import achievements from '../data/achievements.json' with { type: 'json' };
 import crops from '../data/crops.json' with { type: 'json' };
 import quests from '../data/quests.json' with { type: 'json' };
 import decor from '../data/decor.json' with { type: 'json' };
@@ -25,6 +26,7 @@ import fr from '../locales/fr.json' with { type: 'json' };
 import { type Content, validateContent } from './validate.ts';
 
 export type {
+  Achievement,
   Quest,
   CollectionPage,
   Crop,
@@ -74,6 +76,7 @@ export const RAW_CONTENT: unknown = {
   skills,
   collections,
   quests,
+  achievements,
 };
 export const LOCALES: Readonly<Record<string, Readonly<Record<string, string>>>> = { fr };
 

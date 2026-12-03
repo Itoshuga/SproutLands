@@ -18,6 +18,7 @@ export const ModuleTemplateId = id('module');
 export const SkillId = id('skill');
 export const CollectionId = id('collection');
 export const QuestId = id('quest');
+export const AchievementId = id('achievement');
 /** Atlas frame id from the asset manifest, e.g. "icons.crops/carrot" or "crops/carrot.stage0". */
 export const SpriteRef = z.string().regex(new RegExp(`^${SLUG}/${SLUG}(/\\d+)?$`), 'must be an atlas frame id');
 /** Atlas animation prefix whose four directions exist, e.g. "character.player/till". */
@@ -328,6 +329,17 @@ export const Quest = z.strictObject({
   reward: z.array(Stack).min(1).max(4),
 });
 
+/** An achievement (lot 5.6): read from the progression, it gives a free title. */
+export const Achievement = z.strictObject({
+  id: AchievementId,
+  needs: z.union([
+    z.strictObject({ skill: SkillId, level: positiveInt }),
+    z.strictObject({ found: positiveInt }),
+    z.strictObject({ collection: CollectionId }),
+    z.strictObject({ letters: positiveInt }),
+  ]),
+});
+
 /** Semantic version of the content: saves record it, and migrations key on it. */
 export const ContentVersion = z.strictObject({ contentVersion: z.string().regex(/^\d+\.\d+\.\d+$/) });
 
@@ -355,6 +367,8 @@ export const RawContent = z.strictObject({
   collections: z.array(CollectionPage),
   /** The letters (lot 5.5), in the order the journal shows them. */
   quests: z.array(Quest),
+  /** Achievements and their titles (lot 5.6), in order. */
+  achievements: z.array(Achievement),
 });
 
 export type Item = z.infer<typeof Item>;
@@ -375,3 +389,4 @@ export type RawContent = z.infer<typeof RawContent>;
 export type Skill = z.infer<typeof Skill>;
 export type CollectionPage = z.infer<typeof CollectionPage>;
 export type Quest = z.infer<typeof Quest>;
+export type Achievement = z.infer<typeof Achievement>;
