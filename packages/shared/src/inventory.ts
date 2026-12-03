@@ -6,6 +6,7 @@
 // for the character with their outcome: a request sent again (a reconnection, a retry) finds its outcome
 // there instead of being applied twice, even after a server restart, since both are saved together.
 
+import { MAX_SOLINS } from './ledger.ts';
 import { discover, emptyProgress, type Progress, validateProgress } from './progress.ts';
 
 export const HOTBAR_SLOTS = 8;
@@ -36,6 +37,8 @@ export interface CharacterDocument {
   readonly recent: readonly RecentRequest[];
   /** Experience and what the character has found (version 3, phase 5): saved with the requests that gave it. */
   readonly progress: Progress;
+  /** The character's Solins (phase 6, D-24): absent in a document from before them, which has none. */
+  readonly solins?: number | undefined;
 }
 
 export const emptySlots = (): Slot[] => Array.from({ length: INVENTORY_SLOTS }, () => null);
@@ -158,6 +161,8 @@ export function validateCharacterDocument(doc: CharacterDocument, stackSize: Sta
   });
   if (!Array.isArray(doc.recent) || doc.recent.length > RECENT_REQUESTS) problems.push('invalid recent requests');
   problems.push(...validateProgress(doc.progress));
+  if (doc.solins !== undefined && !(Number.isSafeInteger(doc.solins) && doc.solins >= 0 && doc.solins <= MAX_SOLINS))
+    problems.push('invalid solins');
   return problems;
 }
 
