@@ -131,3 +131,25 @@ export function validateProgress(progress: Progress): string[] {
     problems.push('things found twice or not named');
   return problems;
 }
+
+/** A page of the collection as the rules need it. */
+export interface CollectionRule {
+  readonly id: string;
+  readonly items: readonly string[];
+}
+
+/** Whether a character has unlocked a recipe's condition (lot 5.4): a skill level reached, a page completed. */
+export function isUnlocked(
+  unlock: { readonly skill: string; readonly level: number } | { readonly collection: string },
+  progress: Progress,
+  skills: readonly SkillRule[],
+  pages: readonly CollectionRule[],
+): boolean {
+  if ('skill' in unlock) {
+    const skill = skills.find((s) => s.id === unlock.skill);
+    return skill !== undefined && levelOf(progress.xp[skill.id] ?? 0, skill.levels) >= unlock.level;
+  }
+  const page = pages.find((p) => p.id === unlock.collection);
+  const found = new Set(progress.found);
+  return page !== undefined && page.items.every((item) => found.has(item));
+}

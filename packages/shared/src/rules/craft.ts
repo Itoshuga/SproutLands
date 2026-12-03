@@ -21,13 +21,19 @@ export interface RecipeRule {
   readonly station: string;
   readonly inputs: readonly Stack[];
   readonly outputs: readonly Stack[];
+  /** What unlocks it (lot 5.4); known from the start when absent. */
+  readonly unlock?: RecipeUnlock | undefined;
 }
+
+/** A level of a skill reached, or a page of the collection completed (lot 5.4). */
+export type RecipeUnlock = { readonly skill: string; readonly level: number } | { readonly collection: string };
 
 export type CraftOutcome =
   | 'crafted'
   | 'missing-inputs' // not enough of an input
   | 'inventory-full' // the outputs would not fit, even with the inputs taken
   | 'out-of-reach' // the station is too far from the character
+  | 'locked' // the character has not unlocked it yet (lot 5.4)
   | 'invalid'; // no such recipe or station, or the recipe is not made there
 
 export interface CraftRequest {
@@ -43,6 +49,8 @@ export interface CraftContext {
   readonly character: CharacterDocument;
   readonly body: Body;
   readonly catalog: GameCatalog;
+  /** Whether the maker has unlocked what a recipe asks (lot 5.4); nothing locked is made without it. */
+  readonly unlocked?: (unlock: RecipeUnlock) => boolean;
   /** How many more of the first output the maker's skills give this time (lot 5.3), drawn by the server. */
   readonly bonus?: (recipe: string) => number;
 }
@@ -83,6 +91,7 @@ export function craft(context: CraftContext, request: CraftRequest): CraftResult
   const recipe = catalog.recipe(request.recipe);
   const station = island.objects.find((thing) => thing.id === request.station);
   if (!recipe || !station || station.def !== recipe.station) return { outcome: 'invalid' };
+  if (recipe.unlock && !(context.unlocked?.(recipe.unlock) ?? false)) return { outcome: 'locked' };
   if (!withinReachOf(body, station, catalog)) return { outcome: 'out-of-reach' };
   if (recipe.inputs.some((input) => countItem(character.slots, input.item) < input.qty)) {
     return { outcome: 'missing-inputs' };

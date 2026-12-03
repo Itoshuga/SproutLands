@@ -198,6 +198,7 @@ export {
   type CraftResult,
   objectAt,
   type RecipeRule,
+  type RecipeUnlock,
   withinReachOf,
 } from './rules/craft.ts';
 export { provideObjects } from './island/objects.ts';
@@ -239,7 +240,9 @@ export {
 export {
   awardProgress,
   bonusChance,
+  type CollectionRule,
   covers,
+  isUnlocked,
   discover,
   emptyProgress,
   levelOf,

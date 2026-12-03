@@ -8,6 +8,7 @@ import {
   discover,
   emptyProgress,
   emptySlots,
+  isUnlocked,
   levelOf,
   MAX_FOUND,
   migrateCharacterDocument,
@@ -85,6 +86,17 @@ describe('progression', () => {
     expect(bonusChance({ xp: { 'skill.crafting': 30 }, found: [] }, SKILLS, { on: 'gathered', of: 'crop.wheat' })).toBe(
       0,
     );
+  });
+
+  it('unlocks by a skill level reached, or by a page whose every item is found (lot 5.4)', () => {
+    const pages = [{ id: 'collection.wood', items: ['item.log', 'item.stick'] }];
+    const level2 = { skill: 'skill.crafting', level: 2 };
+    expect(isUnlocked(level2, { xp: { 'skill.crafting': 29 }, found: [] }, SKILLS, pages)).toBe(false);
+    expect(isUnlocked(level2, { xp: { 'skill.crafting': 30 }, found: [] }, SKILLS, pages)).toBe(true);
+    expect(isUnlocked({ skill: 'skill.unknown', level: 1 }, emptyProgress(), SKILLS, pages)).toBe(false);
+    const page = { collection: 'collection.wood' };
+    expect(isUnlocked(page, { xp: {}, found: ['item.log'] }, SKILLS, pages)).toBe(false);
+    expect(isUnlocked(page, { xp: {}, found: ['item.stick', 'item.log'] }, SKILLS, pages)).toBe(true);
   });
 
   it('finds each item once, and never more than its ceiling', () => {

@@ -45,6 +45,12 @@ const RECIPES: Record<string, RecipeRule> = {
     inputs: [{ item: 'item.stone', qty: 1 }],
     outputs: [{ item: 'item.plank', qty: 1 }],
   },
+  'recipe.learnt': {
+    station: 'station.workbench',
+    inputs: [{ item: 'item.log', qty: 1 }],
+    outputs: [{ item: 'item.plank', qty: 4 }],
+    unlock: { skill: 'skill.crafting', level: 3 },
+  },
 };
 const catalog: GameCatalog = {
   placement: (def) => RULES[def],
@@ -96,6 +102,16 @@ describe('craft', () => {
     });
     expect(countItem(result.slots ?? [], 'item.log')).toBe(2);
     expect(countItem(result.slots ?? [], 'item.plank')).toBe(2);
+  });
+
+  it('refuses a recipe not unlocked yet, taking nothing, and makes it once unlocked (lot 5.4)', () => {
+    const who = character([0, { item: 'item.log', qty: 1 }]);
+    const base = { island, character: who, body: near, catalog };
+    expect(craft(base, request('recipe.learnt'))).toEqual({ outcome: 'locked' });
+    expect(craft({ ...base, unlocked: () => false }, request('recipe.learnt'))).toEqual({ outcome: 'locked' });
+    expect(craft({ ...base, unlocked: () => true }, request('recipe.learnt'))).toMatchObject({ outcome: 'crafted' });
+    // A recipe without a condition needs none.
+    expect(craft(base, request('recipe.planks')).outcome).toBe('crafted');
   });
 
   it('makes one more of the first output with a skill bonus, only if it fits, never refusing for it (lot 5.3)', () => {
