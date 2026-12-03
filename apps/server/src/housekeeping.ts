@@ -2,8 +2,15 @@
 // once at start, then every hour, by every server process (each delete is safe to run twice): expired
 // connection tickets, the chest journal past its retention (decision D-18, 180 days by default), and the
 // periodic restore points of each island beyond its most recent ones (H-22, 7 by default). A failure is
-// logged and tried again at the next round: it never stops the server.
-import { type Db, purgeChestTransfers, purgeConnectionTickets, purgePeriodicSnapshots } from '@cozy/persistence';
+// logged and tried again at the next round: it never stops the server. Each round also audits the register
+// of the Solins (lot 6.1): a problem is logged loudly, for support, and never corrected on its own.
+import {
+  auditLedger,
+  type Db,
+  purgeChestTransfers,
+  purgeConnectionTickets,
+  purgePeriodicSnapshots,
+} from '@cozy/persistence';
 
 export interface HousekeepingOptions {
   readonly chestJournalRetentionDays: number;
@@ -32,6 +39,9 @@ export function startHousekeeping(db: Db, options: HousekeepingOptions): Houseke
           `housekeeping: ${tickets} expired ticket(s), ${transfers} chest journal row(s), ` +
             `${points} old restore point(s) deleted`,
         );
+      const problems = await auditLedger(db);
+      if (problems.length > 0)
+        options.log(`LEDGER AUDIT FAILED (${problems.length}): ${problems.slice(0, 10).join('; ')}`);
     } catch (error) {
       options.log(
         `housekeeping failed, tried again next round: ${error instanceof Error ? error.message : String(error)}`,

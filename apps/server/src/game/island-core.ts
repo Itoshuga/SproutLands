@@ -57,6 +57,10 @@ import {
   type AchievementRule,
   isAchieved,
   type TitleRequest,
+  balanceAfter,
+  characterEntry,
+  entryProblems,
+  type LedgerEntry,
   type CosmeticRule,
   type Look,
   mayWear,
@@ -241,6 +245,8 @@ export class IslandCore {
   readonly #transfers: ChestTransfer[] = [];
   /** Extensions not saved yet (registry, written with the island). */
   readonly #unlocks: ModuleUnlock[] = [];
+  /** Entries of the register of the Solins since the last save, written with it (D-24). */
+  readonly #ledger: LedgerEntry[] = [];
   readonly #departed = new Map<string, Session>();
   #stateVersion: number;
   #islandDirty = false;
@@ -680,6 +686,38 @@ export class IslandCore {
     return true;
   }
 
+  /** A present character's Solins (phase 6). */
+  solinsOf(characterId: string): number | undefined {
+    const session = this.#sessions.get(characterId);
+    return session ? (session.character.solins ?? 0) : undefined;
+  }
+
+  /**
+   * Moves Solins between a present character and a system account (a source when `delta` > 0, a sink when
+   * < 0), as one entry of the register keyed by `key` (lot 6.1, D-24). Its balance and the entry are saved by
+   * the same checkpoint. Refused (false, nothing changed) when the balance would go below zero, or when the
+   * entry is malformed. The caller applies the matching change of items in the same step.
+   */
+  transact(
+    characterId: string,
+    entry: { key: string; kind: string; system: string; delta: number; details: Record<string, unknown> },
+  ): boolean {
+    const session = this.#sessions.get(characterId);
+    if (this.#closed || !session) return false;
+    const after = balanceAfter(session.character.solins ?? 0, entry.delta);
+    const made = characterEntry({
+      ...entry,
+      character: characterId,
+      actor: characterId,
+      occurredAt: new Date(this.#clock()),
+    });
+    if (after === undefined || entryProblems(made).length > 0) return false;
+    session.character = { ...session.character, solins: after };
+    session.dirty = true;
+    this.#ledger.push(made);
+    return true;
+  }
+
   /** The progression of a present character, as saved (phase 5). */
   progressOf(characterId: string): CharacterDocument['progress'] | undefined {
     return this.#sessions.get(characterId)?.character.progress;
@@ -1024,6 +1062,7 @@ export class IslandCore {
     const departed = [...this.#departed.keys()];
     const transfers = this.#transfers.splice(0); // written with this save, or kept for the next one
     const unlocks = this.#unlocks.splice(0);
+    const ledger = this.#ledger.splice(0);
     this.#islandDirty = false;
     for (const [, s] of changed) s.dirty = false;
     try {
@@ -1038,6 +1077,7 @@ export class IslandCore {
         characterSchemaVersion: CHARACTER_DOCUMENT_VERSION,
         transfers,
         unlocks,
+        ledger,
       });
       for (const id of departed) this.#departed.delete(id);
     } catch (error) {
@@ -1048,6 +1088,7 @@ export class IslandCore {
         for (const [, s] of changed) s.dirty = true;
         this.#transfers.unshift(...transfers);
         this.#unlocks.unshift(...unlocks);
+        this.#ledger.unshift(...ledger);
       }
       throw error;
     }

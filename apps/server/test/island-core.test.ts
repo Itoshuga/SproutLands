@@ -13,6 +13,7 @@ import {
   loadInventory,
   loadIslandState,
   migrateToLatest,
+  auditLedger,
 } from '@cozy/persistence';
 import {
   collides,
@@ -186,6 +187,41 @@ describe.skipIf(!DATABASE_URL)('island room core on PostgreSQL', () => {
     await recovery.checkpoint();
     expect(recovery.stateVersion).toBe(1); // the crashed room's write never landed
     await recovery.close();
+  });
+
+  it('moves Solins with their entry, loses neither in a crash, and refuses a balance below zero (lot 6.1)', async () => {
+    const zoe = await newPlayer('Zoé');
+    const crashed = await IslandCore.open(db, zoe.islandId, options('crashed', 300));
+    await crashed.join(zoe.characterId, 'Zoé');
+    const sale = { key: 'request-sale-crash', kind: 'sale', system: 'source.merchant', delta: 50, details: {} };
+    expect(crashed.transact(zoe.characterId, sale)).toBe(true);
+    expect(crashed.solinsOf(zoe.characterId)).toBe(50);
+    await wait(450); // the process froze before its checkpoint: neither the Solins nor their entry were saved
+    const core = await IslandCore.open(db, zoe.islandId, options('recovery'));
+    await core.join(zoe.characterId, 'Zoé');
+    expect(core.solinsOf(zoe.characterId)).toBe(0);
+    expect(core.transact(zoe.characterId, sale)).toBe(true);
+    expect(
+      core.transact(zoe.characterId, {
+        ...sale,
+        key: 'request-buy',
+        kind: 'purchase',
+        system: 'sink.counter',
+        delta: -60,
+      }),
+    ).toBe(false);
+    expect(
+      core.transact(zoe.characterId, {
+        ...sale,
+        key: 'request-buy',
+        kind: 'purchase',
+        system: 'sink.counter',
+        delta: -20,
+      }),
+    ).toBe(true);
+    await core.close();
+    expect(migrateCharacterDocument(await loadInventory(db, zoe.characterId), [], () => 99).document.solins).toBe(30);
+    expect(await auditLedger(db)).toEqual([]);
   });
 
   it('refuses a corrupt island without keeping it locked', async () => {
