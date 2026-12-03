@@ -15,6 +15,7 @@ export type Action =
   | 'skills'
   | 'letters'
   | 'achievements'
+  | 'wardrobe'
   | 'build'
   | 'take'
   | 'turn'
@@ -50,6 +51,8 @@ export const DEFAULT_BINDINGS: Bindings = {
   letters: ['KeyL'],
   // Achievements and titles (lot 5.6): U, at the same place on AZERTY and QWERTY.
   achievements: ['KeyU'],
+  // The wardrobe (lot 5.8b): O, at the same place on AZERTY and QWERTY.
+  wardrobe: ['KeyO'],
   // Build mode (lot 4.4): C ("construire") and X sit at the same place on AZERTY and QWERTY.
   build: ['KeyC'],
   take: ['KeyX', 'Delete'],

@@ -278,5 +278,17 @@
   "achievements.needs.collection": "Compléter la page « {page} » du carnet.",
   "achievements.unlocked": "Succès : {name} !",
   "settings.action.achievements": "Succès",
-  "clock.time": "Jour {day} - {time}"
+  "clock.time": "Jour {day} - {time}",
+  "wardrobe.title": "Garde-robe",
+  "wardrobe.family.fur": "Pelage",
+  "wardrobe.family.collar": "Collier",
+  "wardrobe.family.hat": "Chapeau",
+  "wardrobe.wear": "Porter cette tenue",
+  "wardrobe.worn": "Tenue portée",
+  "wardrobe.earned": "obtenu",
+  "wardrobe.not-earned": "pas encore obtenu",
+  "wardrobe.free": "porté dès le départ.",
+  "wardrobe.hint": "Essayez librement : ce qui est marqué ? se gagne en jouant.",
+  "settings.action.wardrobe": "Garde-robe",
+  "wardrobe.unlocked": "Nouvelle tenue : {name} (O)"
 }
