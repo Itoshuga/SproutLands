@@ -109,16 +109,18 @@ Le personnage est un petit chat (« Teemo » dans les noms de fichiers de l'inte
 | `Early Access/Plant update 2/Farming Plants items v2.png` | 80 × 224 | Icônes v2 |
 | `Objects/Items/All items.png` / `items-spritesheet.png` | 128 × 240 | Graines, récoltes, outils, bois, planches, pierre, bocaux (lait, confitures), œufs de couleur |
 | `Objects/Items/*` (autres) | — | Sous-ensembles, souvent en double (§6) |
+| `Objects/Items/fruit and berries items.png` (première rangée) | cases de 16 px | Pomme, orange, poire, pêche. **Utilisées** (lot 4.10) : `icons.fruits/apple` (0, 0) et `icons.fruits/pear` (32, 0), icônes des objets pomme et poire |
 | `Objects/Items/item shadow.png` | 16 × 16 | Ombre d'un objet posé (lignes opaques 12–15, alpha 30). **Utilisée** (lot 4.9) : `objects.ground/shadow`, sous les objets tombés au sol, l'icône flottant 2 px au-dessus |
 
 ### 5.4 Arbres, végétation et ressources
 
 | Ressource | Format | Contenu |
 |---|---|---|
-| `Objects/Tree animations/tree_sprites.png` | 576 × 192 = 12 × 4 cellules de 48 px | Rangées de 1, 4, 6 et 12 images (statique, impact, balancement : sens à confirmer) |
+| `Objects/Tree animations/tree_sprites.png` | 576 × 192 = 12 × 4 cellules de 48 px | Rangées de 1, 4, 6 et 12 images. La rangée 0 est exactement `nature.trees/oak` (x 12–35, y 13–43, mesuré le 2026-12-03) ; dans la rangée 1, le houppier s'écrase puis gonfle (cellules 0 et 1), puis revient au repos. **Utilisée** (lot 4.10) : `nature.tree-anim/grow`, 4 images de 100 ms, quand les fruits repoussent. Rangées 2 et 3 (balancement : sens à confirmer) non utilisées |
+| `Objects/Tree animations/Fruit animations without tree/no_tree_appel_sprites.png`, `no_tree_pear_sprites.png` | 576 × 240, cellules de 48 px | Les fruits seuls, dans les cellules de l'arbre nu : dessinés sur `tree_sprites.png`, ils donnent exactement les cellules du pommier et du poirier (vérifié cellule par cellule pour les quatre fruits). **Utilisés** (lot 4.10) : `nature.fruit-apple` et `nature.fruit-pear`, rangée 0 (`hanging`, les fruits portés) et rangée 1 (`grow`, les fruits qui repoussent). Pivot (24, 43) comme l'arbre. Les fichiers orange et pêche existent aussi, non utilisés |
 | `tree apple/orange/peach/pear sprites` | 576 × 240 | Mêmes animations avec fruits, plus la chute des fruits |
 | `tree_fall_animation_sprite_sheet.png` | 832 × 48 = **13 cellules de 64 × 48** (mesuré le 2026-12-02 ; « 32 × 48 » était faux) | Le chêne tombe vers la gauche, son houppier éclate en feuilles, la souche reste. Sa première cellule est exactement `nature.trees/oak` (x 28–51, y 13–43) et sa dernière, la souche moyenne. **Utilisé** (lot 4.9) : `nature.tree-fall/fall`, 100 ms par image, en miroir pour tomber à droite ; seulement pour le chêne, les fruitiers ayant des fruits dans leur houppier |
-| `Objects/Trees, stumps and bushes.png` | 192 × 112 | Arbres statiques, fruitiers, buissons à baies, grand arbre, troncs, souches |
+| `Objects/Trees, stumps and bushes.png` | 192 × 112 | Arbres statiques, fruitiers, buissons à baies, grand arbre, troncs, souches. Le pommier et le poirier statiques ne sont **plus utilisés** (lot 4.10) : ces arbres sont dessinés en chêne nu plus leur couche de fruits. Le jeune arbre couché (région x 34–63, y 84–95, tombé vers la gauche, mesurée le 2026-12-03) est **utilisé** : `nature.fallen/young`, pivot (30, 11) juste après le tronc cassé |
 | `Objects/Mushrooms, Flowers, Stones.png` | 192 × 80 | Champignons, fleurs (dont tournesol), touffes, rochers petits à grands (3 × 2 tuiles) |
 | `Objects/Water Objects.png` | 192 × 32 | Rochers immergés, roseaux, nénuphars, flaques |
 | `Early Access/Plant update 2/` | divers | Biomes bouleau, cerisier en fleur et pin (plantes aquatiques incluses), chute d'arbres par essence (avec ou sans tronc), bois et champignons en objets |
