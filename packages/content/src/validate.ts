@@ -263,6 +263,19 @@ export function validateContent(raw: unknown, locale: Readonly<Record<string, st
     }
   }
 
+  // What unlocks a recipe exists: a level its skill has, a page of the collection.
+  for (const recipe of data.recipes) {
+    const unlock = recipe.unlock;
+    if (!unlock) continue;
+    if ('skill' in unlock) {
+      const skill = data.skills.find((s) => s.id === unlock.skill);
+      if (!skill) issues.push(`${recipe.id}: unknown skill ${unlock.skill}`);
+      else if (unlock.level > skill.levels.length)
+        issues.push(`${recipe.id}: ${unlock.skill} has no level ${unlock.level}`);
+    } else if (!data.collections.some((p) => p.id === unlock.collection))
+      issues.push(`${recipe.id}: unknown page ${unlock.collection}`);
+  }
+
   // The collection: each page holds items of the content, and an item lies on one page only.
   const onPage = new Map<string, string>();
   for (const page of data.collections)

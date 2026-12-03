@@ -93,6 +93,16 @@ export const Recipe = z.strictObject({
   inputs: z.array(Stack).min(1),
   outputs: z.array(Stack).min(1),
   durationMs: z.number().int().min(0),
+  /**
+   * What unlocks it (lot 5.4): a level of a skill, or a page of the collection completed. Known from the
+   * start when absent; a recipe known today never gains a condition (no character loses what it makes).
+   */
+  unlock: z
+    .union([
+      z.strictObject({ skill: z.string().regex(/^skill\.[a-z0-9-]+$/), level: positiveInt }),
+      z.strictObject({ collection: z.string().regex(/^collection\.[a-z0-9-]+$/) }),
+    ])
+    .optional(),
 });
 
 /**

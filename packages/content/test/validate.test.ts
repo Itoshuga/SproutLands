@@ -256,6 +256,19 @@ describe('validateContent', () => {
     expect(issuesOf(content)).toContain('recipe.planks: an output is also an input');
   });
 
+  it('unlocks a recipe by a level its skill has, or a page of the collection (lot 5.4)', () => {
+    const content = raw();
+    const recipes = content['recipes'] as { id: string; unlock?: unknown }[];
+    recipes[0]!.unlock = { skill: 'skill.farming', level: 11 };
+    recipes[1]!.unlock = { collection: 'collection.moon' };
+    recipes[2]!.unlock = { skill: 'skill.dancing', level: 1 };
+    expect(issuesOf(content)).toEqual([
+      'recipe.planks: skill.farming has no level 11',
+      'recipe.sticks: unknown page collection.moon',
+      'recipe.seeds.wheat: unknown skill skill.dancing',
+    ]);
+  });
+
   it('reaches a bonus by a level of its skill, for what the skill rewards (lot 5.3)', () => {
     const content = raw();
     const skills = content['skills'] as { id: string; perks?: unknown[] }[];

@@ -36,6 +36,127 @@
     "durationMs": 0
   },
   {
+    "id": "recipe.seeds.wheat",
+    "category": "material",
+    "station": "station.workbench",
+    "inputs": [
+      {
+        "item": "item.wheat",
+        "qty": 1
+      }
+    ],
+    "outputs": [
+      {
+        "item": "item.wheat.seeds",
+        "qty": 2
+      }
+    ],
+    "durationMs": 0,
+    "unlock": {
+      "skill": "skill.farming",
+      "level": 1
+    }
+  },
+  {
+    "id": "recipe.seeds.carrot",
+    "category": "material",
+    "station": "station.workbench",
+    "inputs": [
+      {
+        "item": "item.carrot",
+        "qty": 1
+      }
+    ],
+    "outputs": [
+      {
+        "item": "item.carrot.seeds",
+        "qty": 2
+      }
+    ],
+    "durationMs": 0,
+    "unlock": {
+      "skill": "skill.farming",
+      "level": 2
+    }
+  },
+  {
+    "id": "recipe.seeds.cauliflower",
+    "category": "material",
+    "station": "station.workbench",
+    "inputs": [
+      {
+        "item": "item.carrot",
+        "qty": 1
+      },
+      {
+        "item": "item.wheat",
+        "qty": 1
+      }
+    ],
+    "outputs": [
+      {
+        "item": "item.cauliflower.seeds",
+        "qty": 1
+      }
+    ],
+    "durationMs": 0,
+    "unlock": {
+      "skill": "skill.farming",
+      "level": 3
+    }
+  },
+  {
+    "id": "recipe.seeds.cauliflower.wild",
+    "category": "material",
+    "station": "station.workbench",
+    "inputs": [
+      {
+        "item": "item.mushroom.red",
+        "qty": 1
+      },
+      {
+        "item": "item.flower.white",
+        "qty": 1
+      }
+    ],
+    "outputs": [
+      {
+        "item": "item.cauliflower.seeds",
+        "qty": 1
+      }
+    ],
+    "durationMs": 0,
+    "unlock": {
+      "collection": "collection.nature"
+    }
+  },
+  {
+    "id": "recipe.seeds.pumpkin",
+    "category": "material",
+    "station": "station.workbench",
+    "inputs": [
+      {
+        "item": "item.cauliflower",
+        "qty": 1
+      },
+      {
+        "item": "item.flower.yellow",
+        "qty": 1
+      }
+    ],
+    "outputs": [
+      {
+        "item": "item.pumpkin.seeds",
+        "qty": 1
+      }
+    ],
+    "durationMs": 0,
+    "unlock": {
+      "skill": "skill.farming",
+      "level": 5
+    }
+  },
+  {
     "id": "recipe.pickaxe",
     "category": "tool",
     "station": "station.workbench",
