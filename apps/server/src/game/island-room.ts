@@ -13,7 +13,9 @@ import {
   CHEST_MOVE_MESSAGE,
   CHEST_OPEN_MESSAGE,
   type ChestContentsMessage,
+  CLAIM_MESSAGE,
   CRAFT_MESSAGE,
+  parseClaimRequest,
   BUILD_MESSAGE,
   EXTEND_MESSAGE,
   ISLAND_SHAPE_MESSAGE,
@@ -484,7 +486,7 @@ export function islandRoomClass(deps: IslandRoomDependencies, registry: RoomRegi
           ...(report.bonus ? { bonus: report.bonus } : {}),
         };
         client.send(RESULT_MESSAGE, result);
-        if (report.inventoryChanged || report.progressed || report.found)
+        if (report.inventoryChanged || report.progressed || report.found || report.ready)
           this.#sendInventory(client, core, auth.characterId);
       });
       this.onMessage(CRAFT_MESSAGE, (client: Client, raw: unknown) => {
@@ -503,8 +505,22 @@ export function islandRoomClass(deps: IslandRoomDependencies, registry: RoomRegi
           ...(report.bonus ? { bonus: report.bonus } : {}),
         };
         client.send(RESULT_MESSAGE, result);
-        if (report.inventoryChanged || report.progressed || report.found)
+        if (report.inventoryChanged || report.progressed || report.found || report.ready)
           this.#sendInventory(client, core, auth.characterId);
+      });
+      // The letters (lot 5.5): a reward received, into the bag of who asked.
+      this.onMessage(CLAIM_MESSAGE, (client: Client, raw: unknown) => {
+        const auth = client.auth as SeatAuth | undefined;
+        const request = parseClaimRequest(raw);
+        if (!auth || !request) {
+          deps.metrics.rejectedMessages.inc();
+          return;
+        }
+        const report = core.claim(auth.characterId, request);
+        if (report.outcome === 'too-fast') deps.metrics.rejectedMessages.inc();
+        const result: ResultMessage = { id: request.id, outcome: report.outcome, replayed: report.replayed };
+        client.send(RESULT_MESSAGE, result);
+        if (report.inventoryChanged) this.#sendInventory(client, core, auth.characterId);
       });
       // Build mode (lot 4.4): placed, moved or taken back objects are shown to everyone with the state.
       this.onMessage(BUILD_MESSAGE, (client: Client, raw: unknown) => {
@@ -524,7 +540,7 @@ export function islandRoomClass(deps: IslandRoomDependencies, registry: RoomRegi
           ...(report.bonus ? { bonus: report.bonus } : {}),
         };
         client.send(RESULT_MESSAGE, result);
-        if (report.inventoryChanged || report.progressed || report.found)
+        if (report.inventoryChanged || report.progressed || report.found || report.ready)
           this.#sendInventory(client, core, auth.characterId);
       });
       // Extensions (phase 4): applied at once, shown to everyone, saved at once (level A), then answered.
@@ -545,7 +561,7 @@ export function islandRoomClass(deps: IslandRoomDependencies, registry: RoomRegi
             ...(report.bonus ? { bonus: report.bonus } : {}),
           };
           client.send(RESULT_MESSAGE, result);
-          if (report.inventoryChanged || report.progressed || report.found)
+          if (report.inventoryChanged || report.progressed || report.found || report.ready)
             this.#sendInventory(client, core, auth.characterId);
         };
         if (report.outcome !== 'extended' || report.replayed) return answer();
@@ -598,7 +614,7 @@ export function islandRoomClass(deps: IslandRoomDependencies, registry: RoomRegi
           ...(report.bonus ? { bonus: report.bonus } : {}),
         };
         client.send(RESULT_MESSAGE, result);
-        if (report.inventoryChanged || report.progressed || report.found)
+        if (report.inventoryChanged || report.progressed || report.found || report.ready)
           this.#sendInventory(client, core, auth.characterId);
         // Everyone who has it open sees what it holds now (the mover too, even when refused: the truth).
         if (report.changed || report.outcome !== 'moved') sendContents(request.chest);

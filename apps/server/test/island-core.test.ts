@@ -371,6 +371,52 @@ describe.skipIf(!DATABASE_URL)('island room core on PostgreSQL', () => {
       await core.close();
     });
 
+    it('counts a letter from tilling, gives its reward once, opens the next one, all saved (lot 5.5)', async () => {
+      const zoe = await newPlayer('Zoé');
+      let now = T0;
+      let core = await IslandCore.open(db, zoe.islandId, { ...options('room'), clock: () => now });
+      await core.join(zoe.characterId, 'Zoé');
+      const goal = content.quests.get('quest.farm.till')?.goal.count ?? 0;
+      // Grass to till around (4, 6), tried until the letter's count is reached.
+      let tilled = 0;
+      let ready: readonly string[] | undefined;
+      for (const [x, y] of [
+        [4, 6],
+        [3, 6],
+        [5, 6],
+        [4, 5],
+        [3, 5],
+        [5, 5],
+        [2, 6],
+        [6, 6],
+      ] as const) {
+        if (tilled === goal) break;
+        now += 1_000;
+        standOn(core, zoe.characterId, x, y + 1);
+        const report = core.act(zoe.characterId, request(x, y, 0));
+        if (report.outcome !== 'tilled') continue;
+        tilled += 1;
+        ready = report.ready ?? ready;
+      }
+      expect(tilled).toBe(goal);
+      expect(ready).toEqual(['quest.farm.till']);
+      const seeds = () => countItem(core.slotsOf(zoe.characterId) ?? [], 'item.wheat.seeds');
+      const before = seeds();
+      const claim = { id: `request-${randomUUID()}`, quest: 'quest.farm.till' };
+      now += 1_000;
+      expect(core.claim(zoe.characterId, claim)).toMatchObject({ outcome: 'claimed', inventoryChanged: true });
+      expect(core.claim(zoe.characterId, claim)).toMatchObject({ outcome: 'claimed', replayed: true });
+      now += 1_000;
+      expect(core.claim(zoe.characterId, { ...claim, id: `request-${randomUUID()}` }).outcome).toBe('invalid');
+      expect(seeds()).toBe(before + 3);
+      await core.close();
+      core = await IslandCore.open(db, zoe.islandId, { ...options('room-2'), clock: () => now });
+      await core.join(zoe.characterId, 'Zoé');
+      expect(core.progressOf(zoe.characterId)?.quests?.done).toEqual(['quest.farm.till']);
+      expect(seeds()).toBe(before + 3);
+      await core.close();
+    });
+
     it('refuses a recipe not unlocked, whatever the client says, and makes it at the level asked (lot 5.4)', async () => {
       const zoe = await newPlayer('Zoé');
       await giveSlots(zoe.characterId, { item: 'item.wheat', qty: 2 });

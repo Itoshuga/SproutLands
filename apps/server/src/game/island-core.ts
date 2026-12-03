@@ -54,6 +54,10 @@ import {
   type ChestMoveRequest,
   awardProgress,
   bonusChance,
+  advanceQuests,
+  claimQuest,
+  type ClaimRequest,
+  type QuestRule,
   type CollectionRule,
   isUnlocked,
   PROGRESS_KINDS,
@@ -153,6 +157,8 @@ export interface ActionReport {
   readonly progressed?: readonly SkillChange[];
   /** One more gathered or made by a skill's bonus (lot 5.3). */
   readonly bonus?: number;
+  /** Letters whose counts changed, and those now ready (lot 5.5): the client is told. */
+  readonly ready?: readonly string[];
   readonly found?: readonly string[];
 }
 
@@ -202,6 +208,8 @@ export class IslandCore {
   readonly #skills: readonly SkillRule[];
   /** The pages of the collection: some unlock recipes (lot 5.4). */
   readonly #pages: readonly CollectionRule[];
+  /** The letters (lot 5.5). */
+  readonly #quests: readonly QuestRule[];
   #document: IslandDocument;
   #collisions: CollisionMap;
   readonly #clock: () => number;
@@ -242,6 +250,7 @@ export class IslandCore {
     this.catalog = gameCatalog(options.content);
     this.#skills = [...options.content.skills.values()];
     this.#pages = [...options.content.collections.values()];
+    this.#quests = [...options.content.quests.values()];
     this.#collisions = collisionsOf(document, this.catalog);
     this.#clock = options.clock ?? Date.now;
     this.#nextRestorePointAt = this.#clock() + (options.restorePointMs ?? RESTORE_POINT_MS);
@@ -538,10 +547,12 @@ export class IslandCore {
     session: Session,
     events: readonly ProgressEvent[],
     gained: readonly Stack[] | undefined,
-  ): { progressed?: SkillChange[]; found?: string[] } {
+  ): { progressed?: SkillChange[]; found?: string[]; ready?: string[] } {
     const awarded = awardProgress(session.character.progress, events, this.#skills);
+    // The letters count the same events (lot 5.5).
+    const counted = advanceQuests(awarded.progress, events, this.#quests);
     const discovered = discover(
-      awarded.progress,
+      counted.progress,
       (gained ?? []).map((s) => s.item),
     );
     if (discovered.progress !== session.character.progress)
@@ -549,6 +560,45 @@ export class IslandCore {
     return {
       ...(awarded.changes.length > 0 ? { progressed: awarded.changes } : {}),
       ...(discovered.found.length > 0 ? { found: discovered.found } : {}),
+      ...(counted.ready.length > 0 || counted.progress !== awarded.progress ? { ready: counted.ready } : {}),
+    };
+  }
+
+  /**
+   * Gives a present character the reward of a letter whose goal is reached (lot 5.5), whole into their bag,
+   * once: a request sent again returns its recorded outcome, and the letter is done in the same save as the
+   * reward. Paced like a click.
+   */
+  claim(characterId: string, request: ClaimRequest, now = this.#clock()): ActionReport {
+    const session = this.#sessions.get(characterId);
+    if (this.#closed || !session) return { outcome: 'invalid', replayed: false, inventoryChanged: false };
+    const known = session.character.recent.find((r) => r.id === request.id);
+    if (known) return { outcome: known.outcome as ActionOutcome, replayed: true, inventoryChanged: false };
+    if (session.lastActionAt !== undefined) {
+      session.actionTokens = Math.min(
+        ACTION_BURST,
+        session.actionTokens + (now - session.lastActionAt) / HAND_COOLDOWN_MS,
+      );
+    }
+    if (session.actionTokens < 1) return { outcome: 'too-fast', replayed: false, inventoryChanged: false };
+    session.actionTokens -= 1;
+    session.lastActionAt = now;
+    const quest = this.#quests.find((q) => q.id === request.quest);
+    const result = claimQuest(session.character, quest, this.#quests, (item) => this.catalog.stackSize(item));
+    session.character = {
+      ...session.character,
+      slots: result.slots ?? session.character.slots,
+      progress: result.progress ?? session.character.progress,
+      recent: remember(session.character.recent, request.id, result.outcome),
+    };
+    const progress = result.gained ? this.#progress(session, [], result.gained) : {};
+    session.dirty = true;
+    return {
+      outcome: result.outcome,
+      replayed: false,
+      ...progress,
+      inventoryChanged: result.slots !== undefined,
+      ...(result.gained ? { gained: result.gained } : {}),
     };
   }
 
