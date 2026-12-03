@@ -116,5 +116,6 @@
   "cosmetic.hat.none.name": "Tête nue",
   "cosmetic.hat.straw.name": "Chapeau de paille",
   "cosmetic.hat.bow.name": "Noeud de ruban",
-  "cosmetic.hat.flower.name": "Fleur des champs"
+  "cosmetic.hat.flower.name": "Fleur des champs",
+  "station.crate.name": "Caisse du marchand"
 }

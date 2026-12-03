@@ -145,6 +145,11 @@
       "def": "station.workbench",
       "x": 3,
       "y": 8
+    },
+    {
+      "def": "station.crate",
+      "x": 9,
+      "y": 8
     }
   ]
 }

@@ -8,5 +8,15 @@
     },
     "blocking": true,
     "on": "ground"
+  },
+  {
+    "id": "station.crate",
+    "sprite": "objects.crate/crate",
+    "footprint": {
+      "width": 1,
+      "height": 1
+    },
+    "blocking": true,
+    "on": "ground"
   }
 ]
