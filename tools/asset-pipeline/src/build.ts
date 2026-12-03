@@ -8,6 +8,7 @@ import { blit, createImage, encodePng, extrude, readPngImage, type Rect, type Rg
 import type { AsepriteExporter } from './aseprite.ts';
 import { blobLookupFromLayout, SPROUT_LANDS_BLOB_LAYOUT } from './autotile.ts';
 import type { AtlasDescription, AtlasFont, AtlasFrame, AtlasProvenance, AtlasTileset } from './atlas-format.ts';
+import { composeTreeFall } from './compose/tree-fall.ts';
 import { composeBitmapFont } from './fonts/bitmap-font.ts';
 import type { AssetDeclaration, BuildMode, Point, SourcePack } from './manifest/types.ts';
 import { applyOverlay } from './overlay.ts';
@@ -106,8 +107,17 @@ export function buildAtlas(options: BuildOptions): BuildResult {
       continue;
     }
     const pack = packs[decl.pack];
-    if (pack)
-      provenance.set(decl.id, { pack: decl.pack, register: pack.register, file: decl.image.file, sha256: hash });
+    if (pack) {
+      // A composed fall also holds pixels of the fall it follows.
+      const alsoFrom = decl.kind === 'composed-fall' ? { alsoFrom: [decl.follows.split('/')[0] ?? decl.follows] } : {};
+      provenance.set(decl.id, {
+        pack: decl.pack,
+        register: pack.register,
+        file: decl.image.file,
+        sha256: hash,
+        ...alsoFrom,
+      });
+    }
 
     try {
       let image: RgbaImage;
@@ -214,7 +224,41 @@ export function buildAtlas(options: BuildOptions): BuildResult {
         });
         break;
       }
+      case 'composed-fall':
+        break; // once every sheet has its frames (below)
     }
+  }
+  // Composed falls (lot 4.11), from the frames of the fall they follow.
+  const framesById = new Map(pending.map((f) => [f.id, f]));
+  for (const decl of declarations) {
+    const image = images.get(decl.id);
+    if (decl.kind !== 'composed-fall' || !image) continue;
+    const followed = animations.get(decl.follows);
+    const piece = (r: Rect, pivot: Point) => ({ image: cropImage(image, r), pivot });
+    const composed = composeTreeFall({
+      standing: piece(decl.standing, decl.standing.pivot),
+      lying: { ...piece(decl.lying, decl.lying.pivot), at: decl.lying.at },
+      stump: piece(decl.stump, decl.stump.pivot),
+      follows: (followed?.frames ?? []).flatMap((id) => {
+        const f = framesById.get(id);
+        return f ? [{ image: cropImage(f.image, f.rect), pivot: f.pivot }] : [];
+      }),
+      cell: decl.cell,
+      pivot: decl.pivot,
+    });
+    for (const message of composed.problems) issues.push({ declaration: decl.id, message });
+    if (!followed || composed.problems.length > 0) continue;
+    const frames = composed.frames.map((drawn, i) => {
+      const id = `${decl.id}/fall/${i}`;
+      pending.push({
+        id,
+        image: drawn,
+        rect: { x: 0, y: 0, width: drawn.width, height: drawn.height },
+        pivot: decl.pivot,
+      });
+      return id;
+    });
+    animations.set(`${decl.id}/fall`, { frames, frameMs: followed.frameMs, loop: followed.loop });
   }
 
   if (issues.length > 0) throw new AssetPipelineError(issues);

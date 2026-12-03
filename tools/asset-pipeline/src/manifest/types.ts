@@ -106,6 +106,30 @@ export interface BitmapFontDeclaration {
   readonly stroke: 1 | 2;
 }
 
-export type AssetDeclaration = SheetDeclaration | TilesetDeclaration | SpriteSetDeclaration | BitmapFontDeclaration;
+/**
+ * The fall of a tree the pack draws standing and lying but never falling (lot 4.11: the young tree), composed at
+ * build time (compose/tree-fall.ts) from its sprites in `image`, following another tree's drawn fall frame by
+ * frame: the same swing, lean and motion arcs, the same landing and burst of the crown into leaves, in the
+ * pack's own pixels. One animation, `${id}/fall`, as many frames and as fast as the one it follows, in cells of
+ * `cell` with the standing tree's base at `pivot`. Falls to the left (mirrored to fall right, like the oak's).
+ */
+export interface ComposedFallDeclaration {
+  readonly kind: 'composed-fall';
+  readonly id: string;
+  readonly pack: string;
+  readonly image: SourceImage;
+  readonly standing: Region & { readonly pivot: Point };
+  /** Lying where it fell to the left; `at`: where its pivot lies from the standing tree's base. */
+  readonly lying: Region & { readonly pivot: Point; readonly at: Point };
+  /** What stays: drawn from the lean on, and alone in the last frame. */
+  readonly stump: Region & { readonly pivot: Point };
+  /** The drawn fall it follows: an animation of a sheet of the manifest (`sheet/animation`). */
+  readonly follows: string;
+  readonly cell: { readonly width: number; readonly height: number };
+  readonly pivot: Point;
+}
+
+export type AssetDeclaration =
+  SheetDeclaration | TilesetDeclaration | SpriteSetDeclaration | BitmapFontDeclaration | ComposedFallDeclaration;
 
 export type BuildMode = 'dev' | 'release';

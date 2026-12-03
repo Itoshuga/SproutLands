@@ -4,10 +4,12 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createImage, encodePng, readPngImage, type RgbaImage } from '@cozy/image-io';
+import { blit, createImage, encodePng, readPngImage, type RgbaImage } from '@cozy/image-io';
 import type { AsepriteExporter } from '../src/aseprite.ts';
 import { AssetPipelineError, buildAtlas, type BuildOptions } from '../src/build.ts';
+import { composeTreeFall } from '../src/compose/tree-fall.ts';
 import type { AssetDeclaration, SourcePack } from '../src/manifest/types.ts';
+import { follows, lying, sources, standing, stump } from './young-tree-fixture.ts';
 
 const PACKS: Record<string, SourcePack> = {
   licensed: { register: 'R-T1', title: 'Test pack', licence: 'commercial' },
@@ -191,6 +193,61 @@ describe('buildAtlas', () => {
       expect.stringMatching(/^Bad Id: identifier/),
       expect.stringMatching(/^Bad Id: pivot/),
       expect.stringMatching(/^terrain.ground: unknown source pack/),
+    ]);
+  });
+
+  it('composes a fall after the one it follows: its frames, its pace, its provenance (lot 4.11)', () => {
+    // The young tree's sprites side by side, the big tree's fall as a sheet of 24 × 16 cells.
+    const trees = createImage(24, 9);
+    blit(standing, { x: 0, y: 0, width: 4, height: 9 }, trees, 0, 0);
+    blit(lying, { x: 0, y: 0, width: 8, height: 4 }, trees, 8, 0);
+    blit(stump, { x: 0, y: 0, width: 2, height: 2 }, trees, 20, 0);
+    addPng('trees/young.png', trees);
+    const sheet = createImage(24 * follows.length, 16);
+    follows.forEach((f, i) => blit(f.image, { x: 0, y: 0, width: 24, height: 16 }, sheet, i * 24, 0));
+    addPng('trees/fall.png', sheet);
+    const big: AssetDeclaration = {
+      kind: 'sheet',
+      id: 'nature.big-fall',
+      pack: 'licensed',
+      image: { kind: 'png', file: 'trees/fall.png' },
+      cell: { width: 24, height: 16 },
+      pivot: { x: 16, y: 14 },
+      animations: { fall: { row: 0, frames: follows.length, frameMs: 100, loop: false } },
+    };
+    const young: AssetDeclaration = {
+      kind: 'composed-fall',
+      id: 'nature.young-fall',
+      pack: 'licensed',
+      image: { kind: 'png', file: 'trees/young.png' },
+      standing: { x: 0, y: 0, width: 4, height: 9, pivot: { x: 2, y: 8 } },
+      lying: { x: 8, y: 0, width: 8, height: 4, pivot: { x: 7, y: 3 }, at: { x: -1, y: 0 } },
+      stump: { x: 20, y: 0, width: 2, height: 2, pivot: { x: 1, y: 1 } },
+      follows: 'nature.big-fall/fall',
+      cell: { width: 24, height: 16 },
+      pivot: { x: 16, y: 14 },
+    };
+    // Declared before the fall it follows: composed once every sheet has its frames.
+    const result = buildAtlas(options([young, big]));
+    const { animations, frames, provenance } = result.description;
+    const ids = follows.map((_, i) => `nature.young-fall/fall/${i}`);
+    expect(animations['nature.young-fall/fall']).toEqual({ frames: ids, frameMs: 100, loop: false });
+    expect(provenance['nature.young-fall']).toMatchObject({
+      pack: 'licensed',
+      file: 'trees/young.png',
+      alsoFrom: ['nature.big-fall'],
+    });
+    const atlas = readPngImage(readFileSync(result.atlasPath));
+    composeTreeFall(sources).frames.forEach((expected, i) => {
+      const frame = frames[ids[i]!]!;
+      expect(frame).toMatchObject({ w: 24, h: 16, pivotX: 16, pivotY: 14 });
+      const drawn = createImage(24, 16);
+      blit(atlas, { x: frame.x, y: frame.y, width: 24, height: 16 }, drawn, 0, 0);
+      expect(drawn.data).toEqual(expected.data);
+    });
+    // A fall that follows no drawn fall is refused before anything is built.
+    expect(issuesOf(() => buildAtlas(options([{ ...young, follows: 'nature.big-fall/walk' }, big])))).toEqual([
+      expect.stringMatching(/^nature.young-fall: follows "nature.big-fall\/walk"/),
     ]);
   });
 

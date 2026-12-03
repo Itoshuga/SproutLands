@@ -31,6 +31,8 @@ export interface AtlasProvenance {
   readonly register: string;
   readonly file: string;
   readonly sha256: string;
+  /** Composed at build time with pixels of these other entries too (their own provenance applies). */
+  readonly alsoFrom?: readonly string[];
 }
 
 /** A bitmap font (decision D-05): white glyphs, tinted when drawn, all of the same height. */

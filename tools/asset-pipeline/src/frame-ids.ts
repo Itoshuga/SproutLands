@@ -31,6 +31,15 @@ export function declaredIds(declarations: readonly AssetDeclaration[]): Declared
         break;
       case 'font':
         break; // glyph frames are drawn by the text renderer, never referenced by content
+      case 'composed-fall': {
+        // As many frames as the fall it follows.
+        const [sheet, name] = decl.follows.split('/');
+        const followed = declarations.find((d) => d.id === sheet);
+        const frameCount = followed?.kind === 'sheet' && name ? (followed.animations[name]?.frames ?? 0) : 0;
+        animations.add(`${decl.id}/fall`);
+        for (let i = 0; i < frameCount; i++) frames.add(`${decl.id}/fall/${i}`);
+        break;
+      }
     }
   }
   return { frames, animations, tilesets };

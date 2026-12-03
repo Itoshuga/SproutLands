@@ -104,6 +104,32 @@ export function validateDeclarations(
         }
         break;
       }
+      case 'composed-fall': {
+        const { width, height } = decl.cell;
+        if (!isPositiveInteger(width) || !isPositiveInteger(height)) report('cell size must be positive integers');
+        if (!pivotInside(decl.pivot, width, height)) report('pivot must be integer pixels inside the cell');
+        for (const [name, piece] of [
+          ['standing', decl.standing],
+          ['lying', decl.lying],
+          ['stump', decl.stump],
+        ] as const) {
+          if (
+            !isNonNegativeInteger(piece.x) ||
+            !isNonNegativeInteger(piece.y) ||
+            !isPositiveInteger(piece.width) ||
+            !isPositiveInteger(piece.height)
+          )
+            report(`${name} must be a positive integer rectangle`);
+          if (!pivotInside(piece.pivot, piece.width, piece.height)) report(`${name} pivot must lie inside it`);
+        }
+        if (!Number.isInteger(decl.lying.at.x) || !Number.isInteger(decl.lying.at.y))
+          report('where the tree lies must be whole pixels');
+        const [sheet, name] = decl.follows.split('/');
+        const followed = declarations.find((d) => d.id === sheet);
+        if (followed?.kind !== 'sheet' || !name || !followed.animations[name])
+          report(`follows "${decl.follows}", which is no animation of a sheet of the manifest`);
+        break;
+      }
       case 'font': {
         if (!isPositiveInteger(decl.cell.width) || !isPositiveInteger(decl.cell.height))
           report('glyph cell size must be positive integers');
@@ -171,6 +197,11 @@ export function validateAgainstImage(decl: AssetDeclaration, image: RgbaImage): 
     }
     case 'sprites':
       for (const [name, sprite] of Object.entries(decl.sprites)) checkRegion(`sprite "${name}"`, sprite);
+      break;
+    case 'composed-fall':
+      checkRegion('standing', decl.standing);
+      checkRegion('lying', decl.lying);
+      checkRegion('stump', decl.stump);
       break;
     case 'font': {
       // The grid must match the sheet exactly: a wrong cell size would cut every glyph at the wrong place.
