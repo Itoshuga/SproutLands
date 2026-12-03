@@ -84,19 +84,25 @@ Le jeton fait 256 bits aléatoires. Seul un compte actif en obtient un, et sa co
 
 L'inventaire est stocké en **document**. Il est toujours lu et écrit d'un bloc, dans la même transaction que l'île : c'est ce qui garantit la conservation des objets. Les quantités et la capacité sont validées par `packages/shared`. Les analyses passent par des agrégats, pas par des requêtes sur chaque emplacement.
 
-**Document du personnage, version 2** (lot 3.1, `packages/shared/src/inventory.ts`, colonne `character_state.inventory`) :
+**Document du personnage, version 3** (lot 3.1, progression au lot 5.1 ; `packages/shared/src/inventory.ts` et `progress.ts`, colonne `character_state.inventory`) :
 
 ```jsonc
 {
-  "v": 2,
+  "v": 3,
   "slots": [                                   // 32 emplacements : 8 de barre d'outils, puis 24 de sac
     { "item": "item.hoe", "qty": 1 }, null, …
   ],
   "recent": [                                  // les 64 dernières demandes appliquées, avec leur résultat
     { "id": "6f1c…", "outcome": "gathered" }
-  ]
+  ],
+  "progress": {                                // phase 5
+    "xp": { "skill.foraging": 42 },            // expérience par compétence ; le niveau s'en déduit (skills.json)
+    "found": ["item.hoe", "item.log"]          // objets tenus au moins une fois (le carnet, lot 5.2), 2 000 au plus
+  }
 }
 ```
+
+La progression vit **dans le document du personnage**, et non dans des colonnes à part comme le prévoyait le schéma ci-dessus. Elle est ainsi écrite dans la même sauvegarde que les demandes qui l'ont donnée : une demande renvoyée trouve son résultat dans `recent` et ne rapporte rien une seconde fois. Seul le serveur la modifie, à partir des actions qu'il a appliquées. La migration v2 → v3 part d'une expérience nulle, avec pour objets trouvés ceux que le personnage tient ; les actions passées ne sont pas reconstituées.
 
 - `recent` rend chaque demande d'action idempotente. Une demande réémise (reconnexion, nouvel essai) retrouve son résultat au lieu d'être appliquée deux fois, **même après un plantage et un redémarrage**, car il est sauvegardé dans la même transaction que ses effets. Une demande perdue avec les effets d'un plantage est appliquée une fois à sa réémission.
 - La version 1 (un enregistrement objet → quantité, jamais rempli par le jeu) est migrée à son chargement. Ses objets sont conservés ; un document vide reçoit le **kit de départ** du contenu (`data/starter-kit.json`). Ainsi, tout personnage, ancien ou nouveau, a ses outils dès sa première entrée sur une île.

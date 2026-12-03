@@ -138,7 +138,11 @@ Acceptation : raccords testés automatiquement pour chaque gabarit et chaque cô
 Métiers et compétences (complémentaires, sans bloquer le jeu en solo), recettes, collections, quêtes légères, succès, **cosmétiques gratuits** et système « paper doll » ; début de la vie du monde (cycle jour/nuit).
 Acceptation : progression non linéaire vérifiée (plusieurs chemins d'objectifs) ; un joueur solo peut tout débloquer ; cosmétiques gratuits de qualité dans chaque famille.
 
-**Audit et découpage proposés** (2026-12-03) : [phase-5-plan.md](phase-5-plan.md). Lots 5.1 à 5.9 et décisions P5-1 à P5-6 en attente ; aucune implémentation avant la validation définitive de la phase 4.
+**Audit et découpage** (2026-12-03) : [phase-5-plan.md](phase-5-plan.md). Phase 4 validée et décisions prises (D-22).
+
+| Lot | Contenu | Critères d'acceptation | État |
+|---|---|---|---|
+| 5.1 Fondations de la progression | Document du personnage v3 (expérience, objets trouvés), migration pure ; métiers en contenu (`skills.json`, contenu 0.15.0) ; expérience et découvertes appliquées par le serveur avec chaque action ; progression envoyée au client avec le sac | Migration v2 → v3 testée ; une action renvoyée ne rapporte qu'une fois ; contenu invalide refusé | **Fait** (H-27). Tests : 8 de la progression et de la migration, 1 du contenu, 1 sur PostgreSQL (abattage, demande renvoyée, découverte, rechargement) ; de bout en bout inchangé. Rien n'est encore montré au joueur : le carnet (5.2) et les métiers (5.3) l'afficheront |
 
 ## Phase 6 — Économie interne
 

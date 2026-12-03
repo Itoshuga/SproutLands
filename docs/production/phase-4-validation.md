@@ -1,6 +1,6 @@
 # Validation de la phase 4 — Construction et extensions (lot 4.8)
 
-> État au 2026-12-03 : **travaux techniques de la phase 4 clos**, sauf la mesure de validation des performances, faussée par un jeu ouvert et à refaire sur un poste au repos ; décisions de fin de phase et validations humaines en attente. Chaque critère d'acceptation de la [roadmap](roadmap.md#phase-4--construction-et-extensions) est relié à ce qui le prouve. On distingue ce qui a été **vérifié par un test exécuté**, ce qui a été **mesuré**, et ce qui **reste à faire** (avec qui le fait).
+> **Phase validée par le porteur du projet le 2026-12-03 (D-22)** ; la mesure des performances sur un poste au repos est reportée et reste une dette. État au 2026-12-03 : **travaux techniques de la phase 4 clos**, sauf la mesure de validation des performances, faussée par un jeu ouvert et à refaire sur un poste au repos ; décisions de fin de phase et validations humaines en attente. Chaque critère d'acceptation de la [roadmap](roadmap.md#phase-4--construction-et-extensions) est relié à ce qui le prouve. On distingue ce qui a été **vérifié par un test exécuté**, ce qui a été **mesuré**, et ce qui **reste à faire** (avec qui le fait).
 
 ## Critères de la phase
 
