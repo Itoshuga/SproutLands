@@ -249,5 +249,9 @@
   "skills.perk.none": "Arrive avec la pêche.",
   "skills.levelled": "{skill} : niveau {level} !",
   "skills.bonus": "Un de plus !",
-  "settings.action.skills": "Métiers"
+  "settings.action.skills": "Métiers",
+  "action.refused.locked": "Je ne connais pas encore cette recette.",
+  "workbench.locked.skill": "À apprendre : {skill} niveau {level}.",
+  "workbench.locked.collection": "À apprendre : compléter la page « {page} » du carnet.",
+  "workbench.locked.name": "Recette à apprendre"
 }

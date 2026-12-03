@@ -47,6 +47,7 @@ import {
   type UseRequest,
   type ResultMessage,
   useOnTile,
+  type RecipeUnlock,
 } from '@cozy/shared';
 import type { Container } from 'pixi.js';
 import type { GameAssets } from '../assets.ts';
@@ -103,7 +104,8 @@ export type Refusal =
   | 'gone'
   | 'not-removable'
   | 'missing-item'
-  | 'limit';
+  | 'limit'
+  | 'locked';
 const REFUSALS: ReadonlySet<string> = new Set<Refusal>([
   'inventory-full',
   'wrong-tool',
@@ -117,6 +119,7 @@ const REFUSALS: ReadonlySet<string> = new Set<Refusal>([
   'not-removable',
   'missing-item',
   'limit',
+  'locked',
 ]);
 
 /** An object lifted in build mode (lot 4.4), carried to be set down elsewhere: still in its place for the server. */
@@ -388,6 +391,9 @@ export class ActionController {
    * Makes a recipe at a placed station: shown at once in the bag when the rules say it can be made, refused
    * on the spot otherwise (the server would say the same), at the pace the server allows.
    */
+  /** Whether the character unlocked a recipe's condition, from their progression (lot 5.4; set by the screen). */
+  unlocked: (unlock: RecipeUnlock) => boolean = () => false;
+
   craft(station: string, recipe: string, send: (request: CraftRequest) => void, now = performance.now()): void {
     const body = this.#presence.localBody;
     if (!body || now - this.#lastActionAt < HAND_COOLDOWN_MS) return;
@@ -398,6 +404,7 @@ export class ActionController {
         character: { v: 3, slots: this.#slots, recent: [], progress: { xp: {}, found: [] } },
         body,
         catalog: this.#catalog,
+        unlocked: this.unlocked,
       },
       request,
     );

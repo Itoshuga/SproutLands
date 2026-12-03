@@ -105,7 +105,7 @@ export class SlotView extends Container {
         WELL.y - (this.#icon.texture.height % 2) / 2,
       );
     }
-    const qty = slot && slot.qty > 1 ? String(slot.qty) : '';
+    const qty = slot && slot.qty > 1 && !this.#unknown ? String(slot.qty) : '';
     for (const label of [this.#qty, this.#qtyShadow]) {
       label.setText(qty);
       label.visible = qty !== '';

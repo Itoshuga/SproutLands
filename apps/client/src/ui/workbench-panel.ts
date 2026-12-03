@@ -5,7 +5,7 @@
 // the colour of errors, not only told by colour: the counts say it too ("0/1"). Escape or the close button
 // closes it. Making a recipe is shown at once (prediction); the server confirms or corrects.
 import { RECIPE_CATEGORIES, type Recipe, type RecipeCategory } from '@cozy/content';
-import { countItem, type Slot } from '@cozy/shared';
+import { countItem, type RecipeUnlock, type Slot } from '@cozy/shared';
 import { Container, Sprite, type Ticker } from 'pixi.js';
 import type { GameAssets } from '../assets.ts';
 import type { Sounds } from '../audio/sound-board.ts';
@@ -66,6 +66,8 @@ export class WorkbenchPanel {
   #selected = 0;
   #station: string | undefined;
   #hop = 0;
+  /** Whether the character unlocked a recipe's condition (lot 5.4): locked ones show as silhouettes. */
+  #unlocked: (unlock: RecipeUnlock) => boolean = () => false;
 
   constructor(
     assets: GameAssets,
@@ -189,6 +191,25 @@ export class WorkbenchPanel {
     this.#onClose();
   }
 
+  /** What the character unlocked, as their progression says (lot 5.4); the panel follows it. */
+  setUnlocked(unlocked: (unlock: RecipeUnlock) => boolean): void {
+    this.#unlocked = unlocked;
+    if (this.isOpen) this.#render();
+  }
+
+  #isLocked(recipe: Recipe): boolean {
+    return recipe.unlock !== undefined && !this.#unlocked(recipe.unlock);
+  }
+
+  /** How to learn a locked recipe. */
+  #hint(recipe: Recipe): string {
+    const unlock = recipe.unlock;
+    if (!unlock) return '';
+    return 'skill' in unlock
+      ? t('workbench.locked.skill', { skill: itemName(unlock.skill), level: String(unlock.level) })
+      : t('workbench.locked.collection', { page: itemName(unlock.collection) });
+  }
+
   /** The bag as the client knows it: counts and the button follow it. */
   show(slots: readonly Slot[]): void {
     this.#slots = slots;
@@ -228,7 +249,12 @@ export class WorkbenchPanel {
       const view = this.#views[i];
       const output = recipe.outputs[0];
       if (!view || !output) return;
-      view.show(output, i === this.#selected);
+      const locked = this.#isLocked(recipe);
+      view.show(output, i === this.#selected, locked);
+      if (locked) {
+        view.setCaption(`${t('workbench.locked.name')} : ${this.#hint(recipe)}`);
+        return;
+      }
       const needs = recipe.inputs
         .map((input) =>
           t('workbench.need', {
@@ -243,7 +269,9 @@ export class WorkbenchPanel {
     const recipe = this.#recipes[this.#selected];
     const output = recipe?.outputs[0];
     if (!recipe || !output) return;
-    this.#name.setText(`${itemName(output.item)} (${output.qty})`);
+    const locked = this.#isLocked(recipe);
+    // A locked recipe: how to learn it instead of its name; what it takes stays shown, to plan ahead.
+    this.#name.setText(locked ? this.#hint(recipe) : `${itemName(output.item)} (${output.qty})`);
     // What it takes: each input's icon and "have/need", in the colour of errors when short.
     this.#inputs.removeChildren().forEach((child) => child.destroy());
     let x = 0;
@@ -267,7 +295,7 @@ export class WorkbenchPanel {
       this.#inputs.addChild(count);
       x += 18 + count.textWidth + 10;
     }
-    this.#craftButton.disabled = missing;
+    this.#craftButton.disabled = missing || locked;
   }
 
   #update(frameMs: number): void {

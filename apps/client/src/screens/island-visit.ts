@@ -9,7 +9,9 @@ import {
   type IslandDocument,
   type IslandShapeMessage,
   type RoleMessage,
+  isUnlocked,
   type Progress,
+  type RecipeUnlock,
   type Slot,
   type UseRequest,
 } from '@cozy/shared';
@@ -79,6 +81,8 @@ export async function enterIsland(
     bag?: BagPanel;
     journal?: JournalPanel;
     skills?: SkillsPanel;
+    /** The recipes unlocked changed (lot 5.4): the workbench follows. */
+    unlocksChanged?: () => void;
     workbench?: WorkbenchPanel;
     chest?: ChestPanel;
     planner?: ExtensionPlanner;
@@ -183,6 +187,7 @@ export async function enterIsland(
       visit.latest = { ...visit.latest, slots, progress };
       visit.journal?.show(progress.found);
       visit.skills?.show(progress);
+      visit.unlocksChanged?.();
       if (before) celebrateLevels(before, progress);
       visit.actions?.setSlots(slots);
       visit.planner?.refreshInventory();
@@ -396,6 +401,14 @@ export async function enterIsland(
     }
   };
   actions.onCrafted = (recipe) => workbench.crafted(recipe);
+  // What unlocks recipes (lot 5.4): skill levels and pages, from the progression the server sent.
+  const skillRules = [...game.content.skills.values()];
+  const pages = [...game.content.collections.values()];
+  const unlocked = (unlock: RecipeUnlock): boolean =>
+    visit.latest.progress !== undefined && isUnlocked(unlock, visit.latest.progress, skillRules, pages);
+  actions.unlocked = unlocked;
+  workbench.setUnlocked(unlocked);
+  visit.unlocksChanged = () => workbench.setUnlocked(unlocked);
   visit.toolbar = toolbar;
   visit.bag = bag;
   visit.workbench = workbench;
