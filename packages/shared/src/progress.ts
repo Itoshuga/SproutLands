@@ -12,7 +12,7 @@ export interface ProgressEvent {
   readonly times?: number | undefined;
 }
 
-export const PROGRESS_KINDS = ['gathered', 'hit', 'tilled', 'planted', 'watered', 'crafted'] as const;
+export const PROGRESS_KINDS = ['gathered', 'hit', 'tilled', 'planted', 'watered', 'crafted', 'placed'] as const;
 export type ProgressKind = (typeof PROGRESS_KINDS)[number];
 
 /** A skill as the content describes it. */
@@ -57,6 +57,14 @@ export interface Progress {
   readonly xp: Readonly<Record<string, number>>;
   /** Items the character has held at least once, in the order found (the collection, lot 5.2). */
   readonly found: readonly string[];
+  /** The letters (quests, lot 5.5); none yet in a document from before them. */
+  readonly quests?: QuestState | undefined;
+}
+
+/** Where a character stands in the quests: those done (reward received), and the count of each open one. */
+export interface QuestState {
+  readonly done: readonly string[];
+  readonly counts: Readonly<Record<string, number>>;
 }
 
 /** At most this many things found: far above the content, so that nothing can grow a document without end. */
@@ -126,6 +134,22 @@ export function validateProgress(progress: Progress): string[] {
   else
     for (const [skill, xp] of Object.entries(progress.xp))
       if (!(Number.isSafeInteger(xp) && xp >= 0)) problems.push(`invalid experience in ${skill}`);
+  if (progress.quests !== undefined) {
+    const q = progress.quests;
+    if (
+      typeof q !== 'object' ||
+      q === null ||
+      !Array.isArray(q.done) ||
+      typeof q.counts !== 'object' ||
+      q.counts === null
+    )
+      problems.push('invalid quests');
+    else if (
+      Object.values(q.counts).some((n) => !(Number.isSafeInteger(n) && n >= 0)) ||
+      new Set(q.done).size !== q.done.length
+    )
+      problems.push('invalid quest counts');
+  }
   if (!Array.isArray(progress.found) || progress.found.length > MAX_FOUND) problems.push('invalid things found');
   else if (new Set(progress.found).size !== progress.found.length || progress.found.some((f) => typeof f !== 'string'))
     problems.push('things found twice or not named');

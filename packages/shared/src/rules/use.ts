@@ -565,6 +565,7 @@ function place(context: UseContext, request: UseRequest, def: string, held: Stac
     outcome: 'placed',
     action: 'pick',
     target: placed.id,
+    of: placed.def,
     slots,
     island: { ...island, objects: [...island.objects, placed] },
   };

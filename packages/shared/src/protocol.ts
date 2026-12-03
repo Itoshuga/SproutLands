@@ -4,6 +4,7 @@
 import { INVENTORY_SLOTS, type Slot } from './inventory.ts';
 import type { MoveInput } from './movement.ts';
 import type { Progress } from './progress.ts';
+import type { ClaimOutcome } from './quests.ts';
 import type { ChestMoveRequest, ChestOutcome } from './rules/chest.ts';
 import type { IslandRole } from './permissions.ts';
 import type { CraftOutcome, CraftRequest } from './rules/craft.ts';
@@ -74,7 +75,15 @@ export const USE_MESSAGE = 'use';
 /** Server → the requesting client: what became of a request (use, craft, move items). */
 export const RESULT_MESSAGE = 'result';
 export type RequestOutcome =
-  UseOutcome | CraftOutcome | ChestOutcome | ExtendOutcome | BuildOutcome | 'moved' | 'too-fast' | 'not-allowed';
+  | UseOutcome
+  | CraftOutcome
+  | ChestOutcome
+  | ExtendOutcome
+  | BuildOutcome
+  | ClaimOutcome
+  | 'moved'
+  | 'too-fast'
+  | 'not-allowed';
 export interface ResultMessage {
   readonly id: string;
   readonly outcome: RequestOutcome;
@@ -185,6 +194,8 @@ export function parseBuildRequest(value: unknown): BuildRequest | null {
   const { x: fx, y: fy } = from as Record<string, unknown>;
   return tile(fx) && tile(fy) ? { id, kind, object, from: { x: fx, y: fy }, x, y, ...facing } : null;
 }
+/** Client → server: receive the reward of a letter whose goal is reached (lot 5.5). */
+export const CLAIM_MESSAGE = 'claim';
 export const CRAFT_MESSAGE = 'craft';
 /** Content identifiers ("recipe.planks") and object identifiers (UUIDs), as they may come from a client. */
 const IDENTIFIER = /^[A-Za-z0-9._-]{1,64}$/;

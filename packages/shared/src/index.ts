@@ -63,6 +63,7 @@ export {
   CHEST_MOVE_MESSAGE,
   CHEST_OPEN_MESSAGE,
   type ChestContentsMessage,
+  CLAIM_MESSAGE,
   CRAFT_MESSAGE,
   EXTEND_MESSAGE,
   GAME_CODES,
@@ -255,4 +256,16 @@ export {
   type SkillPerk,
   type SkillRule,
   validateProgress,
+  type QuestState,
 } from './progress.ts';
+export {
+  advanceQuests,
+  claimQuest,
+  type ClaimOutcome,
+  type ClaimRequest,
+  emptyQuests,
+  isReady,
+  openQuests,
+  parseClaimRequest,
+  type QuestRule,
+} from './quests.ts';
