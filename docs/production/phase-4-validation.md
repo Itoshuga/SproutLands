@@ -43,10 +43,10 @@ Ces points demandent un jugement humain. Ils restent **en attente** tant que per
 | Sensation des objets au sol (lot 4.9) : chute du chêne, rebonds, envol, sons | Porteur du projet | Abattre un chêne de chaque côté, casser un rocher à la pioche, ramasser à deux ; captures 5e-falling et 5e-fallen |
 | Chute du jeune arbre (lot 4.11, H-26) | Porteur du projet | L'abattre de chaque côté et comparer sa chute à celle du chêne ; captures 5i-falling et 5i-fallen |
 | Arbres qui tombent et fruits (lot 4.10) | Porteur du projet | Abattre le jeune arbre et le pommier de chaque côté ; un coup sur le pommier, ses trois pommes au sol ; attendre leur repousse (30 min) ; captures 5i et 5j |
-| Valeurs d'équilibrage H-15, H-18, H-19, H-20, H-23, H-24, H-25 | *Playtests* | Coûts des extensions, de la maison, du mobilier et de la pioche ; portée de construction ; portée, délais et priorité du ramassage ; fruits par arbre et leur repousse |
+| Valeurs d'équilibrage H-15, H-18, H-19, H-20, H-23, H-24, H-25 (validées comme provisoires, D-21) | *Playtests* | Coûts des extensions, de la maison, du mobilier et de la pioche ; portée de construction ; portée, délais et priorité du ramassage ; fruits par arbre et leur repousse |
 | Mesure de validation des budgets sur un poste au repos | Porteur du projet (fermer les jeux), puis `pnpm perf` | Sans application lourde ouverte ; si un budget du client dépasse, comparer avec le code du lot 4.3 |
 | Performances sur un PC modeste (D-11, R21) | Testeurs équipés | `pnpm perf` ou partie de test, à organiser |
-| Décisions de fin de phase (H-15 à H-26) | Porteur du projet | Présentées ensemble, avec une recommandation chacune |
+| ~~Décisions de fin de phase (H-15 à H-26)~~ | Porteur du projet | **Faites** le 2026-12-03 (D-21) ; H-21 et H-24 mis en œuvre |
 
 ## Ce que les tests ne couvrent pas encore
 
