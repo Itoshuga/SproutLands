@@ -213,6 +213,8 @@ export interface ModuleUnlock {
   readonly cost: readonly { readonly item: string; readonly qty: number }[];
   readonly requestId: string;
   readonly unlockedAt: Date;
+  /** The key of the register's entry that paid its Solins, when it cost any (lot 6.5). */
+  readonly ledgerKey?: string | undefined;
 }
 
 /** A module of the registry, as listed. */
@@ -291,25 +293,6 @@ export async function checkpoint(db: Db, input: CheckpointInput, hooks: Checkpoi
           SET inventory = EXCLUDED.inventory, schema_version = EXCLUDED.schema_version,
               content_version = EXCLUDED.content_version, updated_at = now()`.execute(trx);
     }
-    if (input.unlocks && input.unlocks.length > 0) {
-      // A module registered twice is a bug, never a case to absorb: the primary key refuses it, and the
-      // whole save with it.
-      await trx
-        .insertInto('island_modules')
-        .values(
-          input.unlocks.map((u) => ({
-            island_id: input.islandId,
-            mx: u.mx,
-            my: u.my,
-            template_id: u.templateId,
-            unlocked_at: u.unlockedAt,
-            unlocked_by: u.characterId,
-            cost: JSON.stringify(u.cost),
-            request_id: u.requestId,
-          })),
-        )
-        .execute();
-    }
     if (input.transfers && input.transfers.length > 0) {
       await trx
         .insertInto('chest_transfers')
@@ -328,6 +311,29 @@ export async function checkpoint(db: Db, input: CheckpointInput, hooks: Checkpoi
     }
     if (input.ledger && input.ledger.length > 0)
       await writeLedger(trx, input.ledger, { islandId: input.islandId, contentVersion: input.contentVersion });
+    if (input.unlocks && input.unlocks.length > 0) {
+      // A module registered twice is a bug, never a case to absorb: the primary key refuses it, and the
+      // whole save with it.
+      await trx
+        .insertInto('island_modules')
+        .values(
+          input.unlocks.map((u) => ({
+            island_id: input.islandId,
+            mx: u.mx,
+            my: u.my,
+            template_id: u.templateId,
+            unlocked_at: u.unlockedAt,
+            unlocked_by: u.characterId,
+            cost: JSON.stringify(u.cost),
+            request_id: u.requestId,
+            // The entry that paid its Solins, written just before in the same transaction (lot 6.5).
+            ledger_entry_id: u.ledgerKey
+              ? sql<string>`(SELECT id FROM ledger_entries WHERE idempotency_key = ${u.ledgerKey})`
+              : null,
+          })),
+        )
+        .execute();
+    }
     return Number(updated.state_version);
   });
 }

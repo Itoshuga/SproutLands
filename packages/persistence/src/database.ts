@@ -9,6 +9,7 @@ import * as m0005 from './migrations/0005-island-access.ts';
 import * as m0006 from './migrations/0006-chest-transfers-retention.ts';
 import * as m0007 from './migrations/0007-island-modules.ts';
 import * as m0008 from './migrations/0008-ledger.ts';
+import * as m0009 from './migrations/0009-module-payment.ts';
 
 type Timestamp = ColumnType<Date, Date | string | undefined, Date | string>;
 type Json<T> = ColumnType<T, string, string>; // written as JSON text, read back parsed by pg
@@ -78,6 +79,8 @@ export interface Database {
     unlocked_by: string | null;
     cost: ColumnType<readonly { item: string; qty: number }[], string | undefined, string>;
     request_id: string | null;
+    /** The entry of the register that paid its share in Solins (lot 6.5); none before. */
+    ledger_entry_id: ColumnType<string | null, string | null | undefined, never>;
   };
   island_leases: { island_id: string; holder_id: string; epoch: string; expires_at: Timestamp };
   character_sessions: {
@@ -157,6 +160,7 @@ export const MIGRATIONS: Readonly<Record<string, Migration>> = {
   '0006-chest-transfers-retention': m0006,
   '0007-island-modules': m0007,
   '0008-ledger': m0008,
+  '0009-module-payment': m0009,
 };
 
 /**
