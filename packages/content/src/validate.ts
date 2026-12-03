@@ -29,6 +29,7 @@ import {
   type Quest,
   type Achievement,
   type Cosmetic,
+  type Economy,
   type Skill,
   type Stack,
   type Station,
@@ -61,6 +62,10 @@ export interface Content {
   readonly achievements: ReadonlyMap<string, Achievement>;
   /** The free cosmetics of the wardrobe (lot 5.8b), in order. */
   readonly cosmetics: ReadonlyMap<string, Cosmetic>;
+  /** Prices in Solins (lot 6.2). */
+  readonly economy: Economy;
+  /** What the merchant's crate pays for an item; absent for what it never takes. */
+  readonly sellPrice: ReadonlyMap<string, number>;
   /** The common clock (lot 5.7). */
   readonly clock: { readonly dayMs: number };
 }
@@ -345,6 +350,8 @@ export function validateContent(raw: unknown, locale: Readonly<Record<string, st
     for (const value of LOOK_VALUES[family])
       if (!worn.has(`${family}.${value}`)) issues.push(`the wardrobe lacks ${family} ${value}`);
 
+  issues.push(...economyIssues(data, items));
+
   // The collection: each page holds items of the content, and an item lies on one page only.
   const onPage = new Map<string, string>();
   for (const page of data.collections)
@@ -401,6 +408,8 @@ export function validateContent(raw: unknown, locale: Readonly<Record<string, st
             achievements,
             cosmetics,
             clock: data.clock,
+            economy: data.economy,
+            sellPrice: new Map(data.economy.prices.map((p) => [p.item, p.sell])),
           }
         : null,
     issues,
@@ -464,4 +473,65 @@ export function spriteReferences(raw: RawContent): {
     }
   }
   return { frames, animations, plainAnimations, tilesets };
+}
+
+/**
+ * The prices hold together (lot 6.2): every item has a price or is never taken, the counter sells for more
+ * than the crate pays, a craft adds at most `maxCraftMarkup` to what its inputs sell for, and nothing bought
+ * at the counter, crafted or not, sells for as much as it cost: no way to make Solins from nothing.
+ * Growing a bought seed is not such a way: it takes the crop's time and the player's care.
+ */
+function economyIssues(data: RawContent, items: ReadonlyMap<string, unknown>): string[] {
+  const issues: string[] = [];
+  const { prices, unsellable, counter, maxCraftMarkup } = data.economy;
+  const sell = new Map<string, number>();
+  for (const p of prices) {
+    if (sell.has(p.item)) issues.push(`economy: ${p.item} priced twice`);
+    sell.set(p.item, p.sell);
+  }
+  for (const id of unsellable) if (sell.has(id)) issues.push(`economy: ${id} is priced and never taken`);
+  for (const id of [...sell.keys(), ...unsellable, ...counter.map((c) => c.item)])
+    if (!items.has(id)) issues.push(`economy: unknown item ${id}`);
+  for (const id of items.keys())
+    if (!sell.has(id) && !unsellable.includes(id)) issues.push(`economy: ${id} has no price`);
+  const cost = new Map<string, number>();
+  for (const c of counter) {
+    const price = sell.get(c.item);
+    if (price === undefined) issues.push(`economy: the counter sells ${c.item}, which the crate never takes`);
+    else if (c.buy <= price) issues.push(`economy: ${c.item} costs ${c.buy} at the counter and sells for ${price}`);
+    cost.set(c.item, c.buy);
+  }
+  const value = (stacks: readonly { item: string; qty: number }[], of: ReadonlyMap<string, number>) =>
+    stacks.reduce<number | undefined>((sum, s) => {
+      const each = of.get(s.item);
+      return sum === undefined || each === undefined ? undefined : sum + each * s.qty;
+    }, 0);
+  for (const recipe of data.recipes) {
+    const inputs = value(recipe.inputs, sell);
+    const outputs = value(recipe.outputs, sell);
+    if (inputs !== undefined && outputs !== undefined && outputs > inputs * maxCraftMarkup)
+      issues.push(`economy: ${recipe.id} sells for ${outputs}, more than ${maxCraftMarkup} × its inputs (${inputs})`);
+  }
+  // What can be had from the counter, through crafts: its cheapest cost, then never sold for as much.
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const recipe of data.recipes) {
+      const spent = value(recipe.inputs, cost);
+      if (spent === undefined) continue;
+      const made = recipe.outputs.reduce((n, s) => n + s.qty, 0);
+      for (const out of recipe.outputs) {
+        const each = spent / made;
+        if (each < (cost.get(out.item) ?? Infinity)) {
+          cost.set(out.item, each);
+          changed = true;
+        }
+      }
+    }
+  }
+  for (const [item, spent] of cost) {
+    const price = sell.get(item);
+    if (price !== undefined && price >= spent)
+      issues.push(`economy: ${item} costs ${Math.round(spent * 100) / 100} from the counter and sells for ${price}`);
+  }
+  return issues;
 }

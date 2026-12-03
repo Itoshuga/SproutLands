@@ -4,6 +4,7 @@ import collections from '../data/collections.json' with { type: 'json' };
 import achievements from '../data/achievements.json' with { type: 'json' };
 import clock from '../data/clock.json' with { type: 'json' };
 import cosmetics from '../data/cosmetics.json' with { type: 'json' };
+import economy from '../data/economy.json' with { type: 'json' };
 import crops from '../data/crops.json' with { type: 'json' };
 import quests from '../data/quests.json' with { type: 'json' };
 import decor from '../data/decor.json' with { type: 'json' };
@@ -30,6 +31,7 @@ import { type Content, validateContent } from './validate.ts';
 export type {
   Achievement,
   Cosmetic,
+  Economy,
   Quest,
   CollectionPage,
   Crop,
@@ -82,6 +84,7 @@ export const RAW_CONTENT: unknown = {
   achievements,
   cosmetics,
   clock,
+  economy,
 };
 export const LOCALES: Readonly<Record<string, Readonly<Record<string, string>>>> = { fr };
 

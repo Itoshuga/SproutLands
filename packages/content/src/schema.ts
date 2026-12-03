@@ -354,6 +354,18 @@ export const Cosmetic = z.strictObject({
   needs: Needs.optional(),
 });
 
+/**
+ * Prices in Solins (phase 6, lot 6.2, hypotheses for playtests): what the merchant's crate pays for each
+ * item, the items it never takes (the tools, which cannot be had again), what the counter sells, and how
+ * much more a craft may sell for than its inputs. The build refuses any way to make Solins from nothing.
+ */
+export const Economy = z.strictObject({
+  prices: z.array(z.strictObject({ item: ItemId, sell: positiveInt.max(100_000) })),
+  unsellable: z.array(ItemId),
+  counter: z.array(z.strictObject({ item: ItemId, buy: positiveInt.max(100_000) })),
+  maxCraftMarkup: z.number().min(1).max(5),
+});
+
 /** The common clock (lot 5.7, P5-4): real time in a game day, between 6 minutes and 4 hours. */
 export const Clock = z.strictObject({ dayMs: z.number().int().min(360_000).max(14_400_000) });
 
@@ -390,6 +402,8 @@ export const RawContent = z.strictObject({
   cosmetics: z.array(Cosmetic),
   /** The common clock (lot 5.7). */
   clock: Clock,
+  /** Prices in Solins (lot 6.2). */
+  economy: Economy,
 });
 
 export type Item = z.infer<typeof Item>;
@@ -412,3 +426,4 @@ export type CollectionPage = z.infer<typeof CollectionPage>;
 export type Quest = z.infer<typeof Quest>;
 export type Achievement = z.infer<typeof Achievement>;
 export type Cosmetic = z.infer<typeof Cosmetic>;
+export type Economy = z.infer<typeof Economy>;

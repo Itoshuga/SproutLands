@@ -1,0 +1,216 @@
+{
+  "prices": [
+    {
+      "item": "item.carrot.seeds",
+      "sell": 3
+    },
+    {
+      "item": "item.carrot",
+      "sell": 8
+    },
+    {
+      "item": "item.cauliflower.seeds",
+      "sell": 6
+    },
+    {
+      "item": "item.cauliflower",
+      "sell": 18
+    },
+    {
+      "item": "item.wheat.seeds",
+      "sell": 2
+    },
+    {
+      "item": "item.wheat",
+      "sell": 6
+    },
+    {
+      "item": "item.pumpkin.seeds",
+      "sell": 10
+    },
+    {
+      "item": "item.pumpkin",
+      "sell": 30
+    },
+    {
+      "item": "item.log",
+      "sell": 2
+    },
+    {
+      "item": "item.branch",
+      "sell": 1
+    },
+    {
+      "item": "item.stick",
+      "sell": 1
+    },
+    {
+      "item": "item.plank",
+      "sell": 2
+    },
+    {
+      "item": "item.stone",
+      "sell": 1
+    },
+    {
+      "item": "item.flower.yellow",
+      "sell": 3
+    },
+    {
+      "item": "item.flower.pink",
+      "sell": 3
+    },
+    {
+      "item": "item.flower.white",
+      "sell": 3
+    },
+    {
+      "item": "item.flower.blue",
+      "sell": 3
+    },
+    {
+      "item": "item.flower.lavender",
+      "sell": 3
+    },
+    {
+      "item": "item.mushroom.red",
+      "sell": 4
+    },
+    {
+      "item": "item.mushroom.purple",
+      "sell": 4
+    },
+    {
+      "item": "item.apple",
+      "sell": 5
+    },
+    {
+      "item": "item.pear",
+      "sell": 5
+    },
+    {
+      "item": "item.fence",
+      "sell": 3
+    },
+    {
+      "item": "item.path.stone",
+      "sell": 1
+    },
+    {
+      "item": "item.chest",
+      "sell": 22
+    },
+    {
+      "item": "item.house",
+      "sell": 119
+    },
+    {
+      "item": "item.sign",
+      "sell": 7
+    },
+    {
+      "item": "item.bed.green",
+      "sell": 33
+    },
+    {
+      "item": "item.bed.blue",
+      "sell": 40
+    },
+    {
+      "item": "item.bed.pink",
+      "sell": 40
+    },
+    {
+      "item": "item.dresser",
+      "sell": 13
+    },
+    {
+      "item": "item.chair",
+      "sell": 8
+    },
+    {
+      "item": "item.armchair",
+      "sell": 25
+    },
+    {
+      "item": "item.stool",
+      "sell": 5
+    },
+    {
+      "item": "item.table",
+      "sell": 10
+    },
+    {
+      "item": "item.table.side",
+      "sell": 7
+    },
+    {
+      "item": "item.lamp.green",
+      "sell": 12
+    },
+    {
+      "item": "item.lamp.blue",
+      "sell": 15
+    },
+    {
+      "item": "item.lamp.pink",
+      "sell": 15
+    },
+    {
+      "item": "item.rug.green",
+      "sell": 23
+    },
+    {
+      "item": "item.rug.blue",
+      "sell": 27
+    },
+    {
+      "item": "item.rug.pink",
+      "sell": 27
+    },
+    {
+      "item": "item.pot.sunflower",
+      "sell": 5
+    },
+    {
+      "item": "item.pot.leafy",
+      "sell": 4
+    },
+    {
+      "item": "item.pot.flower",
+      "sell": 5
+    },
+    {
+      "item": "item.basket",
+      "sell": 19
+    }
+  ],
+  "unsellable": ["item.hoe", "item.watering-can", "item.axe", "item.pickaxe"],
+  "counter": [
+    {
+      "item": "item.wheat.seeds",
+      "buy": 5
+    },
+    {
+      "item": "item.carrot.seeds",
+      "buy": 8
+    },
+    {
+      "item": "item.cauliflower.seeds",
+      "buy": 15
+    },
+    {
+      "item": "item.pumpkin.seeds",
+      "buy": 25
+    },
+    {
+      "item": "item.log",
+      "buy": 8
+    },
+    {
+      "item": "item.stone",
+      "buy": 4
+    }
+  ],
+  "maxCraftMarkup": 2
+}
