@@ -70,7 +70,7 @@ const island = createIslandDocument(TEMPLATE, '0.7.0', () => `t${++n}`);
 const character = (...stacks: [number, Slot][]): CharacterDocument => {
   const slots = emptySlots();
   for (const [i, stack] of stacks) slots[i] = stack;
-  return { v: 2, slots, recent: [] };
+  return { v: 3, slots, recent: [], progress: { xp: {}, found: [] } };
 };
 // Feet on (5, 6): every tile around is within reach.
 const body = { x: (5 * 16 + 8) * 16, y: (6 * 16 + 14) * 16, facing: 'down' } as const;
@@ -142,7 +142,9 @@ describe('taking objects back', () => {
     expect(use(builder, 4, 7, 3, { island: filled }).outcome).toBe('not-empty');
     const full: Slot[] = Array.from({ length: INVENTORY_SLOTS }, () => ({ item: 'item.stone', qty: 99 }));
     full[3] = { item: 'item.axe', qty: 1 };
-    expect(use({ v: 2, slots: full, recent: [] }, 4, 7, 3, { island: withChest }).outcome).toBe('inventory-full');
+    expect(
+      use({ v: 3, slots: full, recent: [], progress: { xp: {}, found: [] } }, 4, 7, 3, { island: withChest }).outcome,
+    ).toBe('inventory-full');
   });
 });
 
@@ -170,7 +172,13 @@ describe('chests', () => {
     expect(taken).toMatchObject({ outcome: 'moved', transfers: [{ item: 'item.fence', qty: -3 }] });
     expect(taken.slots?.[0]).toEqual({ item: 'item.fence', qty: 3 });
     expect(chestOf(after(taken), chestId)?.slots[0]).toEqual({ item: 'item.fence', qty: 2 });
-    const back = move({ v: 2, slots: taken.slots ?? [], recent: [] }, 0, INVENTORY_SLOTS + 1, 3, after(taken));
+    const back = move(
+      { v: 3, slots: taken.slots ?? [], recent: [], progress: { xp: {}, found: [] } },
+      0,
+      INVENTORY_SLOTS + 1,
+      3,
+      after(taken),
+    );
     expect(back).toMatchObject({ outcome: 'moved', transfers: [{ item: 'item.fence', qty: 3 }] });
     expect(chestOf(after(back), chestId)?.slots.slice(0, 2)).toEqual([
       { item: 'item.fence', qty: 2 },

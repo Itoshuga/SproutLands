@@ -393,7 +393,12 @@ export class ActionController {
     if (!body || now - this.#lastActionAt < HAND_COOLDOWN_MS) return;
     const request: CraftRequest = { id: crypto.randomUUID(), station, recipe };
     const predicted = craft(
-      { island: this.#island, character: { v: 2, slots: this.#slots, recent: [] }, body, catalog: this.#catalog },
+      {
+        island: this.#island,
+        character: { v: 3, slots: this.#slots, recent: [], progress: { xp: {}, found: [] } },
+        body,
+        catalog: this.#catalog,
+      },
       request,
     );
     if (predicted.outcome !== 'crafted' || !predicted.slots) {
@@ -451,7 +456,12 @@ export class ActionController {
       objects: this.#island.objects.map((o) => (o.id === chest.id ? { ...o, slots: shown } : o)),
     };
     const predicted = moveWithChest(
-      { island, character: { v: 2, slots: this.#slots, recent: [] }, body, catalog: this.#catalog },
+      {
+        island,
+        character: { v: 3, slots: this.#slots, recent: [], progress: { xp: {}, found: [] } },
+        body,
+        catalog: this.#catalog,
+      },
       request,
     );
     if (predicted.outcome !== 'moved' || !predicted.slots || !predicted.island) {
@@ -489,7 +499,7 @@ export class ActionController {
     const predicted = useOnTile(
       {
         island: this.#island,
-        character: { v: 2, slots: this.#slots, recent: [] },
+        character: { v: 3, slots: this.#slots, recent: [], progress: { xp: {}, found: [] } },
         body,
         catalog: this.#catalog,
         now: Date.now(),
@@ -785,7 +795,7 @@ export class ActionController {
     return build(
       {
         island: this.#island,
-        character: { v: 2, slots: this.#slots, recent: [] },
+        character: { v: 3, slots: this.#slots, recent: [], progress: { xp: {}, found: [] } },
         body,
         catalog: this.#catalog,
         newId: () => crypto.randomUUID(),

@@ -85,7 +85,7 @@ const NOW = 1_800_000_000_000;
 const character = (): CharacterDocument => {
   const slots: Slot[] = emptySlots();
   slots[0] = { item: 'item.axe', qty: 1 };
-  return { v: 2, slots, recent: [] };
+  return { v: 3, slots, recent: [], progress: { xp: {}, found: [] } };
 };
 const feet = (x: number, y: number) => ({ x: x * SUBPIXELS, y: y * SUBPIXELS, facing: 'down' as const });
 const context = (overrides: Partial<UseContext> = {}): UseContext => ({

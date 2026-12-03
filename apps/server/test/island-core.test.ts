@@ -262,8 +262,8 @@ describe.skipIf(!DATABASE_URL)('island room core on PostgreSQL', () => {
     };
     const resourceAtTile = (core: IslandCore, def: string) => core.document.resources.find((r) => r.def === def);
     let seq = 0;
-    const request = (x: number, y: number, slot = 0) => ({
-      id: `request-${++seq}-${randomUUID().slice(0, 8)}`,
+    const request = (x: number, y: number, slot = 0, id?: string) => ({
+      id: id ?? `request-${++seq}-${randomUUID().slice(0, 8)}`,
       x,
       y,
       slot,
@@ -281,7 +281,7 @@ describe.skipIf(!DATABASE_URL)('island room core on PostgreSQL', () => {
       ).toEqual(content.starterKit.map((s) => s.item));
       await core.close();
       const saved = await loadInventory(db, zoe.characterId);
-      expect(saved['v']).toBe(2);
+      expect(saved['v']).toBe(3);
       expect(migrateCharacterDocument(saved, [], () => 99).document.slots).toHaveLength(32);
     });
 
@@ -338,7 +338,14 @@ describe.skipIf(!DATABASE_URL)('island room core on PostgreSQL', () => {
       const slots: Slot[] = Array.from({ length: INVENTORY_SLOTS }, (_, i) => stacks[i] ?? null);
       await db
         .updateTable('character_state')
-        .set({ inventory: JSON.stringify({ v: CHARACTER_DOCUMENT_VERSION, slots, recent: [] }) })
+        .set({
+          inventory: JSON.stringify({
+            v: CHARACTER_DOCUMENT_VERSION,
+            slots,
+            recent: [],
+            progress: { xp: {}, found: [] },
+          }),
+        })
         .where('character_id', '=', characterId)
         .execute();
     };
@@ -676,6 +683,43 @@ describe.skipIf(!DATABASE_URL)('island room core on PostgreSQL', () => {
       standOn(core, zoe.characterId, 8, 7);
       expect(core.regrow()).toEqual([oak?.id]);
       expect(core.document.resources.find((r) => r.id === oak?.id)).toEqual(oak);
+      await core.close();
+    });
+
+    it('gives experience for what the server applied, once despite a request sent again, saved (lot 5.1)', async () => {
+      const zoe = await newPlayer('Zoé');
+      let now = T0;
+      let core = await IslandCore.open(db, zoe.islandId, { ...options('room'), clock: () => now, random: () => 0 });
+      await core.join(zoe.characterId, 'Zoé');
+      const rule = core.catalog.harvest('resource.tree.oak');
+      const foraging = content.skills.get('skill.foraging');
+      const xpFor = (on: string) => foraging?.sources.find((s) => s.on === on && s.of === 'resource.tree.*')?.xp ?? 0;
+      standOn(core, zoe.characterId, 8, 6);
+      const axe = (core.slotsOf(zoe.characterId) ?? []).findIndex((s) => s?.item === 'item.axe');
+      const reports = [];
+      for (let hit = 0; hit < (rule?.hits ?? 0); hit++) {
+        now += 1_000;
+        reports.push(core.act(zoe.characterId, request(7, 5, axe, `request-oak-${hit}`)));
+      }
+      const expected = xpFor('hit') * ((rule?.hits ?? 1) - 1) + xpFor('gathered');
+      expect(reports.at(-1)?.progressed).toEqual([
+        expect.objectContaining({ skill: 'skill.foraging', xp: xpFor('gathered') }),
+      ]);
+      // The last hit sent again: recorded, nothing more is earned.
+      const again = core.act(zoe.characterId, request(7, 5, axe, `request-oak-${(rule?.hits ?? 1) - 1}`));
+      expect(again).toMatchObject({ replayed: true });
+      expect(again.progressed).toBeUndefined();
+      expect(core.progressOf(zoe.characterId)?.xp).toEqual({ 'skill.foraging': expected });
+      // The logs picked up are found: a first time, never twice.
+      now += 2_000;
+      pickUpAll(core, zoe.characterId, now);
+      expect(core.progressOf(zoe.characterId)?.found).toContain('item.log');
+      await core.close();
+
+      core = await IslandCore.open(db, zoe.islandId, { ...options('room-2'), clock: () => now });
+      await core.join(zoe.characterId, 'Zoé');
+      expect(core.progressOf(zoe.characterId)?.xp).toEqual({ 'skill.foraging': expected });
+      expect(core.progressOf(zoe.characterId)?.found.filter((f) => f === 'item.log')).toHaveLength(1);
       await core.close();
     });
 

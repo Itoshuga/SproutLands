@@ -39,6 +39,7 @@ import {
   MOVE_MESSAGE,
   type MoveItemsRequest,
   type MoveMessage,
+  type Progress,
   type Slot,
   USE_MESSAGE,
   RESULT_MESSAGE,
@@ -90,7 +91,8 @@ export interface IslandSessionEvents {
   /** The player's role and permissions here, on arrival and when they change (lot 3.7). */
   onRole(message: RoleMessage): void;
   /** The player's own slots, after joining and after each change. */
-  onInventory(slots: readonly Slot[]): void;
+  /** The character's bag, and their progression (phase 5: shown by the screens of lots 5.2 and 5.3). */
+  onInventory(slots: readonly Slot[], progress: Progress): void;
   /** The answer to a use request. */
   onUseResult(result: ResultMessage): void;
   /** The connection dropped: a reconnection is under way. */
@@ -334,7 +336,7 @@ export async function joinIsland(
       },
     );
     current.onMessage(INVENTORY_MESSAGE, (message: InventoryMessage) =>
-      receive(() => events.onInventory(message.slots)),
+      receive(() => events.onInventory(message.slots, message.progress)),
     );
     current.onMessage(RESULT_MESSAGE, (message: ResultMessage) => receive(() => events.onUseResult(message)));
     current.onMessage(ISLAND_SHAPE_MESSAGE, (message: IslandShapeMessage) => receive(() => events.onShape(message)));

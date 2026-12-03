@@ -91,7 +91,7 @@ const character = (): CharacterDocument => {
   slots[1] = { item: 'item.table', qty: 2 };
   slots[2] = { item: 'item.axe', qty: 1 };
   slots[3] = { item: 'item.hoe', qty: 1 };
-  return { v: 2, slots, recent: [] };
+  return { v: 3, slots, recent: [], progress: { xp: {}, found: [] } };
 };
 /** Feet in the middle of a tile's bottom, in sixteenths. */
 const feetOn = (x: number, y: number) =>

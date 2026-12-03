@@ -193,7 +193,14 @@ describe.skipIf(!DATABASE_URL)('validation of phase 4, with game server processe
   const giveBag = async (player: Player, slots: readonly Slot[]): Promise<void> => {
     await db
       .updateTable('character_state')
-      .set({ inventory: JSON.stringify({ v: CHARACTER_DOCUMENT_VERSION, slots, recent: [] }) })
+      .set({
+        inventory: JSON.stringify({
+          v: CHARACTER_DOCUMENT_VERSION,
+          slots,
+          recent: [],
+          progress: { xp: {}, found: [] },
+        }),
+      })
       .where('character_id', '=', player.characterId)
       .execute();
   };

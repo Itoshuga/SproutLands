@@ -263,7 +263,14 @@ describe.skipIf(!DATABASE_URL)('game server on PostgreSQL', () => {
     );
     await db
       .updateTable('character_state')
-      .set({ inventory: JSON.stringify({ v: CHARACTER_DOCUMENT_VERSION, slots, recent: [] }) })
+      .set({
+        inventory: JSON.stringify({
+          v: CHARACTER_DOCUMENT_VERSION,
+          slots,
+          recent: [],
+          progress: { xp: {}, found: [] },
+        }),
+      })
       .where('character_id', '=', characterId)
       .execute();
     const client = new Client(endpoint);
@@ -295,7 +302,14 @@ describe.skipIf(!DATABASE_URL)('game server on PostgreSQL', () => {
     const slots = Array.from({ length: INVENTORY_SLOTS }, (_, i) => (i === 0 ? { item: 'item.axe', qty: 1 } : null));
     await db
       .updateTable('character_state')
-      .set({ inventory: JSON.stringify({ v: CHARACTER_DOCUMENT_VERSION, slots, recent: [] }) })
+      .set({
+        inventory: JSON.stringify({
+          v: CHARACTER_DOCUMENT_VERSION,
+          slots,
+          recent: [],
+          progress: { xp: {}, found: [] },
+        }),
+      })
       .where('character_id', '=', characterId)
       .execute();
     const client = new Client(endpoint);
@@ -383,7 +397,14 @@ describe.skipIf(!DATABASE_URL)('game server on PostgreSQL', () => {
     );
     await db
       .updateTable('character_state')
-      .set({ inventory: JSON.stringify({ v: CHARACTER_DOCUMENT_VERSION, slots, recent: [] }) })
+      .set({
+        inventory: JSON.stringify({
+          v: CHARACTER_DOCUMENT_VERSION,
+          slots,
+          recent: [],
+          progress: { xp: {}, found: [] },
+        }),
+      })
       .where('character_id', '=', characterId)
       .execute();
     const client = new Client(endpoint);
@@ -422,7 +443,14 @@ describe.skipIf(!DATABASE_URL)('game server on PostgreSQL', () => {
     const slots = Array.from({ length: INVENTORY_SLOTS }, (_, i) => (i === 12 ? { item: 'item.chest', qty: 1 } : null));
     await db
       .updateTable('character_state')
-      .set({ inventory: JSON.stringify({ v: CHARACTER_DOCUMENT_VERSION, slots, recent: [] }) })
+      .set({
+        inventory: JSON.stringify({
+          v: CHARACTER_DOCUMENT_VERSION,
+          slots,
+          recent: [],
+          progress: { xp: {}, found: [] },
+        }),
+      })
       .where('character_id', '=', characterId)
       .execute();
     const client = new Client(endpoint);
@@ -479,7 +507,14 @@ describe.skipIf(!DATABASE_URL)('game server on PostgreSQL', () => {
     );
     await db
       .updateTable('character_state')
-      .set({ inventory: JSON.stringify({ v: CHARACTER_DOCUMENT_VERSION, slots, recent: [] }) })
+      .set({
+        inventory: JSON.stringify({
+          v: CHARACTER_DOCUMENT_VERSION,
+          slots,
+          recent: [],
+          progress: { xp: {}, found: [] },
+        }),
+      })
       .where('character_id', '=', characterId)
       .execute();
     const owner = await enter(eve);

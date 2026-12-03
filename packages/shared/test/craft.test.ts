@@ -77,7 +77,7 @@ const bench = island.objects[0];
 const character = (...stacks: [number, Slot][]): CharacterDocument => {
   const slots = emptySlots();
   for (const [i, stack] of stacks) slots[i] = stack;
-  return { v: 2, slots, recent: [] };
+  return { v: 3, slots, recent: [], progress: { xp: {}, found: [] } };
 };
 // Standing on (4, 5), just above the workbench's right tile (4, 6).
 const near = { x: (4 * 16 + 8) * 16, y: (5 * 16 + 14) * 16, facing: 'down' } as const;
@@ -115,12 +115,14 @@ describe('craft', () => {
     const full: Slot[] = Array.from({ length: INVENTORY_SLOTS }, () => ({ item: 'item.log', qty: 99 }));
     full[0] = { item: 'item.plank', qty: 8 };
     full[1] = { item: 'item.stone', qty: 1 };
-    const fits = make({ v: 2, slots: full, recent: [] }, 'recipe.chest');
+    const fits = make({ v: 3, slots: full, recent: [], progress: { xp: {}, found: [] } }, 'recipe.chest');
     expect(fits.outcome).toBe('crafted');
     expect(countItem(fits.slots ?? [], 'item.chest')).toBe(1);
     // A log taken from a full stack frees no slot: two planks have nowhere to go, nothing changes.
     const tight: Slot[] = Array.from({ length: INVENTORY_SLOTS }, () => ({ item: 'item.log', qty: 99 }));
-    expect(make({ v: 2, slots: tight, recent: [] }, 'recipe.planks')).toEqual({ outcome: 'inventory-full' });
+    expect(make({ v: 3, slots: tight, recent: [], progress: { xp: {}, found: [] } }, 'recipe.planks')).toEqual({
+      outcome: 'inventory-full',
+    });
   });
 });
 

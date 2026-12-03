@@ -93,7 +93,12 @@ const TEMPLATE: ModuleTemplate = {
 let n = 0;
 const island: IslandDocument = createIslandDocument(TEMPLATE, '0.3.0', () => `r${++n}`);
 const [flower, pebble, tree, farFlower] = island.resources;
-const character = (slots: Slot[] = emptySlots()): CharacterDocument => ({ v: 2, slots, recent: [] });
+const character = (slots: Slot[] = emptySlots()): CharacterDocument => ({
+  v: 3,
+  slots,
+  recent: [],
+  progress: { xp: {}, found: [] },
+});
 const withAxe = (): Slot[] => {
   const slots = emptySlots();
   slots[2] = { item: 'item.axe', qty: 1 };

@@ -87,7 +87,7 @@ const withTool = (item: string): Slot[] => {
   slots[0] = { item, qty: 1 };
   return slots;
 };
-const character = (slots: Slot[]): CharacterDocument => ({ v: 2, slots, recent: [] });
+const character = (slots: Slot[]): CharacterDocument => ({ v: 3, slots, recent: [], progress: { xp: {}, found: [] } });
 /** Feet at a source pixel position. */
 const feet = (x: number, y: number) => ({ x: x * SUBPIXELS, y: y * SUBPIXELS, facing: 'down' as const });
 const context = (overrides: Partial<UseContext> = {}): UseContext => ({

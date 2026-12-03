@@ -52,7 +52,13 @@ import {
   collisionsOf,
   chestOf,
   type ChestMoveRequest,
+  awardProgress,
+  PROGRESS_KINDS,
   can,
+  discover,
+  type ProgressEvent,
+  type SkillChange,
+  type SkillRule,
   collides,
   type CollisionMap,
   permissionFor,
@@ -123,6 +129,9 @@ const ALL_PERMISSIONS = ROLE_PERMISSIONS.owner;
 /** What became of a use request, for the acting client. */
 export type ActionOutcome = ResultMessage['outcome'];
 
+/** What a use may earn experience for (phase 5): what changed something. */
+const PROGRESS_OUTCOMES: ReadonlySet<string> = new Set(PROGRESS_KINDS);
+
 export interface ActionReport {
   readonly outcome: ActionOutcome;
   readonly replayed: boolean;
@@ -137,6 +146,9 @@ export interface ActionReport {
   readonly dropped?: readonly GroundDrop[];
   readonly springs?: Readonly<Record<string, DropSpring>>;
   readonly fell?: -1 | 1;
+  /** Experience the action gave (phase 5), and items the character held for the first time. */
+  readonly progressed?: readonly SkillChange[];
+  readonly found?: readonly string[];
 }
 
 export interface PresentPlayer {
@@ -179,6 +191,7 @@ export class IslandCore {
   readonly epoch: number;
   readonly players = new Map<string, PresentPlayer>();
   readonly catalog: GameCatalog;
+  readonly #skills: readonly SkillRule[];
   #document: IslandDocument;
   #collisions: CollisionMap;
   readonly #clock: () => number;
@@ -217,6 +230,7 @@ export class IslandCore {
     this.#document = document;
     this.#stateVersion = stateVersion;
     this.catalog = gameCatalog(options.content);
+    this.#skills = [...options.content.skills.values()];
     this.#collisions = collisionsOf(document, this.catalog);
     this.#clock = options.clock ?? Date.now;
     this.#nextRestorePointAt = this.#clock() + (options.restorePointMs ?? RESTORE_POINT_MS);
@@ -454,10 +468,14 @@ export class IslandCore {
       slots: result.slots ?? session.character.slots,
       recent: remember(session.character.recent, request.id, outcome),
     };
+    // Its experience, in the same step as the request it is recorded with: never twice (phase 5).
+    const earns = PROGRESS_OUTCOMES.has(outcome) ? [{ on: outcome as ProgressEvent['on'], of: result.of }] : [];
+    const progress = this.#progress(session, earns, result.gained);
     session.dirty = true;
     return {
       outcome,
       replayed: false,
+      ...progress,
       inventoryChanged: result.slots !== undefined,
       ...(result.island && result.target ? { changed: result.target } : {}),
       ...(result.gained ? { gained: result.gained } : {}),
@@ -492,9 +510,38 @@ export class IslandCore {
       const session = this.#sessions.get(id);
       if (!session) continue;
       session.character = { ...session.character, slots };
+      const items = result.pickups.filter((p) => p.by === id).map((p) => ({ item: p.item, qty: p.qty }));
+      this.#progress(session, [], items);
       session.dirty = true;
     }
     return result.pickups;
+  }
+
+  /**
+   * A character's progression after what the server applied for them (phase 5): experience from its events,
+   * the items they now hold for the first time. Saved with their bag and their requests.
+   */
+  #progress(
+    session: Session,
+    events: readonly ProgressEvent[],
+    gained: readonly Stack[] | undefined,
+  ): { progressed?: SkillChange[]; found?: string[] } {
+    const awarded = awardProgress(session.character.progress, events, this.#skills);
+    const discovered = discover(
+      awarded.progress,
+      (gained ?? []).map((s) => s.item),
+    );
+    if (discovered.progress !== session.character.progress)
+      session.character = { ...session.character, progress: discovered.progress };
+    return {
+      ...(awarded.changes.length > 0 ? { progressed: awarded.changes } : {}),
+      ...(discovered.found.length > 0 ? { found: discovered.found } : {}),
+    };
+  }
+
+  /** The progression of a present character, as saved (phase 5). */
+  progressOf(characterId: string): CharacterDocument['progress'] | undefined {
+    return this.#sessions.get(characterId)?.character.progress;
   }
 
   /** A character's feet on a tile: a blocking object is never set down there (it would trap them). */
@@ -590,10 +637,15 @@ export class IslandCore {
       slots: result.slots ?? session.character.slots,
       recent: remember(session.character.recent, request.id, result.outcome),
     };
+    const progress =
+      result.outcome === 'crafted'
+        ? this.#progress(session, [{ on: 'crafted', of: request.recipe }], result.gained)
+        : {};
     session.dirty = true;
     return {
       outcome: result.outcome,
       replayed: false,
+      ...progress,
       inventoryChanged: result.slots !== undefined,
       ...(result.gained ? { gained: result.gained } : {}),
       ...(result.spent ? { spent: result.spent } : {}),

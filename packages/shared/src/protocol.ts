@@ -3,6 +3,7 @@
 
 import { INVENTORY_SLOTS, type Slot } from './inventory.ts';
 import type { MoveInput } from './movement.ts';
+import type { Progress } from './progress.ts';
 import type { ChestMoveRequest, ChestOutcome } from './rules/chest.ts';
 import type { IslandRole } from './permissions.ts';
 import type { CraftOutcome, CraftRequest } from './rules/craft.ts';
@@ -94,6 +95,8 @@ export interface MoveItemsRequest {
 export const INVENTORY_MESSAGE = 'inventory';
 export interface InventoryMessage {
   readonly slots: readonly Slot[];
+  /** The character's progression (phase 5): experience by skill, things found. */
+  readonly progress: Progress;
 }
 
 const REQUEST_ID = /^[A-Za-z0-9-]{8,64}$/;

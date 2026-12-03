@@ -479,7 +479,8 @@ export function islandRoomClass(deps: IslandRoomDependencies, registry: RoomRegi
         if (actor && actorView) mirror(actorView, actor); // everyone sees the character act
         const result: ResultMessage = { id: request.id, outcome: report.outcome, replayed: report.replayed };
         client.send(RESULT_MESSAGE, result);
-        if (report.inventoryChanged) this.#sendInventory(client, core, auth.characterId);
+        if (report.inventoryChanged || report.progressed || report.found)
+          this.#sendInventory(client, core, auth.characterId);
       });
       this.onMessage(CRAFT_MESSAGE, (client: Client, raw: unknown) => {
         const auth = client.auth as SeatAuth | undefined;
@@ -492,7 +493,8 @@ export function islandRoomClass(deps: IslandRoomDependencies, registry: RoomRegi
         if (report.outcome === 'too-fast') deps.metrics.rejectedMessages.inc();
         const result: ResultMessage = { id: request.id, outcome: report.outcome, replayed: report.replayed };
         client.send(RESULT_MESSAGE, result);
-        if (report.inventoryChanged) this.#sendInventory(client, core, auth.characterId);
+        if (report.inventoryChanged || report.progressed || report.found)
+          this.#sendInventory(client, core, auth.characterId);
       });
       // Build mode (lot 4.4): placed, moved or taken back objects are shown to everyone with the state.
       this.onMessage(BUILD_MESSAGE, (client: Client, raw: unknown) => {
@@ -507,7 +509,8 @@ export function islandRoomClass(deps: IslandRoomDependencies, registry: RoomRegi
         if (!report.replayed && ['placed', 'moved', 'removed'].includes(report.outcome)) syncObjects();
         const result: ResultMessage = { id: request.id, outcome: report.outcome, replayed: report.replayed };
         client.send(RESULT_MESSAGE, result);
-        if (report.inventoryChanged) this.#sendInventory(client, core, auth.characterId);
+        if (report.inventoryChanged || report.progressed || report.found)
+          this.#sendInventory(client, core, auth.characterId);
       });
       // Extensions (phase 4): applied at once, shown to everyone, saved at once (level A), then answered.
       this.onMessage(EXTEND_MESSAGE, (client: Client, raw: unknown) => {
@@ -522,7 +525,8 @@ export function islandRoomClass(deps: IslandRoomDependencies, registry: RoomRegi
         const answer = (): void => {
           const result: ResultMessage = { id: request.id, outcome: report.outcome, replayed: report.replayed };
           client.send(RESULT_MESSAGE, result);
-          if (report.inventoryChanged) this.#sendInventory(client, core, auth.characterId);
+          if (report.inventoryChanged || report.progressed || report.found)
+            this.#sendInventory(client, core, auth.characterId);
         };
         if (report.outcome !== 'extended' || report.replayed) return answer();
         const shape: IslandShapeMessage = { modules: core.document.modules, decor: core.document.decor };
@@ -569,7 +573,8 @@ export function islandRoomClass(deps: IslandRoomDependencies, registry: RoomRegi
         if (report.outcome === 'too-fast') deps.metrics.rejectedMessages.inc();
         const result: ResultMessage = { id: request.id, outcome: report.outcome, replayed: report.replayed };
         client.send(RESULT_MESSAGE, result);
-        if (report.inventoryChanged) this.#sendInventory(client, core, auth.characterId);
+        if (report.inventoryChanged || report.progressed || report.found)
+          this.#sendInventory(client, core, auth.characterId);
         // Everyone who has it open sees what it holds now (the mover too, even when refused: the truth).
         if (report.changed || report.outcome !== 'moved') sendContents(request.chest);
       });
@@ -744,7 +749,8 @@ export function islandRoomClass(deps: IslandRoomDependencies, registry: RoomRegi
     /** A character's own inventory, to that character's client only. */
     #sendInventory(client: Client, core: IslandCore, characterId: string): void {
       const slots = core.slotsOf(characterId);
-      if (slots) client.send(INVENTORY_MESSAGE, { slots } satisfies InventoryMessage);
+      const progress = core.progressOf(characterId);
+      if (slots && progress) client.send(INVENTORY_MESSAGE, { slots, progress } satisfies InventoryMessage);
     }
 
     async #save(): Promise<void> {

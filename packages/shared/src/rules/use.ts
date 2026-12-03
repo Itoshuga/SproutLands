@@ -163,6 +163,8 @@ export interface UseResult {
   readonly slots?: readonly Slot[];
   /** The resource acted on. */
   readonly target?: string;
+  /** What it is in the content (a resource, a crop): what a skill's experience is keyed on (phase 5). */
+  readonly of?: string;
   /** What the character received. */
   readonly gained?: readonly Stack[];
   /** What fell to the ground (lot 4.9). */
@@ -261,6 +263,7 @@ export function useOnTile(context: UseContext, request: UseRequest): UseResult {
       outcome: 'hit',
       action,
       target: target.id,
+      of: target.def,
       island: replaceResource(withFruit, target, { ...rest, hits, ...fruiting }),
       ...(fruitLaid ? { dropped: fruitLaid.changed, springs: fruitSprings(fruitLaid.changed) } : {}),
     };
@@ -300,6 +303,7 @@ export function useOnTile(context: UseContext, request: UseRequest): UseResult {
       outcome: 'gathered',
       action,
       target: target.id,
+      of: target.def,
       dropped,
       springs,
       ...(fell ? { fell } : {}),
@@ -318,6 +322,7 @@ export function useOnTile(context: UseContext, request: UseRequest): UseResult {
     outcome: 'gathered',
     action,
     target: target.id,
+    of: target.def,
     gained,
     slots,
     island: replaceResource(island, target, regrown),
@@ -346,6 +351,7 @@ function useOnGround(context: UseContext, request: UseRequest): UseResult {
         outcome: 'gathered',
         action: 'pick',
         target: crop.id,
+        of: crop.def,
         gained: [{ item: rule.produce.item, qty }],
         slots,
         island: { ...island, crops: island.crops.filter((c) => c.id !== crop.id) },
@@ -363,6 +369,7 @@ function useOnGround(context: UseContext, request: UseRequest): UseResult {
         outcome: 'planted',
         action: 'pick',
         target: sown.id,
+        of: def,
         slots,
         island: { ...island, crops: [...island.crops, sown] },
       };

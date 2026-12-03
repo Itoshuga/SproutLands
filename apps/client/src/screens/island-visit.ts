@@ -9,6 +9,7 @@ import {
   type IslandDocument,
   type IslandShapeMessage,
   type RoleMessage,
+  type Progress,
   type Slot,
   type UseRequest,
 } from '@cozy/shared';
@@ -96,6 +97,7 @@ export async function enterIsland(
       drops?: readonly ShownDrop[];
       shape?: IslandShapeMessage;
       slots?: readonly Slot[];
+      progress?: Progress;
     };
     leave: () => Promise<void>;
     use: (request: UseRequest) => void;
@@ -159,8 +161,8 @@ export async function enterIsland(
     onPicked(message) {
       visit.actions?.picked(message);
     },
-    onInventory(slots) {
-      visit.latest = { ...visit.latest, slots };
+    onInventory(slots, progress) {
+      visit.latest = { ...visit.latest, slots, progress };
       visit.actions?.setSlots(slots);
       visit.planner?.refreshInventory();
     },

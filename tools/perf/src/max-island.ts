@@ -182,12 +182,18 @@ export function maxIslandDocument(seed = 1): Record<string, unknown> {
 export function fullInventory(seed: number): Record<string, unknown> {
   const next = random(seed);
   return {
-    v: 2,
+    v: 3,
     slots: Array.from({ length: INVENTORY_SLOTS }, (_, i) => ({
       item: `item.slot${i}`,
       qty: 1 + Math.floor(next() * 99),
     })),
     recent: Array.from({ length: RECENT_REQUESTS }, () => ({ id: id(next).slice(0, 36), outcome: 'gathered' })),
+
+    // Experience in a handful of skills, and every item of the content found (phase 5).
+    progress: {
+      xp: Object.fromEntries(['farming', 'foraging', 'mining', 'crafting'].map((s) => [`skill.${s}`, 99_999])),
+      found: Array.from({ length: 120 }, (_, i) => `item.found${i}`),
+    },
   };
 }
 

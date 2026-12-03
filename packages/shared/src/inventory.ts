@@ -6,6 +6,8 @@
 // for the character with their outcome: a request sent again (a reconnection, a retry) finds its outcome
 // there instead of being applied twice, even after a server restart, since both are saved together.
 
+import { discover, emptyProgress, type Progress, validateProgress } from './progress.ts';
+
 export const HOTBAR_SLOTS = 8;
 export const BAG_SLOTS = 24;
 export const INVENTORY_SLOTS = HOTBAR_SLOTS + BAG_SLOTS;
@@ -25,13 +27,15 @@ export interface RecentRequest {
   readonly outcome: string;
 }
 
-export const CHARACTER_DOCUMENT_VERSION = 2;
+export const CHARACTER_DOCUMENT_VERSION = 3;
 
 export interface CharacterDocument {
   readonly v: typeof CHARACTER_DOCUMENT_VERSION;
   /** Exactly INVENTORY_SLOTS entries: the toolbar first, then the bag. */
   readonly slots: readonly Slot[];
   readonly recent: readonly RecentRequest[];
+  /** Experience and what the character has found (version 3, phase 5): saved with the requests that gave it. */
+  readonly progress: Progress;
 }
 
 export const emptySlots = (): Slot[] => Array.from({ length: INVENTORY_SLOTS }, () => null);
@@ -153,13 +157,16 @@ export function validateCharacterDocument(doc: CharacterDocument, stackSize: Sta
       problems.push(`slot ${i}: invalid quantity ${slot.qty} of ${slot.item}`);
   });
   if (!Array.isArray(doc.recent) || doc.recent.length > RECENT_REQUESTS) problems.push('invalid recent requests');
+  problems.push(...validateProgress(doc.progress));
   return problems;
 }
 
 /**
- * Brings a stored character document up to date. Version 1 (before lot 3.1) was an item → quantity
- * record, never filled by gameplay: its items are kept, and an empty one receives the starting kit, so
- * every character, old or new, starts with its tools the first time it enters an island.
+ * Brings a stored character document up to date, through pure steps. Version 1 (before lot 3.1) was an
+ * item → quantity record, never filled by gameplay: its items are kept, and an empty one receives the
+ * starting kit, so every character, old or new, starts with its tools the first time it enters an island.
+ * Version 2 had no progression (phase 5): it starts with none, having found what it holds; what it did
+ * before is not made up.
  */
 export function migrateCharacterDocument(
   stored: unknown,
@@ -167,7 +174,9 @@ export function migrateCharacterDocument(
   stackSize: StackSize,
 ): { document: CharacterDocument; from: number } {
   const raw = (stored ?? {}) as Record<string, unknown>;
-  if (raw['v'] === CHARACTER_DOCUMENT_VERSION) return { document: raw as unknown as CharacterDocument, from: 2 };
+  if (raw['v'] === CHARACTER_DOCUMENT_VERSION) return { document: raw as unknown as CharacterDocument, from: 3 };
+  if (raw['v'] === 2)
+    return { document: withProgress(raw as unknown as Omit<CharacterDocument, 'v' | 'progress'>), from: 2 };
   if (raw['v'] !== undefined) throw new Error(`unknown character document version ${JSON.stringify(raw['v'])}`);
   const legacy = Object.entries(raw).filter(([, qty]) => typeof qty === 'number' && qty > 0) as [string, number][];
   let slots = emptySlots();
@@ -175,5 +184,16 @@ export function migrateCharacterDocument(
     const result = addItem(slots, item, qty, stackSize(item) ?? 99);
     slots = result.slots;
   }
-  return { document: { v: CHARACTER_DOCUMENT_VERSION, slots, recent: [] }, from: 1 };
+  return { document: withProgress({ slots, recent: [] }), from: 1 };
+}
+
+/** Version 3 from what came before: no experience yet, and what it holds found. */
+function withProgress(doc: Omit<CharacterDocument, 'v' | 'progress'>): CharacterDocument {
+  const held = doc.slots.flatMap((slot) => (slot ? [slot.item] : []));
+  return {
+    v: CHARACTER_DOCUMENT_VERSION,
+    slots: doc.slots,
+    recent: doc.recent,
+    progress: discover(emptyProgress(), held).progress,
+  };
 }

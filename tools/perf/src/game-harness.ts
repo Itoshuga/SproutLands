@@ -86,7 +86,14 @@ export async function startHarness(options: {
   const setBag = async (characterId: string, slots: readonly Slot[]): Promise<void> => {
     await db
       .updateTable('character_state')
-      .set({ inventory: JSON.stringify({ v: CHARACTER_DOCUMENT_VERSION, slots, recent: [] }) })
+      .set({
+        inventory: JSON.stringify({
+          v: CHARACTER_DOCUMENT_VERSION,
+          slots,
+          recent: [],
+          progress: { xp: {}, found: [] },
+        }),
+      })
       .where('character_id', '=', characterId)
       .execute();
   };

@@ -141,7 +141,7 @@ describe('character document', () => {
 
   it('leaves a current document as it is, and refuses an unknown version', () => {
     const current = migrateCharacterDocument({}, kit, size).document;
-    expect(migrateCharacterDocument(current, kit, size)).toEqual({ document: current, from: 2 });
+    expect(migrateCharacterDocument(current, kit, size)).toEqual({ document: current, from: 3 });
     expect(() => migrateCharacterDocument({ v: 9 }, kit, size)).toThrow(/unknown character document version/);
   });
 
@@ -149,7 +149,7 @@ describe('character document', () => {
     const slots = emptySlots();
     slots[0] = { item: 'item.hoe', qty: 2 };
     slots[1] = { item: 'item.unknown', qty: 1 };
-    expect(validateCharacterDocument({ v: 2, slots, recent: [] }, size)).toEqual([
+    expect(validateCharacterDocument({ v: 3, slots, recent: [], progress: { xp: {}, found: [] } }, size)).toEqual([
       'slot 0: invalid quantity 2 of item.hoe',
       'slot 1: unknown item item.unknown',
     ]);

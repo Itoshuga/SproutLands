@@ -88,7 +88,7 @@ const character = (): CharacterDocument => {
   slots[1] = { item: 'item.rug', qty: 1 };
   slots[2] = { item: 'item.table', qty: 1 };
   slots[3] = { item: 'item.bed', qty: 1 };
-  return { v: 2, slots, recent: [] };
+  return { v: 3, slots, recent: [], progress: { xp: {}, found: [] } };
 };
 const feetOn = (x: number, y: number) => ({ x: (x * 16 + 8) * 16, y: (y * 16 + 14) * 16, facing: 'down' }) as const;
 let ids = 0;

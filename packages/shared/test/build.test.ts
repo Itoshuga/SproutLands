@@ -80,7 +80,7 @@ const island: IslandDocument = { ...start, objects: [...start.objects, chest, fe
 const character = (...stacks: [number, Slot][]): CharacterDocument => {
   const slots = emptySlots();
   for (const [i, stack] of stacks) slots[i] = stack;
-  return { v: 2, slots, recent: [] };
+  return { v: 3, slots, recent: [], progress: { xp: {}, found: [] } };
 };
 const feetOn = (x: number, y: number) => ({ x: (x * 16 + 8) * 16, y: (y * 16 + 14) * 16, facing: 'down' }) as const;
 const builder = character([20, { item: 'item.fence', qty: 3 }], [3, { item: 'item.chest', qty: 1 }]);
@@ -186,9 +186,12 @@ describe('build mode: taking back without a tool', () => {
     expect(act({ kind: 'take', object: bench.id }).outcome).toBe('not-removable');
     expect(act({ kind: 'take', object: 'chest-1' }).outcome).toBe('not-empty');
     const full: Slot[] = Array.from({ length: INVENTORY_SLOTS }, () => ({ item: 'item.stone', qty: 99 }));
-    expect(act({ kind: 'take', object: 'fence-1' }, { character: { v: 2, slots: full, recent: [] } }).outcome).toBe(
-      'inventory-full',
-    );
+    expect(
+      act(
+        { kind: 'take', object: 'fence-1' },
+        { character: { v: 3, slots: full, recent: [], progress: { xp: {}, found: [] } } },
+      ).outcome,
+    ).toBe('inventory-full');
     expect(act({ kind: 'take', object: 'fence-1' }, { body: feetOn(0, 9) }).outcome).toBe('out-of-reach'); // seven tiles across
     expect(act({ kind: 'take', object: 'nothing' }).outcome).toBe('gone');
   });
