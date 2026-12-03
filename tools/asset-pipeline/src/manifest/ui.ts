@@ -47,4 +47,13 @@ export const UI_DECLARATIONS: readonly AssetDeclaration[] = [
       br: { x: 16, y: 16, width: 16, height: 16, pivot: { x: 12, y: 11 } },
     },
   },
+  {
+    kind: 'sprites',
+    id: 'ui.coins',
+    pack: 'sprout-lands.ui-pack',
+    image: { kind: 'png', file: 'UI Sprites/Icons/special icons/coins.png' },
+    // The Solins (lot 6.3): the small plain coin of the first 16 px cell (opaque x 5-9, y 4-10), for the
+    // counter of the HUD and the coins that fly to it.
+    sprites: { small: { x: 0, y: 0, width: 16, height: 16, pivot: { x: 7, y: 7 } } },
+  },
 ];
