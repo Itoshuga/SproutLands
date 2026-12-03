@@ -530,8 +530,9 @@ try {
   await page.mouse.move(4, 4);
 
   // Every tree falls, and a fruit tree's fruit falls at the first hit (lot 4.10), in full effects. Round the
-  // berry bush (5, 7) to the young tree (3, 6): two hits of the axe (key 3) from its right, and it topples
-  // left onto its side; a walk along it above its stump, and its wood flies to the bag. Then below the apple
+  // berry bush (5, 7) to the young tree (3, 6): two hits of the axe (key 3) from its right, and it falls left
+  // as the oak does (its fall composed after the oak's, lot 4.11); a walk along it above its stump, and its
+  // wood flies to the bag. Then below the apple
   // tree (6, 2): one hit shakes its three apples to the ground, close enough to come to the bag once landed.
   // Back where the walk started, the pickaxe in hand again.
   await page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -540,16 +541,16 @@ try {
   await walkUntil('KeyW', 'y', '<=', 6 * 16 + 10);
   await walkUntil('KeyA', 'x', '<=', 4 * 16 + 10);
   await poll('the walk to the young tree confirmed', async () => ((await probe()).pending === 0 ? true : undefined));
-  const beforeTopple = await actions();
+  const beforeFall = await actions();
   for (let hit = 0; hit < 2; hit++) {
     await pointAt(3, 6);
     await page.mouse.down();
     await page.mouse.up();
     if (hit === 1) {
-      await page.waitForTimeout(250); // leaning, predicted at once
-      await page.screenshot({ path: `${outDir}/5i-toppling.png` });
-      await page.waitForTimeout(450);
-      await page.screenshot({ path: `${outDir}/5i-toppled.png` });
+      await page.waitForTimeout(330); // leaning far, predicted at once (frame 3 of 100 ms)
+      await page.screenshot({ path: `${outDir}/5i-falling.png` });
+      await page.waitForTimeout(270); // landed, its crown bursting into leaves
+      await page.screenshot({ path: `${outDir}/5i-fallen.png` });
     } else await page.waitForTimeout(520);
   }
   await page.mouse.move(4, 4);
@@ -559,13 +560,13 @@ try {
   });
   await walkUntil('KeyW', 'y', '<=', 5 * 16 + 10);
   await walkUntil('KeyA', 'x', '<=', 2 * 16 + 10);
-  const toppled = await poll('the wood of the young tree', async () => {
+  const felled = await poll('the wood of the young tree', async () => {
     const a = await actions();
     return a.pending === 0 && a.ground === 0 ? a : undefined;
   });
-  if (count(toppled, 'item.log') !== count(beforeTopple, 'item.log') + 1)
+  if (count(felled, 'item.log') !== count(beforeFall, 'item.log') + 1)
     throw new Error(
-      `the young tree should give one log: ${count(beforeTopple, 'item.log')} → ${count(toppled, 'item.log')}`,
+      `the young tree should give one log: ${count(beforeFall, 'item.log')} → ${count(felled, 'item.log')}`,
     );
   await walkUntil('KeyD', 'x', '>=', 6 * 16 + 6);
   await walkUntil('KeyW', 'y', '<=', 3 * 16 + 10);
@@ -1142,7 +1143,7 @@ try {
 
   if (errors.length > 0) throw new Error(`Browser errors:\n  - ${errors.join('\n  - ')}`);
   console.log(
-    `E2E passed: title screen and credits, link followed, island created once (asked twice), home after reload, island entered, walked on at 150 ms and 2 % loss (pebble picked once, a dropped connection resumed, toolbar and bag by keyboard, oak felled with the axe and its logs picked up from the ground, a young tree toppled and an apple tree shaken of its three apples at the first hit, a plot tilled, sown and watered, planks and a path made at the workbench, the path laid and taken back, prediction confirmed, a volume and the bag key changed in the settings and kept, a friend invited as a visitor who changed nothing, made a member then denied building alone (felt at once), and sent home when removed after a confirmation, the island extended south and walked onto, a fence placed, moved, put back and taken back in build mode, a table set on a rug and a chair turned, a house built and walked into, its roof faded and a chair set inside, the register of extensions read, crisp pixels, no pop-in at the edges), left, signed out (screenshots in build/client/)`,
+    `E2E passed: title screen and credits, link followed, island created once (asked twice), home after reload, island entered, walked on at 150 ms and 2 % loss (pebble picked once, a dropped connection resumed, toolbar and bag by keyboard, oak felled with the axe and its logs picked up from the ground, a young tree felled and an apple tree shaken of its three apples at the first hit, a plot tilled, sown and watered, planks and a path made at the workbench, the path laid and taken back, prediction confirmed, a volume and the bag key changed in the settings and kept, a friend invited as a visitor who changed nothing, made a member then denied building alone (felt at once), and sent home when removed after a confirmation, the island extended south and walked onto, a fence placed, moved, put back and taken back in build mode, a table set on a rug and a chair turned, a house built and walked into, its roof faded and a chair set inside, the register of extensions read, crisp pixels, no pop-in at the edges), left, signed out (screenshots in build/client/)`,
   );
 } catch (error) {
   // The page as it was, and the server's side of the story (local test accounts only; the mail key is blanked).
