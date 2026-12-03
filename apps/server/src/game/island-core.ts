@@ -53,6 +53,7 @@ import {
   chestOf,
   type ChestMoveRequest,
   awardProgress,
+  bonusChance,
   PROGRESS_KINDS,
   can,
   discover,
@@ -148,6 +149,8 @@ export interface ActionReport {
   readonly fell?: -1 | 1;
   /** Experience the action gave (phase 5), and items the character held for the first time. */
   readonly progressed?: readonly SkillChange[];
+  /** One more gathered or made by a skill's bonus (lot 5.3). */
+  readonly bonus?: number;
   readonly found?: readonly string[];
 }
 
@@ -447,6 +450,7 @@ export class IslandCore {
         newId: () => randomUUID(),
         occupied: this.#occupied,
         actor: characterId,
+        bonus: (subject) => this.#bonus(session, { on: 'gathered', of: subject }),
       },
       request,
     );
@@ -485,6 +489,7 @@ export class IslandCore {
       ...(result.dropped && result.dropped.length > 0 ? { dropped: result.dropped } : {}),
       ...(result.springs ? { springs: result.springs } : {}),
       ...(result.fell ? { fell: result.fell } : {}),
+      ...(result.bonus ? { bonus: result.bonus } : {}),
       ...((outcome === 'planted' || outcome === 'placed') && held ? { spent: [{ item: held.item, qty: 1 }] } : {}),
     };
   }
@@ -540,6 +545,15 @@ export class IslandCore {
       ...(awarded.changes.length > 0 ? { progressed: awarded.changes } : {}),
       ...(discovered.found.length > 0 ? { found: discovered.found } : {}),
     };
+  }
+
+  /**
+   * One more of a harvest or a craft, drawn by the server from the bonuses the character's skills reached
+   * (lot 5.3): 1 or 0. Drawn only when a bonus applies, so that nothing else's randomness moves.
+   */
+  #bonus(session: Session, event: ProgressEvent): number {
+    const chance = bonusChance(session.character.progress, this.#skills, event);
+    return chance > 0 && this.#random() < chance ? 1 : 0;
   }
 
   /** The progression of a present character, as saved (phase 5). */
@@ -635,7 +649,13 @@ export class IslandCore {
     session.lastActionAt = now;
 
     const result = craft(
-      { island: this.#document, character: session.character, body: player, catalog: this.catalog },
+      {
+        island: this.#document,
+        character: session.character,
+        body: player,
+        catalog: this.catalog,
+        bonus: (recipe) => this.#bonus(session, { on: 'crafted', of: recipe }),
+      },
       request,
     );
     session.character = {
@@ -655,6 +675,7 @@ export class IslandCore {
       inventoryChanged: result.slots !== undefined,
       ...(result.gained ? { gained: result.gained } : {}),
       ...(result.spent ? { spent: result.spent } : {}),
+      ...(result.bonus ? { bonus: result.bonus } : {}),
     };
   }
 

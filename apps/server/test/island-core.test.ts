@@ -371,6 +371,36 @@ describe.skipIf(!DATABASE_URL)('island room core on PostgreSQL', () => {
       await core.close();
     });
 
+    it('draws a skill bonus on the server: a crafter of level 5 makes one more, a beginner none (lot 5.3)', async () => {
+      const zoe = await newPlayer('Zoé');
+      const max = await newPlayer('Max');
+      await giveSlots(zoe.characterId, { item: 'item.log', qty: 3 });
+      await giveSlots(max.characterId, { item: 'item.log', qty: 3 });
+      const crafting = content.skills.get('skill.crafting');
+      const level5 = crafting?.levels[4] ?? 0;
+      await db
+        .updateTable('character_state')
+        .set({
+          inventory: sql`jsonb_set(inventory, '{progress,xp}', ${JSON.stringify({ 'skill.crafting': level5 })}::jsonb)`,
+        })
+        .where('character_id', '=', zoe.characterId)
+        .execute();
+      // A draw of 0 is below any chance: the bonus is given whenever a level reached it.
+      const core = await IslandCore.open(db, zoe.islandId, { ...options('room'), clock: () => T0, random: () => 0 });
+      await core.join(zoe.characterId, 'Zoé');
+      await core.join(max.characterId, 'Max');
+      standOn(core, zoe.characterId, 5, 8);
+      standOn(core, max.characterId, 5, 9);
+      const bench = core.document.objects[0];
+      const make = (who: string) =>
+        core.craft(who, { id: `request-${randomUUID()}`, station: bench?.id ?? '', recipe: 'recipe.planks' });
+      expect(make(zoe.characterId)).toMatchObject({ outcome: 'crafted', bonus: 1 });
+      expect(make(max.characterId).bonus).toBeUndefined();
+      expect(countItem(core.slotsOf(zoe.characterId) ?? [], 'item.plank')).toBe(3);
+      expect(countItem(core.slotsOf(max.characterId) ?? [], 'item.plank')).toBe(2);
+      await core.close();
+    });
+
     it('crafts at the workbench once and whole, across a crash and a request sent again', async () => {
       const zoe = await newPlayer('Zoé');
       await giveSlots(zoe.characterId, { item: 'item.log', qty: 3 });

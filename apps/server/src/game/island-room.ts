@@ -477,7 +477,12 @@ export function islandRoomClass(deps: IslandRoomDependencies, registry: RoomRegi
         const actor = core.players.get(auth.characterId);
         const actorView = (this.state as { players: Players }).players.get(client.sessionId);
         if (actor && actorView) mirror(actorView, actor); // everyone sees the character act
-        const result: ResultMessage = { id: request.id, outcome: report.outcome, replayed: report.replayed };
+        const result: ResultMessage = {
+          id: request.id,
+          outcome: report.outcome,
+          replayed: report.replayed,
+          ...(report.bonus ? { bonus: report.bonus } : {}),
+        };
         client.send(RESULT_MESSAGE, result);
         if (report.inventoryChanged || report.progressed || report.found)
           this.#sendInventory(client, core, auth.characterId);
@@ -491,7 +496,12 @@ export function islandRoomClass(deps: IslandRoomDependencies, registry: RoomRegi
         }
         const report = core.craft(auth.characterId, request);
         if (report.outcome === 'too-fast') deps.metrics.rejectedMessages.inc();
-        const result: ResultMessage = { id: request.id, outcome: report.outcome, replayed: report.replayed };
+        const result: ResultMessage = {
+          id: request.id,
+          outcome: report.outcome,
+          replayed: report.replayed,
+          ...(report.bonus ? { bonus: report.bonus } : {}),
+        };
         client.send(RESULT_MESSAGE, result);
         if (report.inventoryChanged || report.progressed || report.found)
           this.#sendInventory(client, core, auth.characterId);
@@ -507,7 +517,12 @@ export function islandRoomClass(deps: IslandRoomDependencies, registry: RoomRegi
         const report = core.build(auth.characterId, request);
         if (report.outcome === 'too-fast') deps.metrics.rejectedMessages.inc();
         if (!report.replayed && ['placed', 'moved', 'removed'].includes(report.outcome)) syncObjects();
-        const result: ResultMessage = { id: request.id, outcome: report.outcome, replayed: report.replayed };
+        const result: ResultMessage = {
+          id: request.id,
+          outcome: report.outcome,
+          replayed: report.replayed,
+          ...(report.bonus ? { bonus: report.bonus } : {}),
+        };
         client.send(RESULT_MESSAGE, result);
         if (report.inventoryChanged || report.progressed || report.found)
           this.#sendInventory(client, core, auth.characterId);
@@ -523,7 +538,12 @@ export function islandRoomClass(deps: IslandRoomDependencies, registry: RoomRegi
         const report = core.extend(auth.characterId, request);
         if (report.outcome === 'too-fast') deps.metrics.rejectedMessages.inc();
         const answer = (): void => {
-          const result: ResultMessage = { id: request.id, outcome: report.outcome, replayed: report.replayed };
+          const result: ResultMessage = {
+            id: request.id,
+            outcome: report.outcome,
+            replayed: report.replayed,
+            ...(report.bonus ? { bonus: report.bonus } : {}),
+          };
           client.send(RESULT_MESSAGE, result);
           if (report.inventoryChanged || report.progressed || report.found)
             this.#sendInventory(client, core, auth.characterId);
@@ -571,7 +591,12 @@ export function islandRoomClass(deps: IslandRoomDependencies, registry: RoomRegi
         }
         const report = core.chestMove(auth.characterId, request);
         if (report.outcome === 'too-fast') deps.metrics.rejectedMessages.inc();
-        const result: ResultMessage = { id: request.id, outcome: report.outcome, replayed: report.replayed };
+        const result: ResultMessage = {
+          id: request.id,
+          outcome: report.outcome,
+          replayed: report.replayed,
+          ...(report.bonus ? { bonus: report.bonus } : {}),
+        };
         client.send(RESULT_MESSAGE, result);
         if (report.inventoryChanged || report.progressed || report.found)
           this.#sendInventory(client, core, auth.characterId);
@@ -587,7 +612,12 @@ export function islandRoomClass(deps: IslandRoomDependencies, registry: RoomRegi
         }
         const report = core.moveItems(auth.characterId, request);
         if (report.outcome === 'too-fast') deps.metrics.rejectedMessages.inc();
-        const result: ResultMessage = { id: request.id, outcome: report.outcome, replayed: report.replayed };
+        const result: ResultMessage = {
+          id: request.id,
+          outcome: report.outcome,
+          replayed: report.replayed,
+          ...(report.bonus ? { bonus: report.bonus } : {}),
+        };
         client.send(RESULT_MESSAGE, result);
         // Always: a refused move leaves the client's prediction to be corrected.
         this.#sendInventory(client, core, auth.characterId);
