@@ -125,22 +125,28 @@ export function previewModule(
   ) as Record<TerrainLayer, BlobTable>;
   for (const tile of planTerrain(terrain, tables)) draw(tile.frame, tile.x * TILE, tile.y * TILE);
 
-  // Things sorted by their base, anchored by their pivot at the bottom-centre of the footprint.
+  // Things sorted by their base, anchored by their pivot at the bottom-centre of the footprint. A fruit tree
+  // wears its fruit over it (lot 4.10): a new island's trees bear theirs.
   const things = [
     ...island.resources.map((r) => {
       const def = content.resources.get(r.def);
-      return { sprite: def?.sprite ?? '', x: r.x, y: r.y, width: def?.footprint.width ?? 1 };
+      const fruit = def?.harvest?.fruit;
+      const hanging = fruit ? atlas.animations[fruit.hanging]?.frames[0] : undefined;
+      const sprites = [def?.sprite ?? '', ...(hanging ? [hanging] : [])];
+      return { sprites, x: r.x, y: r.y, width: def?.footprint.width ?? 1 };
     }),
-    ...island.decor.map((d) => ({ sprite: content.decor.get(d.def)?.sprite ?? '', x: d.x, y: d.y, width: 1 })),
+    ...island.decor.map((d) => ({ sprites: [content.decor.get(d.def)?.sprite ?? ''], x: d.x, y: d.y, width: 1 })),
     // Stations placed from the start (the workbench, lot 3.5).
     ...island.objects.flatMap((o) => {
       const station = content.stations.get(o.def);
-      return station ? [{ sprite: station.sprite, x: o.x, y: o.y, width: station.footprint.width }] : [];
+      return station ? [{ sprites: [station.sprite], x: o.x, y: o.y, width: station.footprint.width }] : [];
     }),
   ].sort((a, b) => a.y - b.y || a.x - b.x);
   for (const thing of things) {
-    const f = frame(thing.sprite);
-    draw(thing.sprite, thing.x * TILE + (thing.width * TILE) / 2 - f.pivotX, (thing.y + 1) * TILE - 3 - f.pivotY);
+    for (const sprite of thing.sprites) {
+      const f = frame(sprite);
+      draw(sprite, thing.x * TILE + (thing.width * TILE) / 2 - f.pivotX, (thing.y + 1) * TILE - 3 - f.pivotY);
+    }
   }
   if (island.dock.facing === 'east') draw('sea.dock/pier', (island.dock.x + 1) * TILE, island.dock.y * TILE);
 
