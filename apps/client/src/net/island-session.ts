@@ -167,6 +167,8 @@ interface StateResource {
   readonly present: boolean;
   /** The side it fell to once felled (lot 4.9); absent from a server before it. */
   readonly fall?: number;
+  /** A fruit tree bearing its fruit (lot 4.10); absent from a server before it. */
+  readonly fruit?: boolean;
 }
 interface StateResources {
   forEach(callback: (value: StateResource, key: string) => void): void;
@@ -272,9 +274,20 @@ export async function joinIsland(
         // Resources change rarely: tell only when one did.
         const resources: ShownResource[] = [];
         state.resources?.forEach((r, id) =>
-          resources.push({ id, def: r.def, x: r.x, y: r.y, hits: r.hits, present: r.present, fall: r.fall ?? 0 }),
+          resources.push({
+            id,
+            def: r.def,
+            x: r.x,
+            y: r.y,
+            hits: r.hits,
+            present: r.present,
+            fall: r.fall ?? 0,
+            fruit: r.fruit === true,
+          }),
         );
-        const key = resources.map((r) => `${r.id}:${r.present ? 1 : 0}:${r.hits}:${r.fall ?? 0}`).join();
+        const key = resources
+          .map((r) => `${r.id}:${r.present ? 1 : 0}:${r.hits}:${r.fall ?? 0}:${r.fruit ? 1 : 0}`)
+          .join();
         if (key !== resourcesKey) {
           resourcesKey = key;
           receive(() => events.onResources(resources));

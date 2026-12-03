@@ -134,7 +134,8 @@ const BUILT: ReadonlySet<BuildOutcome> = new Set(['placed', 'moved', 'removed'])
 
 /**
  * The resources of the island document from what the server shows: with their hits (the last hit is then
- * predicted as felling, the tree falls at once), and gone ones without a date of return (the server keeps it).
+ * predicted as felling, the tree falls at once), and gone ones without a date of return (the server keeps it);
+ * a tree without its fruit likewise (lot 4.10): a hit is not predicted to shake any off.
  */
 const islandResources = (resources: readonly ShownResource[]): IslandDocument['resources'] =>
   resources.map((r) => ({
@@ -144,6 +145,7 @@ const islandResources = (resources: readonly ShownResource[]): IslandDocument['r
     y: r.y,
     ...(r.hits > 0 ? { hits: r.hits } : {}),
     ...(r.present ? {} : { regrowAt: Number.MAX_SAFE_INTEGER }),
+    ...(r.fruit === false ? { fruitAt: Number.MAX_SAFE_INTEGER } : {}),
   }));
 
 export class ActionController {
@@ -562,7 +564,7 @@ export class ActionController {
       this.#island = { ...this.#island, resources: predicted.island.resources };
     }
     if (predicted.outcome === 'gathered' && target && at && def) {
-      // Gone, or its stump until it grows back; a felled oak falls first, away from the player.
+      // Gone, or its stump until it grows back; a felled tree falls first, away from the player.
       const falls = this.#world.resources.hide(target, now, predicted.fell);
       hidden = target;
       if (predicted.action !== 'pick') this.#feelTaken(def, at, 1, falls);
