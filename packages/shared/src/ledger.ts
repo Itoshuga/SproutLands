@@ -54,13 +54,16 @@ export function entryProblems(entry: LedgerEntry): string[] {
   return problems;
 }
 
+/** The key of a character's entry: the character and the request, so that no one else's request collides. */
+export const ledgerKey = (character: string, request: string): string => `${character}:${request}`;
+
 /** An entry between one character and one system account: `delta` to the character, its opposite to the system. */
 export const characterEntry = (
   input: Omit<LedgerEntry, 'lines'> & { readonly character: string; readonly system: string; readonly delta: number },
 ): LedgerEntry => ({
   // A request's id is chosen by its client: unique for that character only. The key names the character too,
   // so that no one can make another's entry look already written.
-  key: `${input.character}:${input.key}`,
+  key: ledgerKey(input.character, input.key),
   kind: input.kind,
   actor: input.actor,
   details: input.details,

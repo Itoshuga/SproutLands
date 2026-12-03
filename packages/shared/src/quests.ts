@@ -3,6 +3,7 @@
 // as experience, lot 5.1), in the same step as the request, so nothing counts twice; the reward is received
 // once, by a request of its own. The quests are content (quests.json).
 import { addItem, type CharacterDocument, roomFor, type Slot, type Stack } from './inventory.ts';
+import { balanceAfter } from './ledger.ts';
 import { covers, type Progress, type ProgressEvent, type ProgressKind, type QuestState } from './progress.ts';
 
 export interface QuestRule {
@@ -11,6 +12,8 @@ export interface QuestRule {
   readonly after?: string | undefined;
   readonly goal: { readonly on: ProgressKind; readonly of?: string | undefined; readonly count: number };
   readonly reward: readonly Stack[];
+  /** Solins given with the reward (lot 6.5). */
+  readonly solins?: number | undefined;
 }
 
 export const emptyQuests = (): QuestState => ({ done: [], counts: {} });
@@ -56,7 +59,7 @@ const changed = (progress: Progress, state: QuestState, counts: Record<string, n
     ? Object.keys(counts).length > 0
     : Object.entries(counts).some(([id, n]) => state.counts[id] !== n);
 
-export type ClaimOutcome = 'claimed' | 'not-ready' | 'inventory-full' | 'invalid';
+export type ClaimOutcome = 'claimed' | 'not-ready' | 'inventory-full' | 'too-rich' | 'invalid';
 
 /** Client → server: receive the reward of a letter whose goal is reached. */
 export interface ClaimRequest {
@@ -70,7 +73,7 @@ export function claimQuest(
   quest: QuestRule | undefined,
   quests: readonly QuestRule[],
   stackSize: (item: string) => number | undefined,
-): { outcome: ClaimOutcome; slots?: Slot[]; progress?: Progress; gained?: readonly Stack[] } {
+): { outcome: ClaimOutcome; slots?: Slot[]; progress?: Progress; gained?: readonly Stack[]; solins?: number } {
   const state = character.progress.quests;
   if (!quest || !openQuests(state, quests).some((q) => q.id === quest.id)) return { outcome: 'invalid' };
   if (!isReady(state, quest)) return { outcome: 'not-ready' };
@@ -80,9 +83,12 @@ export function claimQuest(
     if (roomFor(slots, stack.item, size) < stack.qty) return { outcome: 'inventory-full' };
     slots = addItem(slots, stack.item, stack.qty, size).slots;
   }
+  // Its Solins (lot 6.5) arrive with the items, or nothing does.
+  if (quest.solins && balanceAfter(character.solins ?? 0, quest.solins) === undefined) return { outcome: 'too-rich' };
   const { [quest.id]: _counted, ...counts } = state?.counts ?? {};
   return {
     outcome: 'claimed',
+    ...(quest.solins ? { solins: quest.solins } : {}),
     slots,
     gained: quest.reward,
     progress: { ...character.progress, quests: { done: [...(state?.done ?? []), quest.id], counts } },

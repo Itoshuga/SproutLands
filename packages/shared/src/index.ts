@@ -299,6 +299,7 @@ export {
 } from './looks.ts';
 export {
   balanceAfter,
+  ledgerKey,
   characterEntry,
   entryProblems,
   type LedgerAccount,
