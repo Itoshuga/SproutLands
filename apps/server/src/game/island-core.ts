@@ -16,7 +16,7 @@
 //   step, saved by the same checkpoint: it is never in two places, nor in none.
 // - Documents are migrated to the current version when loaded (a snapshot of the island is taken first).
 import { createHash, randomUUID } from 'node:crypto';
-import { type Content, extensionCostOf, gameCatalog } from '@cozy/content';
+import { type Content, extensionCostOf, extensionSolinsOf, gameCatalog } from '@cozy/content';
 import {
   acquireCharacterSession,
   acquireIslandLease,
@@ -59,6 +59,7 @@ import {
   type TitleRequest,
   sell,
   type SellRequest,
+  ledgerKey,
   buy,
   type BuyRequest,
   balanceAfter,
@@ -621,6 +622,15 @@ export class IslandCore {
       progress: result.progress ?? session.character.progress,
       recent: remember(session.character.recent, request.id, result.outcome),
     };
+    // The letter's Solins (lot 6.5), in the same step: the rule checked that they fit.
+    if (result.outcome === 'claimed' && result.solins)
+      this.transact(characterId, {
+        key: request.id,
+        kind: 'letter',
+        system: 'source.letters',
+        delta: result.solins,
+        details: { quest: request.quest },
+      });
     const progress = result.gained ? this.#progress(session, [], result.gained) : {};
     session.dirty = true;
     return {
@@ -988,12 +998,14 @@ export class IslandCore {
     // The n-th extension: the island holds the starting module and n − 1 extensions so far.
     const nth = Object.keys(this.#document.modules).length;
     const cost = extensionCostOf(this.#options.content, nth);
+    const solins = extensionSolinsOf(this.#options.content, nth);
     let counter = 0;
     const result = extend(
       {
         island: this.#document,
         character: session.character,
         cost,
+        solins,
         template: templateFor(templates, this.islandId, request.mx, request.my),
         // Identifiers from the island and the place: the same things if the extension is made again after
         // a crash, before any save.
@@ -1005,8 +1017,22 @@ export class IslandCore {
       record(result.outcome);
       return { outcome: result.outcome, replayed: false, inventoryChanged: false };
     }
+    // Its share in Solins (lot 6.5), with its entry of the register, named by the registry of modules. The
+    // rule checked the balance: the payment cannot fail here.
+    session.character = { ...session.character, slots: result.slots };
+    const paid =
+      solins === 0 ||
+      this.transact(characterId, {
+        key: request.id,
+        kind: 'extension',
+        system: 'sink.extensions',
+        delta: -solins,
+        details: { mx: request.mx, my: request.my, nth },
+      });
+    if (!paid) throw new Error(`island ${this.islandId}: an extension's Solins checked, then refused`);
     this.#setDocument(result.island);
     this.#unlocks.push({
+      ...(solins > 0 ? { ledgerKey: ledgerKey(characterId, request.id) } : {}),
       mx: request.mx,
       my: request.my,
       templateId: result.island.modules[`${request.mx},${request.my}`]?.templateId ?? '',
