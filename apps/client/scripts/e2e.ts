@@ -377,6 +377,25 @@ try {
   await page.screenshot({ path: `${outDir}/5c6-night.png` });
   await page.evaluate(() => (window as unknown as { __cozyHour: (hour: number) => void }).__cozyHour(12));
   await page.waitForTimeout(100);
+  // The prototype of looks (lot 5.8a): fur, collar and hat tried on one's own character (development only).
+  for (const [name, look] of [
+    ['peach-straw', { fur: 'peach', collar: 'green', hat: 'straw' }],
+    ['grey-bow', { fur: 'grey', collar: 'red', hat: 'bow' }],
+  ] as const) {
+    await page.evaluate((l) => (window as unknown as { __cozyLook: (look: unknown) => void }).__cozyLook(l), look);
+    await page.waitForTimeout(200);
+    await page.screenshot({
+      path: `${outDir}/5c7-look-${name}.png`,
+      clip: { x: 600, y: 300, width: 400, height: 300 },
+    });
+  }
+  await page.evaluate(() =>
+    (window as unknown as { __cozyLook: (look: unknown) => void }).__cozyLook({
+      fur: 'cream',
+      collar: 'purple',
+      hat: 'none',
+    }),
+  );
 
   // Fell the oak beside the arrival: one step up, the axe (key 3), five hits on it. It falls away from the
   // player, its logs land along its trunk (lot 4.9); a step left along it, and they all fly to the bag. The
