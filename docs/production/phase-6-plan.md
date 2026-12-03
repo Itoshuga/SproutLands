@@ -1,6 +1,6 @@
 # Phase 6 — Économie interne : audit et découpage
 
-> **Décisions prises le 2026-12-03 (D-24)** : la monnaie s'appelle les **Solins** ; caisse près du ponton, vente immédiate ; un solde par personnage ; recommandations E6-5 à E6-7 acceptées. **Lots 6.1 à 6.3 faits.** Préparé le 2026-12-03, après le lot 5.9 ([validation de la phase 5](phase-5-validation.md)). Ce document distingue ce qui a été **constaté** dans le code et les assets de ce qui est **proposé**.
+> **Décisions prises le 2026-12-03 (D-24)** : la monnaie s'appelle les **Solins** ; caisse près du ponton, vente immédiate ; un solde par personnage ; recommandations E6-5 à E6-7 acceptées. **Lots 6.1 à 6.4 faits** (H-36 validé le 2026-12-03). Préparé le 2026-12-03, après le lot 5.9 ([validation de la phase 5](phase-5-validation.md)). Ce document distingue ce qui a été **constaté** dans le code et les assets de ce qui est **proposé**.
 
 ## 1. Périmètre (roadmap)
 
