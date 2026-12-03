@@ -35,7 +35,7 @@ const accountKey = (a: LedgerAccount): string => ('character' in a ? `c:${a.char
 /** What is wrong with an entry (empty when it may be written). */
 export function entryProblems(entry: LedgerEntry): string[] {
   const problems: string[] = [];
-  if (!entry.key || entry.key.length > 100) problems.push('invalid key');
+  if (!entry.key || entry.key.length > 128) problems.push('invalid key');
   if (!/^[a-z-]{1,40}$/.test(entry.kind)) problems.push('invalid kind');
   if (entry.lines.length < 2) problems.push('an entry has two lines at least');
   const seen = new Set<string>();
@@ -58,7 +58,9 @@ export function entryProblems(entry: LedgerEntry): string[] {
 export const characterEntry = (
   input: Omit<LedgerEntry, 'lines'> & { readonly character: string; readonly system: string; readonly delta: number },
 ): LedgerEntry => ({
-  key: input.key,
+  // A request's id is chosen by its client: unique for that character only. The key names the character too,
+  // so that no one can make another's entry look already written.
+  key: `${input.character}:${input.key}`,
   kind: input.kind,
   actor: input.actor,
   details: input.details,

@@ -22,6 +22,21 @@ describe('the register', () => {
     expect(entryProblems(sale)).toEqual([]);
   });
 
+  it("keys an entry by its character and request: another's request id never collides with it", () => {
+    expect(sale.key).toBe('c1:request-1');
+    expect(
+      characterEntry({
+        key: 'request-1',
+        kind: 'sale',
+        character: 'c2',
+        system: 'source.merchant',
+        delta: 1,
+        details: {},
+        occurredAt: at,
+      }).key,
+    ).toBe('c2:request-1');
+  });
+
   it('refuses an entry that does not add up, has a zero, a bad account or one account twice', () => {
     expect(
       entryProblems({ ...sale, lines: [sale.lines[0]!, { account: { system: 'source.merchant' }, delta: -20 }] }),
