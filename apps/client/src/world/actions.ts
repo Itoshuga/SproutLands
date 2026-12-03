@@ -1340,6 +1340,9 @@ export class ActionController {
     return can(this.#permissions, permission);
   }
 
+  /** The player's Solins as the server holds them (phase 6). */
+  solins = 0;
+
   /** The player's slots as the server holds them. */
   setSlots(slots: readonly Slot[]): void {
     this.#confirmed = slots;

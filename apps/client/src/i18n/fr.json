@@ -314,5 +314,8 @@
   "buy.lot": "Acheter {qty}",
   "buy.lot-for": "{qty} : {n}",
   "action.refused.too-poor": "Je n’ai pas assez de Solins.",
-  "action.refused.not-sold": "Le marchand n’en vend pas."
+  "action.refused.not-sold": "Le marchand n’en vend pas.",
+  "extend.cost-solins": "{have} Solins sur {need}",
+  "extend.solins": "{n} Solins",
+  "extend.refused.too-poor": "Il me manque des Solins."
 }

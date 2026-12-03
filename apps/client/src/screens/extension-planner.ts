@@ -3,7 +3,7 @@
 // cost (extension-panel.ts). A question confirms (an extension is for good, for every member); the server
 // decides, and the new land appears for everyone (the island's new shape). Arrows or a click choose a
 // place; Escape leaves.
-import { extensionCostOf } from '@cozy/content';
+import { extensionCostOf, extensionSolinsOf } from '@cozy/content';
 import {
   type ExtendRequest,
   extensionSlots,
@@ -27,6 +27,7 @@ import { confirmMenu, type Game, hideMenu, show } from './screen.ts';
 /** What a refusal says (anything else: try again). */
 const REFUSALS: Partial<Record<string, MessageKey>> = {
   'missing-inputs': 'extend.refused.missing-inputs',
+  'too-poor': 'extend.refused.too-poor',
   exists: 'extend.refused.exists',
   'not-allowed': 'extend.refused.not-allowed',
   'too-far': 'extend.refused.too-far',
@@ -230,6 +231,10 @@ export class ExtensionPlanner {
     this.#refresh();
   }
 
+  #solinsCost(): number {
+    return extensionSolinsOf(this.#game.content, Object.keys(this.#actions.island.modules).length);
+  }
+
   #cost(): ReturnType<typeof extensionCostOf> {
     return extensionCostOf(this.#game.content, Object.keys(this.#actions.island.modules).length);
   }
@@ -255,6 +260,7 @@ export class ExtensionPlanner {
       index: this.#chosen,
       count: this.#slots.length,
       cost: this.#cost(),
+      solins: { need: this.#solinsCost(), have: this.#actions.solins },
       slots: this.#actions.slots,
       ...(this.#pending
         ? { message: { text: t('extend.pending'), error: false } }
@@ -269,9 +275,11 @@ export class ExtensionPlanner {
     const slot = this.#slots[this.#chosen];
     if (!slot || !this.#preview || this.#pending) return;
     const name = itemName(this.#preview.templateOf(slot));
-    const cost = this.#cost()
-      .map((stack) => `${stack.qty} × ${itemName(stack.item)}`)
-      .join(', ');
+    const solins = this.#solinsCost();
+    const cost = [
+      ...this.#cost().map((stack) => `${stack.qty} × ${itemName(stack.item)}`),
+      ...(solins > 0 ? [t('extend.solins', { n: String(solins) })] : []),
+    ].join(', ');
     const back = (): void => {
       this.#confirming = false;
       hideMenu();

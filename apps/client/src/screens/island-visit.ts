@@ -223,6 +223,7 @@ export async function enterIsland(
       visit.latest = { ...visit.latest, slots, progress, solins };
       visit.solins?.show(solins);
       visit.sellPanel?.setSolins(solins);
+      if (visit.actions) visit.actions.solins = solins;
       visit.journal?.show(progress.found);
       visit.skills?.show(progress);
       // An achievement reached (lot 5.6): said above the character, with the flute.

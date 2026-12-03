@@ -27,6 +27,8 @@ export interface ExtensionPanelState {
   readonly index: number;
   readonly count: number;
   readonly cost: readonly Stack[];
+  /** Its share in Solins (lot 6.5), and the Solins held; none when 0. */
+  readonly solins: { readonly need: number; readonly have: number };
   /** The player's slots, to say what they have of each item. */
   readonly slots: readonly Slot[];
   /** A word under the cost (a refusal, "extending…"), in the colour of errors when it is one. */
@@ -152,6 +154,18 @@ export class ExtensionPanel {
       this.#cost.addChild(count);
       x += 18 + count.textWidth + 12;
       words.push(t('extend.cost-item', { have: String(have), need: String(stack.qty), item: itemName(stack.item) }));
+    }
+    if (state.solins.need > 0) {
+      const { need, have } = state.solins;
+      missing ||= have < need;
+      const coin = new Sprite(this.#assets.texture('ui.coins/small'));
+      coin.position.set(x, 0);
+      this.#cost.addChild(coin);
+      const count = new Label(this.#assets, `${have}/${need}`, FONTS.body, have < need ? COLOURS.error : COLOURS.ink);
+      count.position.set(x + 18, 5);
+      this.#cost.addChild(count);
+      x += 18 + count.textWidth + 12;
+      words.push(t('extend.cost-solins', { have: String(have), need: String(need) }));
     }
     this.#cost.position.x = Math.round((WIDTH - x + 12) / 2);
     this.#message.setText(state.message?.text ?? '');
