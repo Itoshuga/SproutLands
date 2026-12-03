@@ -1,4 +1,6 @@
 // Accounts, islands, fenced checkpoints, restore points and island restores.
+import type { LedgerEntry } from '@cozy/shared';
+import { writeLedger } from './ledger.ts';
 import { randomUUID } from 'node:crypto';
 import { sql, type Transaction } from 'kysely';
 import type { Database, Db, Inventory } from './database.ts';
@@ -198,6 +200,8 @@ export interface CheckpointInput extends Versions {
   readonly transfers?: readonly ChestTransfer[];
   /** Modules the island was extended with since the last save, registered with the document (phase 4). */
   readonly unlocks?: readonly ModuleUnlock[];
+  /** Entries of the register of the Solins made since the last save, written with the balances (D-24). */
+  readonly ledger?: readonly LedgerEntry[];
 }
 
 /** An extension of the island: the module, its template, who paid what, for which request. */
@@ -322,6 +326,8 @@ export async function checkpoint(db: Db, input: CheckpointInput, hooks: Checkpoi
         )
         .execute();
     }
+    if (input.ledger && input.ledger.length > 0)
+      await writeLedger(trx, input.ledger, { islandId: input.islandId, contentVersion: input.contentVersion });
     return Number(updated.state_version);
   });
 }

@@ -283,6 +283,9 @@ importers:
 
   packages/persistence:
     dependencies:
+      '@cozy/shared':
+        specifier: workspace:*
+        version: link:../shared
       kysely:
         specifier: ^0.28.20
         version: 0.28.20
