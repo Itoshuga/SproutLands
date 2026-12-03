@@ -195,6 +195,11 @@ export function parseBuildRequest(value: unknown): BuildRequest | null {
   return tile(fx) && tile(fy) ? { id, kind, object, from: { x: fx, y: fy }, x, y, ...facing } : null;
 }
 /** Client → server: receive the reward of a letter whose goal is reached (lot 5.5). */
+/** Server → client, on arrival: the server's time, so that every player sees the same hour (lot 5.7). */
+export const CLOCK_MESSAGE = 'clock';
+export interface ClockMessage {
+  readonly now: number;
+}
 export const CLAIM_MESSAGE = 'claim';
 /** Client → server: wear the title of an achievement reached, or none (lot 5.6). */
 export const TITLE_MESSAGE = 'title';

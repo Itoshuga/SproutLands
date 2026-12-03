@@ -64,6 +64,8 @@ export {
   CHEST_OPEN_MESSAGE,
   type ChestContentsMessage,
   CLAIM_MESSAGE,
+  CLOCK_MESSAGE,
+  type ClockMessage,
   TITLE_MESSAGE,
   CRAFT_MESSAGE,
   EXTEND_MESSAGE,
@@ -259,6 +261,7 @@ export {
   validateProgress,
   type QuestState,
 } from './progress.ts';
+export { type ClockRule, gameTime, type GameTime, nightAt } from './clock.ts';
 export {
   type AchievementNeed,
   type AchievementRule,
