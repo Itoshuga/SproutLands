@@ -55,6 +55,8 @@ export interface Content {
   readonly quests: ReadonlyMap<string, Quest>;
   /** Achievements and their titles (lot 5.6), in order. */
   readonly achievements: ReadonlyMap<string, Achievement>;
+  /** The common clock (lot 5.7). */
+  readonly clock: { readonly dayMs: number };
 }
 
 export interface ValidationResult {
@@ -375,6 +377,7 @@ export function validateContent(raw: unknown, locale: Readonly<Record<string, st
             collections,
             quests,
             achievements,
+            clock: data.clock,
           }
         : null,
     issues,

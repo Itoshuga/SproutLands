@@ -166,6 +166,8 @@ export const Placeable = z.strictObject({
   removedWith: z.array(z.enum(['chop', 'mine'])),
   /** Slots it stores (a chest); it is taken back only when empty. */
   storage: positiveInt.max(64).optional(),
+  /** It gives light at night (lot 5.7): the radius of its glow, in tiles. Seen only, never gameplay. */
+  light: z.number().min(1).max(6).optional(),
   /** What it sounds like underfoot, for an object one walks on (a path, lot 3.8). */
   surface: z.enum(['grass', 'sand', 'soil', 'stone', 'wood']).optional(),
   /**
@@ -340,6 +342,9 @@ export const Achievement = z.strictObject({
   ]),
 });
 
+/** The common clock (lot 5.7, P5-4): real time in a game day, between 6 minutes and 4 hours. */
+export const Clock = z.strictObject({ dayMs: z.number().int().min(360_000).max(14_400_000) });
+
 /** Semantic version of the content: saves record it, and migrations key on it. */
 export const ContentVersion = z.strictObject({ contentVersion: z.string().regex(/^\d+\.\d+\.\d+$/) });
 
@@ -369,6 +374,8 @@ export const RawContent = z.strictObject({
   quests: z.array(Quest),
   /** Achievements and their titles (lot 5.6), in order. */
   achievements: z.array(Achievement),
+  /** The common clock (lot 5.7). */
+  clock: Clock,
 });
 
 export type Item = z.infer<typeof Item>;

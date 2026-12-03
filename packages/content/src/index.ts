@@ -2,6 +2,7 @@
 // fails the client build instead of producing a half-working game.
 import collections from '../data/collections.json' with { type: 'json' };
 import achievements from '../data/achievements.json' with { type: 'json' };
+import clock from '../data/clock.json' with { type: 'json' };
 import crops from '../data/crops.json' with { type: 'json' };
 import quests from '../data/quests.json' with { type: 'json' };
 import decor from '../data/decor.json' with { type: 'json' };
@@ -77,6 +78,7 @@ export const RAW_CONTENT: unknown = {
   collections,
   quests,
   achievements,
+  clock,
 };
 export const LOCALES: Readonly<Record<string, Readonly<Record<string, string>>>> = { fr };
 

@@ -271,7 +271,8 @@
     },
     "blocking": true,
     "on": "ground",
-    "removedWith": ["chop"]
+    "removedWith": ["chop"],
+    "light": 2.5
   },
   {
     "id": "object.lamp.blue",
@@ -286,7 +287,8 @@
     },
     "blocking": true,
     "on": "ground",
-    "removedWith": ["chop"]
+    "removedWith": ["chop"],
+    "light": 2.5
   },
   {
     "id": "object.lamp.pink",
@@ -301,7 +303,8 @@
     },
     "blocking": true,
     "on": "ground",
-    "removedWith": ["chop"]
+    "removedWith": ["chop"],
+    "light": 2.5
   },
   {
     "id": "object.rug.green",
