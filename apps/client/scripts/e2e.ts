@@ -325,6 +325,20 @@ try {
   });
   if (moved.slots[12]?.qty !== 5) throw new Error(`seeds lost or duplicated: ${JSON.stringify(moved.slots[12])}`);
 
+  // The carnet (lot 5.2), by keyboard: J opens it on its first page; Tab twice and Enter show the third,
+  // where the stone just picked is written, and the planks never held yet are a silhouette. Escape closes.
+  await page.keyboard.press('KeyJ');
+  await page.waitForTimeout(150);
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(300);
+  const carnet = await page.locator('#a11y button').allTextContents();
+  if (!carnet.includes('Case 5 : Pierre')) throw new Error(`the stone is not in the carnet: ${carnet.join(' | ')}`);
+  if (!carnet.includes('Case 4 : ? Pas encore trouvé')) throw new Error('the planks are not a silhouette');
+  await page.screenshot({ path: `${outDir}/5c2-carnet.png` });
+  await page.keyboard.press('Escape');
+
   // Fell the oak beside the arrival: one step up, the axe (key 3), five hits on it. It falls away from the
   // player, its logs land along its trunk (lot 4.9); a step left along it, and they all fly to the bag. The
   // step lasts until the feet are well inside the next row of tiles (a fixed time would leave them a pixel

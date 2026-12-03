@@ -20,6 +20,7 @@ import { type MessageKey, t } from '../i18n/index.ts';
 import { SLOT_ACTIONS } from '../input/keyboard.ts';
 import { joinIsland, type PresentCharacter, type SessionFailure } from '../net/island-session.ts';
 import { BagPanel } from '../ui/bag-panel.ts';
+import { JournalPanel } from '../ui/journal-panel.ts';
 import { ChestPanel } from '../ui/chest-panel.ts';
 import { Button } from '../ui/kit.ts';
 import { MenuPanel } from '../ui/menu-panel.ts';
@@ -75,6 +76,7 @@ export async function enterIsland(
     actions?: ActionController;
     toolbar?: Toolbar;
     bag?: BagPanel;
+    journal?: JournalPanel;
     workbench?: WorkbenchPanel;
     chest?: ChestPanel;
     planner?: ExtensionPlanner;
@@ -121,6 +123,7 @@ export async function enterIsland(
     visit.actions?.destroy();
     visit.toolbar?.destroy();
     visit.bag?.destroy();
+    visit.journal?.destroy();
     visit.workbench?.destroy();
     visit.chest?.destroy();
     visit.planner?.destroy();
@@ -163,6 +166,7 @@ export async function enterIsland(
     },
     onInventory(slots, progress) {
       visit.latest = { ...visit.latest, slots, progress };
+      visit.journal?.show(progress.found);
       visit.actions?.setSlots(slots);
       visit.planner?.refreshInventory();
     },
@@ -200,7 +204,9 @@ export async function enterIsland(
     onReconnected() {
       hideMenu();
       visit.chest?.close(); // the chest is opened again by using it: the room may be another one now
-      if (visit.presence) visit.presence.paused = (visit.bag?.isOpen ?? false) || (visit.workbench?.isOpen ?? false);
+      if (visit.presence)
+        visit.presence.paused =
+          (visit.bag?.isOpen ?? false) || (visit.workbench?.isOpen ?? false) || (visit.journal?.isOpen ?? false);
       visit.presence?.resynchronize();
       // Requests left unanswered by the drop are sent again: the server recognises them by their id.
       for (const request of visit.actions?.unanswered() ?? []) visit.use(request);
@@ -298,6 +304,19 @@ export async function enterIsland(
       presence.paused = false;
     },
   );
+  // The collection journal (lot 5.2): what the character has found, page by page.
+  const journal = new JournalPanel(
+    game.assets,
+    game.stage,
+    game.sounds,
+    [...game.content.collections.values()],
+    iconOf,
+    () => {
+      presence.paused = false;
+    },
+  );
+  if (visit.latest.progress) journal.show(visit.latest.progress.found);
+  visit.journal = journal;
   // The workbench of the island: opened by using it within reach, closed by Escape or its button.
   const workbench = new WorkbenchPanel(
     game.assets,
@@ -333,7 +352,7 @@ export async function enterIsland(
     presence.say(t('chest.gone'));
   };
   actions.onStation = (object) => {
-    if (bag.isOpen || workbench.isOpen || chest.isOpen) return;
+    if (bag.isOpen || workbench.isOpen || chest.isOpen || journal.isOpen) return;
     if (object.def === 'station.workbench') {
       workbench.open(object.id);
       presence.paused = true;
@@ -360,8 +379,17 @@ export async function enterIsland(
   SLOT_ACTIONS.forEach((action, slot) =>
     presence.keyboard.onPress(action, () => (building.isOpen ? building.choose(slot) : actions.select(slot))),
   );
+  presence.keyboard.onPress('journal', () => {
+    if (bag.isOpen || workbench.isOpen || chest.isOpen) return; // one panel at a time
+    if (journal.isOpen) journal.close();
+    else {
+      building.close();
+      journal.open();
+      presence.paused = true;
+    }
+  });
   presence.keyboard.onPress('bag', () => {
-    if (workbench.isOpen || chest.isOpen) return; // one panel at a time
+    if (workbench.isOpen || chest.isOpen || journal.isOpen) return; // one panel at a time
     building.close(); // the bag and build mode do not mix
     if (bag.isOpen) {
       bag.close();
@@ -375,7 +403,8 @@ export async function enterIsland(
   presence.keyboard.onPress('cancel', () => {
     if (building.isOpen && !bag.isOpen) {
       building.cancel(); // what is carried goes back first, then build mode closes
-    } else if (bag.isOpen || workbench.isOpen || chest.isOpen) {
+    } else if (bag.isOpen || workbench.isOpen || chest.isOpen || journal.isOpen) {
+      journal.close();
       bag.close();
       workbench.close();
       chest.close();
@@ -384,7 +413,7 @@ export async function enterIsland(
     else if (!currentMenu()) openGameMenu();
   });
   const wheel = (event: WheelEvent): void => {
-    if (bag.isOpen || workbench.isOpen || chest.isOpen || event.deltaY === 0) return;
+    if (bag.isOpen || workbench.isOpen || chest.isOpen || journal.isOpen || event.deltaY === 0) return;
     if (building.isOpen) building.cycle(event.deltaY > 0 ? 1 : -1);
     else actions.cycle(event.deltaY > 0 ? 1 : -1);
   };
@@ -414,7 +443,7 @@ export async function enterIsland(
   /** The permissions the open game menu was made with: its entries depend on them. */
   let gameMenuPermissions = 0;
   const openGameMenu = (quiet = false): void => {
-    if (bag.isOpen || workbench.isOpen || chest.isOpen || visit.planner?.busy || visit.ended) return;
+    if (bag.isOpen || workbench.isOpen || chest.isOpen || journal.isOpen || visit.planner?.busy || visit.ended) return;
     building.close();
     const permissions = visit.role?.permissions ?? 0;
     gameMenuPermissions = permissions;
@@ -503,7 +532,8 @@ export async function enterIsland(
   visit.building = building;
   actions.onCarry = () => building.refresh();
   presence.keyboard.onPress('build', () => {
-    if (bag.isOpen || workbench.isOpen || chest.isOpen || overlay || planner.busy || visit.ended) return;
+    if (bag.isOpen || workbench.isOpen || chest.isOpen || journal.isOpen || overlay || planner.busy || visit.ended)
+      return;
     building.toggle();
   });
   presence.keyboard.onPress('take', () => actions.take());

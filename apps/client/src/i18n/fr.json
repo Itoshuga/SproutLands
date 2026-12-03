@@ -230,5 +230,13 @@
   "compass.north": "nord",
   "compass.south": "sud",
   "compass.east": "est",
-  "compass.west": "ouest"
+  "compass.west": "ouest",
+  "journal.title": "Carnet",
+  "journal.unknown": "? Pas encore trouvé",
+  "journal.slot": "Case {n}",
+  "journal.close": "Fermer",
+  "journal.count": "Trouvés : {found} sur {of}",
+  "journal.complete": "Page complète : {of} sur {of} !",
+  "journal.help": "Tiens un objet une fois pour l’inscrire au carnet.",
+  "settings.action.journal": "Carnet"
 }

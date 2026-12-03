@@ -11,6 +11,7 @@ export type Action =
   | 'run'
   | 'use'
   | 'bag'
+  | 'journal'
   | 'build'
   | 'take'
   | 'turn'
@@ -38,6 +39,8 @@ export const DEFAULT_BINDINGS: Bindings = {
   use: ['KeyE', 'Space'],
   // I and B: the same keys on AZERTY and QWERTY; Tab stays with keyboard navigation.
   bag: ['KeyI', 'KeyB'],
+  // The collection journal (lot 5.2): J, at the same place on AZERTY and QWERTY.
+  journal: ['KeyJ'],
   // Build mode (lot 4.4): C ("construire") and X sit at the same place on AZERTY and QWERTY.
   build: ['KeyC'],
   take: ['KeyX', 'Delete'],

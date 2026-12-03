@@ -28,6 +28,8 @@ export class SlotView extends Container {
   readonly #ring = new Graphics();
   #slot: Slot = null;
   #selected = false;
+  /** Shown as a silhouette: an item of the collection not found yet (lot 5.2). */
+  #unknown = false;
   #hover = false;
   #focused = false;
   #caption: string;
@@ -68,9 +70,10 @@ export class SlotView extends Container {
     return this.#hover;
   }
 
-  show(slot: Slot, selected = this.#selected): void {
+  show(slot: Slot, selected = this.#selected, unknown = false): void {
     this.#slot = slot;
     this.#selected = selected;
+    this.#unknown = unknown;
     this.#render();
   }
 
@@ -91,6 +94,9 @@ export class SlotView extends Container {
     this.#frame.tint = this.#hover && !this.#selected ? 0xfff8ee : 0xffffff;
     const icon = slot ? this.#iconOf(slot.item) : undefined;
     this.#icon.visible = icon !== undefined;
+    // Not found yet: its shape only, in the ink of the interface, faint (never colour alone: also its name).
+    this.#icon.tint = this.#unknown ? COLOURS.ink : 0xffffff;
+    this.#icon.alpha = this.#unknown ? 0.35 : 1;
     if (icon) {
       this.#icon.texture = this.#assets.texture(icon);
       // Centred on whole pixels: an odd-sized icon must not land between two.
@@ -107,7 +113,11 @@ export class SlotView extends Container {
     this.#qty.position.set(SLOT_WIDTH - 4 - this.#qty.textWidth, SLOT_HEIGHT - 9 - this.#qty.textHeight);
     this.#qtyShadow.position.set(this.#qty.x + 1, this.#qty.y + 1);
     this.#ring.visible = this.#focused;
-    const name = slot ? `${itemName(slot.item)}${slot.qty > 1 ? ` (${slot.qty})` : ''}` : t('slot.empty');
+    const name = this.#unknown
+      ? t('journal.unknown')
+      : slot
+        ? `${itemName(slot.item)}${slot.qty > 1 ? ` (${slot.qty})` : ''}`
+        : t('slot.empty');
     this.element.textContent = `${this.#caption} : ${name}`;
     this.element.setAttribute('aria-pressed', String(this.#selected));
   }
