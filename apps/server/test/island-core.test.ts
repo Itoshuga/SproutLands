@@ -386,7 +386,7 @@ describe.skipIf(!DATABASE_URL)('island room core on PostgreSQL', () => {
         .execute();
     };
 
-    it('gives an island made before the workbench its workbench when it wakes, once', async () => {
+    it('gives an island made before the workbench and the crate both when it wakes, once', async () => {
       const zoe = await newPlayer('Zoé');
       const before: Record<string, unknown> = {
         ...createIslandDocument(start!, content.contentVersion, () => randomUUID()),
@@ -401,10 +401,49 @@ describe.skipIf(!DATABASE_URL)('island room core on PostgreSQL', () => {
       let core = await IslandCore.open(db, zoe.islandId, options('room'));
       const bench = core.document.objects.find((o) => o.def === 'station.workbench');
       expect(bench).toMatchObject({ x: 3, y: 8 }); // its place in the starting module, free
-      await core.close(); // saved with it
+      const crate = core.document.objects.find((o) => o.def === 'station.crate');
+      expect(crate).toMatchObject({ x: 9, y: 8 }); // the merchant's crate by the dock (lot 6.3), likewise
+      await core.close(); // saved with them
       core = await IslandCore.open(db, zoe.islandId, options('room-2'));
-      expect(core.document.objects).toEqual([bench]);
+      expect(core.document.objects).toEqual([bench, crate]);
       await core.close();
+    });
+
+    it('sells at the crate for Solins, once, never a tool, never from afar, all saved together (lot 6.3)', async () => {
+      const zoe = await newPlayer('Zoé');
+      await giveSlots(zoe.characterId, { item: 'item.axe', qty: 1 }, { item: 'item.wheat', qty: 5 });
+      let now = T0;
+      const core = await IslandCore.open(db, zoe.islandId, { ...options('room'), clock: () => now });
+      await core.join(zoe.characterId, 'Zoé');
+      const crate = core.document.objects.find((o) => o.def === 'station.crate');
+      if (!crate) throw new Error('no crate');
+      const sale = { id: 'request-sell-0001', crate: crate.id, item: 'item.wheat', qty: 3 };
+      const price = content.sellPrice.get('item.wheat') ?? 0;
+      expect(core.sell(zoe.characterId, sale)).toMatchObject({ outcome: 'sold', earned: 3 * price });
+      now += 1000;
+      expect(core.sell(zoe.characterId, sale)).toMatchObject({ outcome: 'sold', replayed: true });
+      expect(core.solinsOf(zoe.characterId)).toBe(3 * price);
+      now += 1000;
+      expect(core.sell(zoe.characterId, { ...sale, id: 'request-sell-0002', item: 'item.axe', qty: 1 }).outcome).toBe(
+        'unsellable',
+      );
+      now += 1000;
+      expect(core.sell(zoe.characterId, { ...sale, id: 'request-sell-0003', qty: 9 }).outcome).toBe('missing-inputs');
+      now += 1000;
+      expect(core.sell(zoe.characterId, { ...sale, id: 'request-sell-0004', crate: 'nowhere' }).outcome).toBe(
+        'invalid',
+      );
+      // Walked away from the crate, to the far side of the island: out of reach.
+      const me = core.players.get(zoe.characterId);
+      if (me) Object.assign(me, { x: 2 * 16 * 16, y: 4 * 16 * 16 });
+      now += 1000;
+      expect(core.sell(zoe.characterId, { ...sale, id: 'request-sell-0005', qty: 1 }).outcome).toBe('out-of-reach');
+      await core.close();
+      const saved = migrateCharacterDocument(await loadInventory(db, zoe.characterId), [], () => 99).document;
+      expect(saved.solins).toBe(3 * price);
+      expect(totals(saved.slots).get('item.wheat')).toBe(2);
+      expect(totals(saved.slots).get('item.axe')).toBe(1);
+      expect(await auditLedger(db)).toEqual([]);
     });
 
     it('wears only a title reached, sees it after a reload, and takes it off (lot 5.6)', async () => {

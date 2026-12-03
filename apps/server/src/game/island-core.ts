@@ -57,6 +57,8 @@ import {
   type AchievementRule,
   isAchieved,
   type TitleRequest,
+  sell,
+  type SellRequest,
   balanceAfter,
   characterEntry,
   entryProblems,
@@ -839,6 +841,59 @@ export class IslandCore {
       ...(result.gained ? { gained: result.gained } : {}),
       ...(result.spent ? { spent: result.spent } : {}),
       ...(result.bonus ? { bonus: result.bonus } : {}),
+    };
+  }
+
+  /**
+   * Sells items of a character's bag at the island's crate (lot 6.3, D-24): the items leave the bag and the
+   * Solins arrive in the same step, with their entry of the register, all saved by the same checkpoint. A
+   * request sent again returns its recorded outcome; nothing is sold twice.
+   */
+  sell(characterId: string, request: SellRequest, now = this.#clock()): ActionReport & { earned?: number } {
+    const session = this.#sessions.get(characterId);
+    const player = this.players.get(characterId);
+    if (this.#closed || !session || !player) return { outcome: 'invalid', replayed: false, inventoryChanged: false };
+    const known = session.character.recent.find((r) => r.id === request.id);
+    if (known) return { outcome: known.outcome as ActionOutcome, replayed: true, inventoryChanged: false };
+    if (session.lastActionAt !== undefined) {
+      session.actionTokens = Math.min(
+        ACTION_BURST,
+        session.actionTokens + (now - session.lastActionAt) / HAND_COOLDOWN_MS,
+      );
+    }
+    if (session.actionTokens < 1) return { outcome: 'too-fast', replayed: false, inventoryChanged: false };
+    session.actionTokens -= 1;
+    session.lastActionAt = now;
+    const result = sell(
+      {
+        island: this.#document,
+        character: session.character,
+        body: player,
+        catalog: this.catalog,
+        price: (item) => this.#options.content.sellPrice.get(item),
+      },
+      request,
+    );
+    let outcome: ActionOutcome = result.outcome;
+    if (result.outcome === 'sold' && result.slots && result.earned !== undefined) {
+      const price = result.earned / request.qty;
+      session.character = { ...session.character, slots: result.slots };
+      const paid = this.transact(characterId, {
+        key: request.id,
+        kind: 'sale',
+        system: 'source.merchant',
+        delta: result.earned,
+        details: { item: request.item, qty: request.qty, price },
+      });
+      if (!paid) outcome = 'too-rich'; // never reached: the rule checked the balance
+    }
+    session.character = { ...session.character, recent: remember(session.character.recent, request.id, outcome) };
+    session.dirty = true;
+    return {
+      outcome,
+      replayed: false,
+      inventoryChanged: outcome === 'sold',
+      ...(outcome === 'sold' && result.earned !== undefined ? { earned: result.earned } : {}),
     };
   }
 

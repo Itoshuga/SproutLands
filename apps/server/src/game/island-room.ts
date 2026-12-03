@@ -47,6 +47,8 @@ import {
   parseChestId,
   parseChestMove,
   parseCraftRequest,
+  parseSellRequest,
+  SELL_MESSAGE,
   parseMoveItems,
   parseMoveMessage,
   parseUseRequest,
@@ -502,6 +504,26 @@ export function islandRoomClass(deps: IslandRoomDependencies, registry: RoomRegi
         if (report.inventoryChanged || report.progressed || report.found || report.ready)
           this.#sendInventory(client, core, auth.characterId);
       });
+      // The merchant's crate (lot 6.3): items of one's bag for Solins; saved at once, like an extension.
+      this.onMessage(SELL_MESSAGE, (client: Client, raw: unknown) => {
+        const auth = client.auth as SeatAuth | undefined;
+        const request = parseSellRequest(raw);
+        if (!auth || !request) {
+          deps.metrics.rejectedMessages.inc();
+          return;
+        }
+        const report = core.sell(auth.characterId, request);
+        if (report.outcome === 'too-fast') deps.metrics.rejectedMessages.inc();
+        client.send(RESULT_MESSAGE, {
+          id: request.id,
+          outcome: report.outcome,
+          replayed: report.replayed,
+        } satisfies ResultMessage);
+        if (report.inventoryChanged) {
+          this.#sendInventory(client, core, auth.characterId);
+          void this.#save();
+        }
+      });
       this.onMessage(CRAFT_MESSAGE, (client: Client, raw: unknown) => {
         const auth = client.auth as SeatAuth | undefined;
         const request = parseCraftRequest(raw);
@@ -839,7 +861,8 @@ export function islandRoomClass(deps: IslandRoomDependencies, registry: RoomRegi
     #sendInventory(client: Client, core: IslandCore, characterId: string): void {
       const slots = core.slotsOf(characterId);
       const progress = core.progressOf(characterId);
-      if (slots && progress) client.send(INVENTORY_MESSAGE, { slots, progress } satisfies InventoryMessage);
+      const solins = core.solinsOf(characterId) ?? 0;
+      if (slots && progress) client.send(INVENTORY_MESSAGE, { slots, progress, solins } satisfies InventoryMessage);
     }
 
     async #save(): Promise<void> {
