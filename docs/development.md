@@ -116,6 +116,8 @@ Le pivot est la croix rouge, le cadre doré est le rectangle de l'image ; `+`/`�
 
 **Banc d'écoute** (lot 3.8) : `http://127.0.0.1:5190/sounds.html` fait entendre les bruitages du pack et les sons faits par le jeu (ressac en boucle, chaque variante de pas, clic des boutons), les pas à l'allure de la marche et de la course sur la surface choisie, et propose les fichiers WAV des sons faits. Le test de fumée l'ouvre aussi.
 
+**Flux de Solins** (lot 6.6) : `http://127.0.0.1:5190/economy.html` lit le registre de la base locale (`DATABASE_URL` du `.env`) par la route `/api/economy` du serveur de développement, sur la boucle locale seulement : masse monétaire, création et retrait par jour (UTC) et par compte système, prix moyens des ventes et des achats. Tout est agrégé, sans personnage ni île. Le test de fumée l'ouvre aussi.
+
 **Écrans et bacs à sable du client** : `pnpm --filter @cozy/client screens` photographie, sans serveur, l'écran titre, les réglages, les crédits, le sac, l'établi et le coffre en 1024×600, 1280×720, 1080p et 1440p (`build/client/screens/`). Il pilote le coffre à la souris (glisser, clic, demi-pile, dépôt hors du panneau) et échoue sur un texte que la police ne sait pas dessiner ou qui déborde de sa boîte (en largeur ou en lignes). En développement, `?sandbox=chest` (ou `bag`, `workbench`) ouvre un panneau seul, avec un contenu inventé ; ces bacs à sable ne sont jamais dans le *bundle* de production.
 
 **Règles** : les outils écoutent sur `127.0.0.1` uniquement, ne sont jamais construits ni déployés pour les joueurs, et aucune application de `apps/` ne peut en dépendre (vérifié par `pnpm guard`).

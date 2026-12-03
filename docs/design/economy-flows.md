@@ -30,7 +30,10 @@ Ils ne touchent pas aux Solins mais retirent de la valeur du jeu : recettes (ent
 - **Plafond** : 10⁹ Solins par personnage ; une source qui le dépasserait est refusée entière (`too-rich`).
 - **Comptes de test** : `source.test-grant` n'existe que dans les tests automatisés.
 
+## Suivi
+
+Tableau de bord interne (lot 6.6) : `pnpm devtools`, puis `http://127.0.0.1:5190/economy.html`.
+
 ## À venir
 
-- 6.6 : tableau de bord des flux par jour (création, retrait, masse monétaire), lu dans le registre.
 - 6.7 : simulation sur joueurs synthétiques ; seuil E6-5 (au plus ×2 de masse monétaire entre la 10e et la 20e heure).
