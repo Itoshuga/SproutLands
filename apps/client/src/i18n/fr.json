@@ -290,5 +290,17 @@
   "wardrobe.free": "porté dès le départ.",
   "wardrobe.hint": "Essayez librement : ce qui est marqué ? se gagne en jouant.",
   "settings.action.wardrobe": "Garde-robe",
-  "wardrobe.unlocked": "Nouvelle tenue : {name} (O)"
+  "wardrobe.unlocked": "Nouvelle tenue : {name} (O)",
+  "sell.title": "Caisse du marchand",
+  "sell.help": "Choisis ce que tu vends : le prix s’affiche avant de vendre.",
+  "sell.offer": "{item} : {price} Solins l’un. J’en ai {qty}, soit {n} Solins.",
+  "sell.unsellable": "Le marchand ne prend pas : {item}.",
+  "sell.sold": "Vendu : {item} ({qty}) pour {n} Solins.",
+  "sell.one": "Vendre 1",
+  "sell.all": "Tout vendre",
+  "sell.one-for": "Vendre 1 : {n}",
+  "sell.all-for": "Tout : {n}",
+  "solins.balance": "{n} Solins",
+  "action.refused.unsellable": "Le marchand n’en veut pas.",
+  "action.refused.too-rich": "Ma bourse est pleine."
 }

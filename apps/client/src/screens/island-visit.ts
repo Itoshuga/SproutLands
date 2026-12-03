@@ -14,6 +14,8 @@ import {
   type RecipeUnlock,
   type Slot,
   type UseRequest,
+  CRATE,
+  type SellRequest,
 } from '@cozy/shared';
 import type { Ticker } from 'pixi.js';
 import type { Player } from '../api.ts';
@@ -28,6 +30,8 @@ import { LettersPanel } from '../ui/letters-panel.ts';
 import { AchievementsPanel } from '../ui/achievements-panel.ts';
 import { WardrobePanel } from '../ui/wardrobe-panel.ts';
 import { ClockHud } from '../ui/clock-hud.ts';
+import { SellPanel } from '../ui/sell-panel.ts';
+import { SolinsHud } from '../ui/solins-hud.ts';
 import { Daylight } from '../world/daylight.ts';
 import { ChestPanel } from '../ui/chest-panel.ts';
 import { Button } from '../ui/kit.ts';
@@ -91,6 +95,8 @@ export async function enterIsland(
     wardrobe?: WardrobePanel;
     daylight?: Daylight;
     clock?: ClockHud;
+    solins?: SolinsHud;
+    sellPanel?: SellPanel;
     clockOffset?: number;
     /** The recipes unlocked changed (lot 5.4): the workbench follows. */
     unlocksChanged?: () => void;
@@ -117,10 +123,12 @@ export async function enterIsland(
       shape?: IslandShapeMessage;
       slots?: readonly Slot[];
       progress?: Progress;
+      solins?: number;
     };
     leave: () => Promise<void>;
     use: (request: UseRequest) => void;
     craft: (request: CraftRequest) => void;
+    sell: (request: SellRequest) => void;
     extend: (request: ExtendRequest) => void;
     chestMove: (request: ChestMoveRequest) => void;
     build: (request: BuildRequest) => void;
@@ -130,6 +138,7 @@ export async function enterIsland(
     leave: () => Promise.resolve(),
     use: () => undefined,
     craft: () => undefined,
+    sell: () => undefined,
     extend: () => undefined,
     chestMove: () => undefined,
     build: () => undefined,
@@ -158,6 +167,8 @@ export async function enterIsland(
     visit.wardrobe?.destroy();
     visit.daylight?.destroy();
     visit.clock?.destroy();
+    visit.solins?.destroy();
+    visit.sellPanel?.destroy();
     visit.workbench?.destroy();
     visit.chest?.destroy();
     visit.planner?.destroy();
@@ -204,9 +215,10 @@ export async function enterIsland(
     onPicked(message) {
       visit.actions?.picked(message);
     },
-    onInventory(slots, progress) {
+    onInventory(slots, progress, solins) {
       const before = visit.latest.progress;
-      visit.latest = { ...visit.latest, slots, progress };
+      visit.latest = { ...visit.latest, slots, progress, solins };
+      visit.solins?.show(solins);
       visit.journal?.show(progress.found);
       visit.skills?.show(progress);
       // An achievement reached (lot 5.6): said above the character, with the flute.
@@ -289,6 +301,7 @@ export async function enterIsland(
       // Requests left unanswered by the drop are sent again: the server recognises them by their id.
       for (const request of visit.actions?.unanswered() ?? []) visit.use(request);
       for (const request of visit.actions?.unansweredCrafts() ?? []) visit.craft(request);
+      for (const request of visit.actions?.unansweredSales() ?? []) visit.sell(request);
       for (const request of visit.actions?.unansweredChestMoves() ?? []) visit.chestMove(request);
       for (const request of visit.actions?.unansweredBuilds() ?? []) visit.build(request);
       const extension = visit.planner?.unanswered();
@@ -309,6 +322,7 @@ export async function enterIsland(
   visit.leave = () => session.leave();
   visit.use = (request) => session.use(request);
   visit.craft = (request) => session.craft(request);
+  visit.sell = (request) => session.sell(request);
   visit.extend = (request) => session.extend(request);
   visit.chestMove = (request) => session.chestMove(request);
   visit.build = (request) => session.build(request);
@@ -365,6 +379,7 @@ export async function enterIsland(
     // Said where the player looks: in the workbench when it is open, above the character otherwise.
     if (visit.workbench?.isOpen) visit.workbench.refused(t(`action.refused.${refusal}`));
     else if (visit.chest?.isOpen) visit.chest.refused(t(`action.refused.${refusal}`));
+    else if (visit.sellPanel?.isOpen) visit.sellPanel.refused(t(`action.refused.${refusal}`));
     else presence.say(t(`action.refused.${refusal}`));
     game.sounds.play('sfx.boo.1', { volume: 0.35, vary: 50 });
   };
@@ -456,6 +471,28 @@ export async function enterIsland(
   const clockHud = new ClockHud(game.assets, game.stage);
   visit.daylight = daylight;
   visit.clock = clockHud;
+  // The Solins (lot 6.3): the balance under the clock, and the merchant's crate where things are sold.
+  const solinsHud = new SolinsHud(game.assets, game.stage, game.sounds);
+  if (visit.latest.solins !== undefined) solinsHud.show(visit.latest.solins);
+  visit.solins = solinsHud;
+  const sellPanel = new SellPanel(
+    game.assets,
+    game.stage,
+    game.sounds,
+    iconOf,
+    (item) => game.content.sellPrice.get(item),
+    (crate, item, qty) => {
+      if (!actions.sell(crate, item, qty, (request) => session.sell(request))) sellPanel.answered(undefined);
+    },
+    () => {
+      presence.paused = false;
+    },
+  );
+  visit.sellPanel = sellPanel;
+  actions.onSold = (request, earned) => {
+    sellPanel.answered(earned === undefined ? undefined : { item: request.item, qty: request.qty, earned });
+    if (earned !== undefined) solinsHud.celebrate(earned, sellPanel.coinsFrom);
+  };
   presence.onFrame = (view) => {
     daylight.update(view);
     clockHud.show(daylight.now());
@@ -491,7 +528,9 @@ export async function enterIsland(
   );
   // One panel at a time (every panel listed once here): whether one is open, other than `except`.
   const anyPanelOpen = (except?: { readonly isOpen: boolean }): boolean =>
-    [bag, workbench, chest, journal, skills, letters, achievements, wardrobe].some((p) => p !== except && p.isOpen);
+    [bag, workbench, chest, sellPanel, journal, skills, letters, achievements, wardrobe].some(
+      (p) => p !== except && p.isOpen,
+    );
   actions.onChest = (slots, held) => chest.show(slots, held);
   actions.onChestGone = () => {
     chest.close();
@@ -499,7 +538,10 @@ export async function enterIsland(
   };
   actions.onStation = (object) => {
     if (anyPanelOpen()) return;
-    if (object.def === 'station.workbench') {
+    if (object.def === CRATE) {
+      sellPanel.open(object.id);
+      presence.paused = true;
+    } else if (object.def === 'station.workbench') {
       workbench.open(object.id);
       presence.paused = true;
     } else if (game.content.objects.get(object.def)?.storage !== undefined) {
@@ -527,6 +569,7 @@ export async function enterIsland(
     toolbar.show(slots, selected);
     bag.show(slots);
     workbench.show(slots);
+    sellPanel.show(slots);
     visit.building?.refresh(); // the items it can place
   };
   // Keys 1 to 8 choose a toolbar slot, or in build mode an item to place (lot 4.4).
@@ -602,6 +645,7 @@ export async function enterIsland(
       bag.close();
       workbench.close();
       chest.close();
+      sellPanel.close();
     } else if (overlay === 'access') openGameMenu();
     else if (overlay === 'menu') closeGameMenu();
     else if (!currentMenu()) openGameMenu();
