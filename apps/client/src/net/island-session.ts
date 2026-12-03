@@ -18,6 +18,8 @@ import {
   INVENTORY_MESSAGE,
   type InventoryMessage,
   MOVE_ITEMS_MESSAGE,
+  CLAIM_MESSAGE,
+  type ClaimRequest,
   CRAFT_MESSAGE,
   type CraftRequest,
   CHEST_CLOSE_MESSAGE,
@@ -112,6 +114,8 @@ export interface IslandSession {
   /** Moves items between two slots of the player's inventory. */
   moveItems(request: MoveItemsRequest): void;
   craft(request: CraftRequest): void;
+  /** Receive a letter's reward (lot 5.5). */
+  claim(request: ClaimRequest): void;
   /** Asks to extend the island (phase 4); the result comes with the other results. */
   extend(request: ExtendRequest): void;
   /** Places, moves or takes back an object in build mode (lot 4.4). */
@@ -392,6 +396,9 @@ export async function joinIsland(
     },
     craft(request) {
       transmit(() => room.send(CRAFT_MESSAGE, request));
+    },
+    claim(request) {
+      transmit(() => room.send(CLAIM_MESSAGE, request));
     },
     extend(request) {
       transmit(() => room.send(EXTEND_MESSAGE, request));

@@ -253,5 +253,17 @@
   "action.refused.locked": "Je ne connais pas encore cette recette.",
   "workbench.locked.skill": "À apprendre : {skill} niveau {level}.",
   "workbench.locked.collection": "À apprendre : compléter la page « {page} » du carnet.",
-  "workbench.locked.name": "Recette à apprendre"
+  "workbench.locked.name": "Recette à apprendre",
+  "letters.title": "Lettres",
+  "letters.none": "Aucune lettre pour l’instant. D’autres viendront.",
+  "letters.receive": "Recevoir",
+  "letters.receive-what": "Recevoir : {what}",
+  "letters.reward": "En retour :",
+  "letters.count": "Avancement : {count} sur {of}",
+  "letters.done": "C’est fait ! La récompense t’attend.",
+  "letters.ready-row": "{name}, récompense à recevoir",
+  "letters.arrived": "Lettre accomplie ! (L)",
+  "letters.claimed": "Reçu, merci !",
+  "settings.action.letters": "Lettres",
+  "action.refused.not-ready": "Ce n’est pas encore fait."
 }

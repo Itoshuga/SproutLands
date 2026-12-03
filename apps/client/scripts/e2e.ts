@@ -348,6 +348,15 @@ try {
   await page.screenshot({ path: `${outDir}/5c3-skills.png` });
   await page.keyboard.press('Escape');
 
+  // The letters (lot 5.5): L opens them; the first letter of each chain is there, none ready yet.
+  await page.keyboard.press('KeyL');
+  await page.waitForTimeout(300);
+  const letters = await page.locator('#a11y button').allTextContents();
+  if (!letters.some((text) => text.includes('Une terre à réveiller')))
+    throw new Error(`the first letter is missing: ${letters.join(' | ')}`);
+  await page.screenshot({ path: `${outDir}/5c4-letters.png` });
+  await page.keyboard.press('Escape');
+
   // Fell the oak beside the arrival: one step up, the axe (key 3), five hits on it. It falls away from the
   // player, its logs land along its trunk (lot 4.9); a step left along it, and they all fly to the bag. The
   // step lasts until the feet are well inside the next row of tiles (a fixed time would leave them a pixel
