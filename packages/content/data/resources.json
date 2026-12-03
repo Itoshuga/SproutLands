@@ -60,7 +60,7 @@
         "sprite": "nature.stumps/small",
         "blocking": true
       },
-      "topple": "nature.fallen/young"
+      "fall": "nature.tree-fall-young/fall"
     }
   },
   {

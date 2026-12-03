@@ -1,9 +1,9 @@
 // The natural resources as the server shows them (lots 3.1 and 3.3): one sprite each, anchored at the
 // bottom-centre of its footprint, depth-sorted with the characters. A resource that is gone leaves the
 // scene, or shows what remains of it (a felled tree's stump) until it grows back. A hit shakes it for a
-// moment. A felled tree falls (lots 4.9 and 4.10), away from who felled it: the oak and the fruit trees with
-// the pack's animation (mirrored to fall right), the young tree, which the pack draws only standing and
-// lying, toppling onto its lying sprite; each leaves its stump once fallen. A fruit tree (lot 4.10) wears its
+// moment. A felled tree falls (lots 4.9 to 4.11), away from who felled it, frame by frame (mirrored to fall
+// right): the oak and the fruit trees with the pack's animation, the young tree with the one composed for it
+// from the pack's pixels at build time; each leaves its stump once fallen. A fruit tree (lot 4.10) wears its
 // fruit over it while it bears it: shaken off, the fruit leaves the crown as it falls to the ground (drops.ts),
 // and grows back in view with the pack's animation. The player's own actions play their feedback at once
 // (prediction); the same changes coming back from the server, or made by other players, play it when they
@@ -36,20 +36,8 @@ export interface ShownResource {
   readonly fruit?: boolean;
 }
 
-/** A felled tree's crown meets the ground on this frame of the pack's fall (100 ms each). */
+/** A felled tree's crown meets the ground on this frame of its fall (the pack's, or composed after it). */
 const CROWN_LANDS_FRAME = 4;
-/**
- * A young tree topples (lot 4.10) as the oak falls: it leans faster and faster about its base until its crown
- * meets the ground, at the same moment as the oak's (frame 4 of 100 ms), in steps of 50 ms (the pack draws
- * at 100 ms: twice as many steps, still drawn, not slid); it then lies, and fades in steps as the oak's fall
- * ends, both lasting the pack's 13 frames. Its lying sprite lies against its stump's side.
- */
-const TOPPLE_MS = CROWN_LANDS_FRAME * 100;
-const TOPPLE_STEP_MS = 50;
-const LIE_MS = 900;
-const FADE = [0.75, 0.5, 0.25] as const;
-const FADE_STEP_MS = 100;
-const LYING_GAP = 4;
 
 /** Where a thing of `width` tiles at tile (x, y) stands, in world source pixels. */
 export const anchorOf = (x: number, y: number, width: number): { x: number; y: number } => ({
@@ -74,11 +62,10 @@ interface Falling {
   readonly side: -1 | 1;
   age: number;
   landed: boolean;
-  /** The pack's fall, frame by frame, and the frame shown; or none: the tree topples onto `lying`. */
-  readonly frames: readonly string[] | undefined;
+  /** Its fall, frame by frame, and the frame shown. */
+  readonly frames: readonly string[];
   readonly frameMs: number;
   frame: number;
-  readonly lying: string | undefined;
 }
 
 interface Shown {
@@ -254,14 +241,11 @@ export class ResourceLayer {
     if (!this.#reducedMotion) shown.shakeAge = 0;
   }
 
-  /**
-   * Starts a felled tree's fall to a side, if it falls (and effects are not reduced): the pack's fall, or a
-   * topple onto its lying sprite.
-   */
+  /** Starts a felled tree's fall to a side, if it falls (and effects are not reduced). */
   #fall(shown: Shown, side: -1 | 1 | undefined): boolean {
     const harvest = this.#content.resources.get(shown.def)?.harvest;
     const animation = harvest?.fall ? this.#assets.atlas.animations[harvest.fall] : undefined;
-    if (!side || (!animation && !harvest?.topple) || this.#reducedMotion) return false;
+    if (!side || !animation || this.#reducedMotion) return false;
     this.#stopGrowing(shown);
     this.#removeFalling(shown);
     const sprite = new Sprite();
@@ -272,16 +256,11 @@ export class ResourceLayer {
       side,
       age: 0,
       landed: false,
-      frames: animation?.frames,
-      frameMs: animation?.frameMs ?? 0,
+      frames: animation.frames,
+      frameMs: animation.frameMs,
       frame: 0,
-      lying: animation ? undefined : harvest?.topple,
     };
-    if (animation) this.#fallFrame(shown.falling, 0);
-    else {
-      this.#setFrame(sprite, shown.frame); // the tree itself, about to lean, over its stump
-      sprite.zIndex += 0.25;
-    }
+    this.#fallFrame(shown.falling, 0);
     this.#depth.add(sprite, shown.at.y);
     return true;
   }
@@ -290,59 +269,29 @@ export class ResourceLayer {
     const falling = shown.falling;
     if (!falling) return;
     falling.age += frameMs;
-    const lands = falling.frames ? CROWN_LANDS_FRAME * falling.frameMs : TOPPLE_MS;
-    if (!falling.landed && falling.age >= lands) {
+    if (!falling.landed && falling.age >= CROWN_LANDS_FRAME * falling.frameMs) {
       falling.landed = true;
       this.events?.landed(shown.def, popOrigin({ x: shown.at.x, y: shown.at.y, fall: falling.side }));
     }
-    if (falling.frames) {
-      const frame = Math.floor(falling.age / falling.frameMs);
-      if (frame >= falling.frames.length) {
-        this.#stopFalling(shown); // fallen: its stump stays
-        return;
-      }
-      if (frame !== falling.frame) this.#fallFrame(falling, frame);
+    const frame = Math.floor(falling.age / falling.frameMs);
+    if (frame >= falling.frames.length) {
+      this.#stopFalling(shown); // fallen: its stump stays
       return;
     }
-    this.#stepTopple(shown, falling);
+    if (frame !== falling.frame) this.#fallFrame(falling, frame);
   }
 
   /**
    * Shows one frame of a fall, anchored at its pivot (every frame shares the tree's base pixel). The first
-   * frame is the standing oak itself, never mirrored: a tree falling right turns to its mirror (its light
+   * frame is the standing tree itself, never mirrored: a tree falling right turns to its mirror (its light
    * from the other side) only as it starts to lean, where the eye does not catch it.
    */
   #fallFrame(falling: Falling, index: number): void {
-    const id = falling.frames?.[index];
+    const id = falling.frames[index];
     if (!id) return;
     falling.frame = index;
     this.#setFrame(falling.sprite, id);
     falling.sprite.scale.x = index === 0 || falling.side === -1 ? 1 : -1;
-  }
-
-  /** A young tree toppling (lot 4.10): leaning about its base, then lying, then fading; its stump stays. */
-  #stepTopple(shown: Shown, falling: Falling): void {
-    const { sprite, side, age } = falling;
-    if (age >= TOPPLE_MS + LIE_MS) {
-      this.#stopFalling(shown);
-      return;
-    }
-    if (age < TOPPLE_MS) {
-      // Faster and faster, in drawn steps: a quarter turn once its crown meets the ground.
-      const t = (Math.floor(age / TOPPLE_STEP_MS) * TOPPLE_STEP_MS) / TOPPLE_MS;
-      sprite.rotation = side * (Math.PI / 2) * t * t;
-      return;
-    }
-    if (falling.lying && sprite.rotation !== 0) {
-      // Lying against its stump's side: the pack draws it fallen to the left, mirrored to lie on the right.
-      sprite.rotation = 0;
-      this.#setFrame(sprite, falling.lying);
-      sprite.scale.x = side === -1 ? 1 : -1;
-      sprite.x = shown.at.x + side * LYING_GAP;
-    }
-    const fading = Math.floor((age - (TOPPLE_MS + LIE_MS - FADE.length * FADE_STEP_MS)) / FADE_STEP_MS);
-    const alpha = fading < 0 ? 1 : (FADE[fading] ?? 0);
-    if (sprite.alpha !== alpha) sprite.alpha = alpha;
   }
 
   #stopFalling(shown: Shown): void {
@@ -395,9 +344,8 @@ export class ResourceLayer {
     if (!shown) return;
     const standing = shown.present && !this.#hidden.has(id);
     this.#show(shown.sprite, standing && !shown.falling, shown.at.y);
-    // The stump shows once the pack's fall is over (its last frames hold it), or as soon as a tree topples
-    // from it (the trunk breaks off at the ground: the toppling tree is drawn over it).
-    const stump = !standing && (!shown.falling || shown.falling.lying !== undefined);
+    // The stump shows once the fall is over (its frames hold it until then).
+    const stump = !standing && !shown.falling;
     if (shown.remains) this.#show(shown.remains, stump, shown.at.y);
     if (shown.fruit) this.#show(shown.fruit, standing && !shown.falling && shown.bearing, shown.at.y);
   }

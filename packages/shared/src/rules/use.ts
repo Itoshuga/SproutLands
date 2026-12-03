@@ -52,8 +52,6 @@ export interface HarvestRule {
   readonly remains?: { readonly sprite: string; readonly blocking: boolean } | undefined;
   /** How a felled tree falls (an animation, lot 4.9): its wood then lies along its trunk. */
   readonly fall?: string | undefined;
-  /** The lying sprite a tree the pack draws no fall for topples onto (lot 4.10); its wood lies as for a fall. */
-  readonly topple?: string | undefined;
   /**
    * The fruit a tree bears (lot 4.10): any hit of its tool shakes it off, one of `item` per fruit hanging at
    * `at` (from the tree's base, source pixels), and it bears again `regrowMs` later.
@@ -261,7 +259,7 @@ export function useOnTile(context: UseContext, request: UseRequest): UseResult {
     // Knocked out with a tool: it falls to the ground around the resource, a felled tree away from the
     // player (towards land), whatever the bag holds.
     let fell: -1 | 1 | undefined;
-    if (rule.fall || rule.topple) {
+    if (rule.fall) {
       const away: -1 | 1 = body.x / SUBPIXELS >= origin.x ? -1 : 1;
       const side = (s: -1 | 1): number => (s === -1 ? target.x - 1 : target.x + width);
       fell =

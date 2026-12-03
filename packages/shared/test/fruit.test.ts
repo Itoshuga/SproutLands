@@ -1,7 +1,7 @@
 // Fruit trees and falling trees (lot 4.10): any hit of the axe shakes a fruit tree's fruit to the ground,
 // each fruit falling from where it hangs to beside the trunk; the fruit grows back later, and a felling never
-// brings it back sooner. Every tree falls: the oak and the fruit trees with the pack's fall, the young tree
-// toppling onto its lying sprite, their wood along their trunk.
+// brings it back sooner. Every tree falls, its wood along its trunk: the young tree too (its fall composed at
+// build time, lot 4.11).
 import { describe, expect, it } from 'vitest';
 import {
   bearsFruit,
@@ -49,7 +49,7 @@ const HARVEST: Record<string, HarvestRule> = {
     drops: [{ item: 'item.log', min: 1, max: 1 }],
     regrowMs: TREE_MS,
     remains: { sprite: 'stump', blocking: true },
-    topple: 'young-lying',
+    fall: 'young-fall',
   },
 };
 const catalog: GameCatalog = {
@@ -212,7 +212,7 @@ describe('a fruit tree hit with the axe', () => {
 });
 
 describe('a young tree felled', () => {
-  it('topples away from the player, its wood lying along its trunk once it has landed', () => {
+  it('falls away from the player, its wood lying along its trunk once its crown has landed', () => {
     const result = hit(3, 2, { body: feet(3 * 16 + 8 - 12, 2 * 16 + 14) });
     expect(result.outcome).toBe('gathered');
     expect(result.fell).toBe(1);

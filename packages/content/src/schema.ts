@@ -180,13 +180,11 @@ export const Harvest = z.strictObject({
   regrowMs: positiveInt.optional(),
   /** What stays while it grows back (a felled tree's stump), and whether it blocks the way. */
   remains: z.strictObject({ sprite: SpriteRef, blocking: z.boolean() }).optional(),
-  /** How it falls when felled (an animation, lot 4.9): its wood then lies along its trunk. */
-  fall: SpriteRef.optional(),
   /**
-   * A tree the pack draws standing and lying but not falling (the young tree, lot 4.10): it topples onto this
-   * lying sprite, its wood then along its trunk as for a fall. Not with `fall`.
+   * How it falls when felled (an animation, lot 4.9): its wood then lies along its trunk. The pack's own for
+   * the oak and the fruit trees, composed at build time for the young tree (lot 4.11).
    */
-  topple: SpriteRef.optional(),
+  fall: SpriteRef.optional(),
   /**
    * The fruit it bears (lot 4.10), drawn over it: one hit of its tool shakes it all to the ground, and it
    * grows back after `regrowMs`. `at`: each fruit where the pack draws it in the crown (its centre, in source
