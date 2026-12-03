@@ -158,7 +158,7 @@ Acceptation : progression non linéaire vérifiée (plusieurs chemins d'objectif
 Monnaie, ventes aux PNJ, sources et puits documentés, journal en partie double, tableau de bord des flux, équilibrage par données. Les échanges entre joueurs ne viennent **qu'après** les tests d'intégrité et de sécurité.
 Acceptation : registre toujours équilibré (audit automatique) ; simulation économique sur des joueurs synthétiques sans dérive inflationniste au-delà du seuil fixé.
 
-**Audit et découpage** (2026-12-03) : [phase-6-plan.md](phase-6-plan.md). Décisions E6-1 à E6-7 en attente.
+**Audit et découpage** (2026-12-03) : [phase-6-plan.md](phase-6-plan.md). Décisions prises (D-24) : les Solins, une caisse près du ponton, un solde par personnage.
 
 ## Phase 7 — Élevage, pêche, automatisation
 

@@ -1,6 +1,6 @@
 # Phase 6 — Économie interne : audit et découpage
 
-> Préparé le 2026-12-03, après le lot 5.9 ([validation de la phase 5](phase-5-validation.md)). **Aucun code de la phase 6 n'est écrit** : les décisions de la section 5 attendent le porteur du projet. Ce document distingue ce qui a été **constaté** dans le code et les assets de ce qui est **proposé**.
+> **Décisions prises le 2026-12-03 (D-24)** : la monnaie s'appelle les **Solins** ; caisse près du ponton, vente immédiate ; un solde par personnage ; recommandations E6-5 à E6-7 acceptées. Préparé le 2026-12-03, après le lot 5.9 ([validation de la phase 5](phase-5-validation.md)). Ce document distingue ce qui a été **constaté** dans le code et les assets de ce qui est **proposé**.
 
 ## 1. Périmètre (roadmap)
 
