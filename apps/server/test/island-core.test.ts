@@ -1,7 +1,7 @@
 // The island room core on a real PostgreSQL: exclusive lease, capacity, sessions, fencing after a crash,
 // refusal of a corrupt island, the wake time, and authoritative movement (speed hacks gain nothing).
 import { randomUUID } from 'node:crypto';
-import { extensionCostOf, loadContent } from '@cozy/content';
+import { extensionCostOf, extensionSolinsOf, loadContent } from '@cozy/content';
 import {
   createDatabase,
   createIsland,
@@ -36,6 +36,7 @@ import { summarize } from '@cozy/telemetry';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { IslandCore, IslandUnavailableError, MAX_PLAYERS } from '../src/game/island-core.ts';
+import { grantSolins } from './support/solins.ts';
 
 const DATABASE_URL = process.env['DATABASE_URL'];
 const content = loadContent();
@@ -478,6 +479,36 @@ describe.skipIf(!DATABASE_URL)('island room core on PostgreSQL', () => {
       const saved = migrateCharacterDocument(await loadInventory(db, zoe.characterId), [], () => 99).document;
       expect(saved.solins).toBe(earned - 2 * cost);
       expect(totals(saved.slots).get('item.wheat.seeds')).toBe(2);
+      expect(await auditLedger(db)).toEqual([]);
+    });
+
+    it('gives a letter its Solins with its reward, once (lot 6.5)', async () => {
+      const zoe = await newPlayer('Zoé');
+      await db
+        .updateTable('character_state')
+        .set({
+          inventory: JSON.stringify({
+            v: CHARACTER_DOCUMENT_VERSION,
+            slots: Array.from({ length: INVENTORY_SLOTS }, () => null),
+            recent: [],
+            progress: { xp: {}, found: [], quests: { done: [], counts: { 'quest.wood.fell': 1 } } },
+          }),
+        })
+        .where('character_id', '=', zoe.characterId)
+        .execute();
+      let now = T0;
+      const core = await IslandCore.open(db, zoe.islandId, { ...options('room'), clock: () => now });
+      await core.join(zoe.characterId, 'Zoé');
+      const claim = { id: 'request-claim-0001', quest: 'quest.wood.fell' };
+      expect(core.claim(zoe.characterId, claim).outcome).toBe('claimed');
+      now += 1000;
+      expect(core.claim(zoe.characterId, claim)).toMatchObject({ replayed: true });
+      now += 1000;
+      expect(core.claim(zoe.characterId, { ...claim, id: 'request-claim-0002' }).outcome).toBe('invalid');
+      const given = content.quests.get('quest.wood.fell')?.solins ?? 0;
+      expect(given).toBeGreaterThan(0);
+      expect(core.solinsOf(zoe.characterId)).toBe(given);
+      await core.close();
       expect(await auditLedger(db)).toEqual([]);
     });
 
@@ -1334,6 +1365,7 @@ describe.skipIf(!DATABASE_URL)('island room core on PostgreSQL', () => {
       it('extends the island once, paid once, saved with its registry row, and sent again in vain', async () => {
         const zoe = await newPlayer('Zoé');
         await giveSlots(zoe.characterId, ...enough());
+        await grantSolins(db, zoe.characterId, zoe.islandId, 10_000);
         let now = T0;
         const core = await IslandCore.open(db, zoe.islandId, { ...options('room'), clock: () => now });
         await core.join(zoe.characterId, 'Zoé');
@@ -1370,11 +1402,38 @@ describe.skipIf(!DATABASE_URL)('island room core on PostgreSQL', () => {
         await again.close();
       });
 
+      it('asks its share in Solins, refused whole without it, and names the entry that paid (lot 6.5)', async () => {
+        const zoe = await newPlayer('Zoé');
+        await giveSlots(zoe.characterId, ...enough());
+        let now = T0;
+        let core = await IslandCore.open(db, zoe.islandId, { ...options('room'), clock: () => now });
+        await core.join(zoe.characterId, 'Zoé');
+        const need = extensionSolinsOf(content, 1);
+        expect(need).toBeGreaterThan(0);
+        expect(core.extend(zoe.characterId, extendRequest(0, -1)).outcome).toBe('too-poor');
+        expect(countItem(core.slotsOf(zoe.characterId) ?? [], 'item.log')).toBe(99); // nothing taken
+        await core.close();
+        await grantSolins(db, zoe.characterId, zoe.islandId, need + 7);
+        now += 1_000;
+        core = await IslandCore.open(db, zoe.islandId, { ...options('room-2'), clock: () => now });
+        await core.join(zoe.characterId, 'Zoé');
+        const request = extendRequest(0, -1);
+        expect(core.extend(zoe.characterId, request).outcome).toBe('extended');
+        expect(core.solinsOf(zoe.characterId)).toBe(7);
+        await core.close();
+        const row = await sql<{ kind: string; details: { mx: number } }>`
+          SELECT e.kind, e.details FROM island_modules m JOIN ledger_entries e ON e.id = m.ledger_entry_id
+          WHERE m.island_id = ${zoe.islandId}`.execute(db);
+        expect(row.rows).toEqual([{ kind: 'extension', details: { mx: 0, my: -1, nth: 1 } }]);
+        expect(await auditLedger(db)).toEqual([]);
+      });
+
       it('lets one of two players extend the same place at the same moment, and refuses who may not', async () => {
         const zoe = await newPlayer('Zoé');
         const max = await newPlayer('Max');
         const ana = await newPlayer('Ana');
         for (const p of [zoe, max, ana]) await giveSlots(p.characterId, ...enough());
+        for (const p of [zoe, max, ana]) await grantSolins(db, p.characterId, p.islandId, 10_000);
         const core = await IslandCore.open(db, zoe.islandId, { ...options('room'), clock: () => T0 });
         await core.join(zoe.characterId, 'Zoé');
         await core.join(max.characterId, 'Max', ROLE_PERMISSIONS.owner); // a manager
@@ -1399,6 +1458,7 @@ describe.skipIf(!DATABASE_URL)('island room core on PostgreSQL', () => {
           { item: 'item.house', qty: 1 },
           { item: 'item.table', qty: 1 },
         );
+        await grantSolins(db, zoe.characterId, zoe.islandId, 10_000);
         let now = T0;
         let core = await IslandCore.open(db, zoe.islandId, { ...options('room'), clock: () => now });
         const me = await core.join(zoe.characterId, 'Zoé');
@@ -1440,6 +1500,7 @@ describe.skipIf(!DATABASE_URL)('island room core on PostgreSQL', () => {
       it('lets eight players share the house, some inside and some out, each walking freely (lot 4.6)', async () => {
         const zoe = await newPlayer('Zoé');
         await giveSlots(zoe.characterId, ...enough(), { item: 'item.house', qty: 1 });
+        await grantSolins(db, zoe.characterId, zoe.islandId, 10_000);
         let now = T0;
         const core = await IslandCore.open(db, zoe.islandId, { ...options('room'), clock: () => now });
         const bodies = [await core.join(zoe.characterId, 'Zoé')];
@@ -1504,6 +1565,7 @@ describe.skipIf(!DATABASE_URL)('island room core on PostgreSQL', () => {
       it('applies an extension once across a crash before its save, and the request sent again', async () => {
         const zoe = await newPlayer('Zoé');
         await giveSlots(zoe.characterId, ...enough());
+        await grantSolins(db, zoe.characterId, zoe.islandId, 10_000);
         const crashed = await IslandCore.open(db, zoe.islandId, { ...options('crashed', 300), clock: () => T0 });
         await crashed.join(zoe.characterId, 'Zoé');
         const request = extendRequest(0, -1);

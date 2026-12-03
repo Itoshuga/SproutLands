@@ -55,6 +55,7 @@ import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { RoomTimings } from '../src/game/game-server.ts';
 import { type Host, Hosts } from './support/hosts.ts';
+import { grantSolins } from './support/solins.ts';
 
 const DATABASE_URL = process.env['DATABASE_URL'];
 const content = loadContent();
@@ -203,6 +204,7 @@ describe.skipIf(!DATABASE_URL)('validation of phase 4, with game server processe
       })
       .where('character_id', '=', player.characterId)
       .execute();
+    await grantSolins(db, player.characterId, player.islandId, 10_000); // extensions cost Solins too (lot 6.5)
   };
   const savedBag = async (player: Player): Promise<readonly Slot[]> =>
     migrateCharacterDocument(await loadInventory(db, player.characterId), [], () => 99).document.slots;

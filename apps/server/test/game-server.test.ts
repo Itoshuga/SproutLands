@@ -56,6 +56,7 @@ import { createIslandRoomMetrics, type IslandRoomMetrics, MetricsRegistry } from
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type GameServer, startGameServer } from '../src/game/game-server.ts';
+import { grantSolins } from './support/solins.ts';
 
 const DATABASE_URL = process.env['DATABASE_URL'];
 const content = loadContent();
@@ -517,6 +518,7 @@ describe.skipIf(!DATABASE_URL)('game server on PostgreSQL', () => {
       })
       .where('character_id', '=', characterId)
       .execute();
+    await grantSolins(db, characterId, eve.islandId, 10_000); // the extension's share in Solins (lot 6.5)
     const owner = await enter(eve);
     const member = await enter({ accountId: ben.accountId, islandId: eve.islandId });
     await owner.island;
