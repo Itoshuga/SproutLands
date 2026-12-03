@@ -216,6 +216,13 @@ export function validateContent(raw: unknown, locale: Readonly<Record<string, st
       if (found && drop.max > found.stackSize)
         issues.push(`${resource.id}: ${drop.max} x ${drop.item} exceeds its stack size`);
     }
+    const harvest = resource.harvest;
+    if (harvest?.fall && harvest.topple) issues.push(`${resource.id}: falls or topples, not both`);
+    if (harvest?.fruit) {
+      item(resource.id, harvest.fruit.item);
+      // Its tool shakes the fruit off: a tree picked by hand has nothing to shake it with.
+      if (harvest.tool === 'hand') issues.push(`${resource.id}: fruit is shaken off by a tool`);
+    }
   }
   for (const stack of data.starterKit) {
     const found = item('starter kit', stack.item);
@@ -291,6 +298,12 @@ export function spriteReferences(raw: RawContent): {
     frames.set(r.sprite, r.id);
     if (r.harvest?.remains) frames.set(r.harvest.remains.sprite, r.id);
     if (r.harvest?.fall) plainAnimations.set(r.harvest.fall, r.id);
+    if (r.harvest?.topple) frames.set(r.harvest.topple, r.id);
+    if (r.harvest?.fruit) {
+      plainAnimations.set(r.harvest.fruit.hanging, r.id);
+      plainAnimations.set(r.harvest.fruit.grow, r.id);
+      plainAnimations.set(r.harvest.fruit.crownGrow, r.id);
+    }
   }
   for (const d of raw.decor) frames.set(d.sprite, d.id);
   for (const t of raw.tools) animations.set(t.animation, t.id);

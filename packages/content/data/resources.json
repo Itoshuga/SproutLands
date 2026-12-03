@@ -59,12 +59,13 @@
       "remains": {
         "sprite": "nature.stumps/small",
         "blocking": true
-      }
+      },
+      "topple": "nature.fallen/young"
     }
   },
   {
     "id": "resource.tree.apple",
-    "sprite": "nature.trees/apple",
+    "sprite": "nature.trees/oak",
     "footprint": {
       "width": 1,
       "height": 1
@@ -90,12 +91,34 @@
       "remains": {
         "sprite": "nature.stumps/medium",
         "blocking": true
+      },
+      "fall": "nature.tree-fall/fall",
+      "fruit": {
+        "item": "item.apple",
+        "at": [
+          {
+            "x": 5,
+            "y": -22
+          },
+          {
+            "x": -7,
+            "y": -19
+          },
+          {
+            "x": 2,
+            "y": -12
+          }
+        ],
+        "regrowMs": 1800000,
+        "hanging": "nature.fruit-apple/hanging",
+        "grow": "nature.fruit-apple/grow",
+        "crownGrow": "nature.tree-anim/grow"
       }
     }
   },
   {
     "id": "resource.tree.pear",
-    "sprite": "nature.trees/pear",
+    "sprite": "nature.trees/oak",
     "footprint": {
       "width": 1,
       "height": 1
@@ -121,6 +144,28 @@
       "remains": {
         "sprite": "nature.stumps/medium",
         "blocking": true
+      },
+      "fall": "nature.tree-fall/fall",
+      "fruit": {
+        "item": "item.pear",
+        "at": [
+          {
+            "x": -5,
+            "y": -23
+          },
+          {
+            "x": 5,
+            "y": -18
+          },
+          {
+            "x": -4,
+            "y": -13
+          }
+        ],
+        "regrowMs": 1800000,
+        "hanging": "nature.fruit-pear/hanging",
+        "grow": "nature.fruit-pear/grow",
+        "crownGrow": "nature.tree-anim/grow"
       }
     }
   },

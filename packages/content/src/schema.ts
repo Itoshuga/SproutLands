@@ -182,6 +182,30 @@ export const Harvest = z.strictObject({
   remains: z.strictObject({ sprite: SpriteRef, blocking: z.boolean() }).optional(),
   /** How it falls when felled (an animation, lot 4.9): its wood then lies along its trunk. */
   fall: SpriteRef.optional(),
+  /**
+   * A tree the pack draws standing and lying but not falling (the young tree, lot 4.10): it topples onto this
+   * lying sprite, its wood then along its trunk as for a fall. Not with `fall`.
+   */
+  topple: SpriteRef.optional(),
+  /**
+   * The fruit it bears (lot 4.10), drawn over it: one hit of its tool shakes it all to the ground, and it
+   * grows back after `regrowMs`. `at`: each fruit where the pack draws it in the crown (its centre, in source
+   * pixels from the tree's base): as many fall, each from there. `hanging` and `grow`: the fruit's layer
+   * (animations: still, growing back), with the crown's own animation as it grows back.
+   */
+  fruit: z
+    .strictObject({
+      item: ItemId,
+      at: z
+        .array(z.strictObject({ x: z.number().int(), y: z.number().int() }))
+        .min(1)
+        .max(8),
+      regrowMs: positiveInt,
+      hanging: SpriteRef,
+      grow: SpriteRef,
+      crownGrow: SpriteRef,
+    })
+    .optional(),
 });
 
 export const Resource = z.strictObject({

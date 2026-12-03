@@ -144,6 +144,18 @@
     "stackSize": 99
   },
   {
+    "id": "item.apple",
+    "category": "forage",
+    "icon": "icons.fruits/apple",
+    "stackSize": 99
+  },
+  {
+    "id": "item.pear",
+    "category": "forage",
+    "icon": "icons.fruits/pear",
+    "stackSize": 99
+  },
+  {
     "id": "item.fence",
     "category": "placeable",
     "icon": "icons.fences/fence",
