@@ -256,6 +256,16 @@ describe('validateContent', () => {
     expect(issuesOf(content)).toContain('recipe.planks: an output is also an input');
   });
 
+  it('puts each item of the collection on one page, and only items of the content (lot 5.2)', () => {
+    const content = raw();
+    const pages = content['collections'] as { id: string; items: string[] }[];
+    pages[1]!.items.push('item.log', 'item.unicorn');
+    expect(issuesOf(content)).toEqual([
+      'collection.nature: unknown item item.unicorn',
+      'collection.materials: item.log is already on collection.nature',
+    ]);
+  });
+
   it('keeps skills rising, fed by things of the content, and named (lot 5.1)', () => {
     const content = raw();
     const skills = content['skills'] as { id: string; levels: number[]; sources: { of?: string }[] }[];

@@ -59,5 +59,10 @@
   "skill.foraging.name": "Cueillette",
   "skill.mining.name": "Minage",
   "skill.crafting.name": "Artisanat",
-  "skill.fishing.name": "Pêche"
+  "skill.fishing.name": "Pêche",
+  "collection.harvest.name": "Récoltes",
+  "collection.nature.name": "Nature",
+  "collection.materials.name": "Atelier",
+  "collection.garden.name": "Jardin",
+  "collection.furniture.name": "Mobilier"
 }

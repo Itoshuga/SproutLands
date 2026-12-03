@@ -1,0 +1,77 @@
+[
+  {
+    "id": "collection.harvest",
+    "items": [
+      "item.wheat.seeds",
+      "item.wheat",
+      "item.carrot.seeds",
+      "item.carrot",
+      "item.cauliflower.seeds",
+      "item.cauliflower",
+      "item.pumpkin.seeds",
+      "item.pumpkin"
+    ]
+  },
+  {
+    "id": "collection.nature",
+    "items": [
+      "item.flower.yellow",
+      "item.flower.pink",
+      "item.flower.white",
+      "item.flower.blue",
+      "item.flower.lavender",
+      "item.mushroom.red",
+      "item.mushroom.purple",
+      "item.apple",
+      "item.pear"
+    ]
+  },
+  {
+    "id": "collection.materials",
+    "items": [
+      "item.log",
+      "item.branch",
+      "item.stick",
+      "item.plank",
+      "item.stone",
+      "item.hoe",
+      "item.watering-can",
+      "item.axe",
+      "item.pickaxe"
+    ]
+  },
+  {
+    "id": "collection.garden",
+    "items": [
+      "item.fence",
+      "item.path.stone",
+      "item.sign",
+      "item.chest",
+      "item.basket",
+      "item.pot.sunflower",
+      "item.pot.leafy",
+      "item.pot.flower",
+      "item.house"
+    ]
+  },
+  {
+    "id": "collection.furniture",
+    "items": [
+      "item.bed.green",
+      "item.bed.blue",
+      "item.bed.pink",
+      "item.dresser",
+      "item.chair",
+      "item.armchair",
+      "item.stool",
+      "item.table",
+      "item.table.side",
+      "item.lamp.green",
+      "item.lamp.blue",
+      "item.lamp.pink",
+      "item.rug.green",
+      "item.rug.blue",
+      "item.rug.pink"
+    ]
+  }
+]

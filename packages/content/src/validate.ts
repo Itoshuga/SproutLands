@@ -22,6 +22,7 @@ import {
   RawContent,
   type Recipe,
   type Resource,
+  type CollectionPage,
   type Skill,
   type Stack,
   type Station,
@@ -46,6 +47,8 @@ export interface Content {
   readonly farming: { readonly waterLastsMs: number };
   /** Skills (phase 5), in the order players see them. */
   readonly skills: ReadonlyMap<string, Skill>;
+  /** The pages of the collection (lot 5.2), in order. */
+  readonly collections: ReadonlyMap<string, CollectionPage>;
 }
 
 export interface ValidationResult {
@@ -82,6 +85,7 @@ export function validateContent(raw: unknown, locale: Readonly<Record<string, st
   const decor = index(data.decor);
   const modules = index(data.modules);
   const skills = index(data.skills);
+  const collections = index(data.collections);
   const extensions = index(data.extensions);
 
   // Module templates: terrain text first, then the joining rules on the island they would create.
@@ -246,8 +250,19 @@ export function validateContent(raw: unknown, locale: Readonly<Record<string, st
     }
   }
 
-  // Every named thing (items, stations, extension modules, skills) has a French name; no translation points at nothing.
-  const named = [...items.keys(), ...stations.keys(), ...extensions.keys(), ...skills.keys()];
+  // The collection: each page holds items of the content, and an item lies on one page only.
+  const onPage = new Map<string, string>();
+  for (const page of data.collections)
+    for (const itemId of page.items) {
+      item(page.id, itemId);
+      const other = onPage.get(itemId);
+      if (other) issues.push(`${page.id}: ${itemId} is already on ${other}`);
+      onPage.set(itemId, page.id);
+    }
+
+  // Every named thing (items, stations, extension modules, skills, collection pages) has a French name; no
+  // translation points at nothing.
+  const named = [...items.keys(), ...stations.keys(), ...extensions.keys(), ...skills.keys(), ...collections.keys()];
   for (const id of named) if (!locale[nameKey(id)]) issues.push(`${id}: missing translation ${nameKey(id)}`);
   const known = new Set(named.map(nameKey));
   for (const key of Object.keys(locale)) if (!known.has(key)) issues.push(`translation ${key} matches no content`);
@@ -271,6 +286,7 @@ export function validateContent(raw: unknown, locale: Readonly<Record<string, st
             starterKit: data.starterKit,
             farming: data.farming,
             skills,
+            collections,
           }
         : null,
     issues,

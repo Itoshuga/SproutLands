@@ -16,6 +16,7 @@ export const ResourceId = id('resource');
 export const DecorId = id('decor');
 export const ModuleTemplateId = id('module');
 export const SkillId = id('skill');
+export const CollectionId = id('collection');
 /** Atlas frame id from the asset manifest, e.g. "icons.crops/carrot" or "crops/carrot.stage0". */
 export const SpriteRef = z.string().regex(new RegExp(`^${SLUG}/${SLUG}(/\\d+)?$`), 'must be an atlas frame id');
 /** Atlas animation prefix whose four directions exist, e.g. "character.player/till". */
@@ -278,6 +279,12 @@ export const Skill = z.strictObject({
   ),
 });
 
+/**
+ * A page of the collection (lot 5.2): items a character finds by holding each one once, in the order the
+ * page shows them. At most 24, the grid of one page.
+ */
+export const CollectionPage = z.strictObject({ id: CollectionId, items: z.array(ItemId).min(1).max(24) });
+
 /** Semantic version of the content: saves record it, and migrations key on it. */
 export const ContentVersion = z.strictObject({ contentVersion: z.string().regex(/^\d+\.\d+\.\d+$/) });
 
@@ -301,6 +308,8 @@ export const RawContent = z.strictObject({
   starterKit: z.array(Stack).max(32),
   /** Skills (phase 5). */
   skills: z.array(Skill),
+  /** The pages of the collection (lot 5.2), in order. */
+  collections: z.array(CollectionPage),
 });
 
 export type Item = z.infer<typeof Item>;
@@ -319,3 +328,4 @@ export type ExtensionTemplate = z.infer<typeof ExtensionTemplate>;
 export type ExtensionCost = z.infer<typeof ExtensionCost>;
 export type RawContent = z.infer<typeof RawContent>;
 export type Skill = z.infer<typeof Skill>;
+export type CollectionPage = z.infer<typeof CollectionPage>;
