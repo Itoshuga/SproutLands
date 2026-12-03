@@ -59,6 +59,8 @@ import {
   type TitleRequest,
   sell,
   type SellRequest,
+  buy,
+  type BuyRequest,
   balanceAfter,
   characterEntry,
   entryProblems,
@@ -877,6 +879,7 @@ export class IslandCore {
     let outcome: ActionOutcome = result.outcome;
     if (result.outcome === 'sold' && result.slots && result.earned !== undefined) {
       const price = result.earned / request.qty;
+      const before = session.character;
       session.character = { ...session.character, slots: result.slots };
       const paid = this.transact(characterId, {
         key: request.id,
@@ -885,7 +888,10 @@ export class IslandCore {
         delta: result.earned,
         details: { item: request.item, qty: request.qty, price },
       });
-      if (!paid) outcome = 'too-rich'; // never reached: the rule checked the balance
+      if (!paid) {
+        session.character = before; // never reached: the rule checked the balance
+        outcome = 'too-rich';
+      }
     }
     session.character = { ...session.character, recent: remember(session.character.recent, request.id, outcome) };
     session.dirty = true;
@@ -895,6 +901,59 @@ export class IslandCore {
       inventoryChanged: outcome === 'sold',
       ...(outcome === 'sold' && result.earned !== undefined ? { earned: result.earned } : {}),
     };
+  }
+
+  /**
+   * Buys from the merchant's counter (lot 6.4, H-37): the items arrive in the bag and the Solins leave in the
+   * same step, with their entry of the register (`sink.merchant`); refused whole, debiting nothing, without
+   * enough Solins or room. A request sent again returns its recorded outcome.
+   */
+  buy(characterId: string, request: BuyRequest, now = this.#clock()): ActionReport {
+    const session = this.#sessions.get(characterId);
+    const player = this.players.get(characterId);
+    if (this.#closed || !session || !player) return { outcome: 'invalid', replayed: false, inventoryChanged: false };
+    const known = session.character.recent.find((r) => r.id === request.id);
+    if (known) return { outcome: known.outcome as ActionOutcome, replayed: true, inventoryChanged: false };
+    if (session.lastActionAt !== undefined) {
+      session.actionTokens = Math.min(
+        ACTION_BURST,
+        session.actionTokens + (now - session.lastActionAt) / HAND_COOLDOWN_MS,
+      );
+    }
+    if (session.actionTokens < 1) return { outcome: 'too-fast', replayed: false, inventoryChanged: false };
+    session.actionTokens -= 1;
+    session.lastActionAt = now;
+    const result = buy(
+      {
+        island: this.#document,
+        character: session.character,
+        body: player,
+        catalog: this.catalog,
+        cost: (item) => this.#options.content.buyPrice.get(item),
+      },
+      request,
+    );
+    let outcome: ActionOutcome = result.outcome;
+    if (result.outcome === 'bought' && result.slots && result.spent !== undefined) {
+      const before = session.character;
+      session.character = { ...session.character, slots: result.slots };
+      const paid = this.transact(characterId, {
+        key: request.id,
+        kind: 'purchase',
+        system: 'sink.merchant',
+        delta: -result.spent,
+        details: { item: request.item, qty: request.qty, price: result.spent / request.qty },
+      });
+      if (!paid) {
+        session.character = before; // never reached: the rule checked the balance
+        outcome = 'too-poor';
+      }
+    }
+    session.character = { ...session.character, recent: remember(session.character.recent, request.id, outcome) };
+    session.dirty = true;
+    const progress =
+      outcome === 'bought' ? this.#progress(session, [], [{ item: request.item, qty: request.qty }]) : {};
+    return { outcome, replayed: false, ...progress, inventoryChanged: outcome === 'bought' };
   }
 
   /**

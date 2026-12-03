@@ -446,6 +446,41 @@ describe.skipIf(!DATABASE_URL)('island room core on PostgreSQL', () => {
       expect(await auditLedger(db)).toEqual([]);
     });
 
+    it('buys at the counter with Solins earned, refused whole without enough or without room (lot 6.4)', async () => {
+      const zoe = await newPlayer('Zoé');
+      await giveSlots(zoe.characterId, { item: 'item.pumpkin', qty: 2 });
+      let now = T0;
+      const core = await IslandCore.open(db, zoe.islandId, { ...options('room'), clock: () => now });
+      await core.join(zoe.characterId, 'Zoé');
+      const crate = core.document.objects.find((o) => o.def === 'station.crate');
+      if (!crate) throw new Error('no crate');
+      const cost = content.buyPrice.get('item.wheat.seeds') ?? 0;
+      const ask = { id: 'request-buy-0001', crate: crate.id, item: 'item.wheat.seeds', qty: 1 };
+      // Nothing earned yet: refused, nothing debited nor given.
+      expect(core.buy(zoe.characterId, ask).outcome).toBe('too-poor');
+      now += 1000;
+      expect(
+        core.sell(zoe.characterId, { ...ask, id: 'request-sell-0001', item: 'item.pumpkin', qty: 2 }).outcome,
+      ).toBe('sold');
+      const earned = core.solinsOf(zoe.characterId) ?? 0;
+      now += 1000;
+      expect(core.buy(zoe.characterId, { ...ask, id: 'request-buy-0002', qty: 2 }).outcome).toBe('bought');
+      now += 1000;
+      expect(core.buy(zoe.characterId, { ...ask, id: 'request-buy-0002', qty: 2 })).toMatchObject({ replayed: true });
+      expect(core.solinsOf(zoe.characterId)).toBe(earned - 2 * cost);
+      now += 1000;
+      expect(core.buy(zoe.characterId, { ...ask, id: 'request-buy-0003', item: 'item.house' }).outcome).toBe(
+        'not-sold',
+      );
+      now += 1000;
+      expect(core.buy(zoe.characterId, { ...ask, id: 'request-buy-0004', qty: 999 }).outcome).toBe('too-poor');
+      await core.close();
+      const saved = migrateCharacterDocument(await loadInventory(db, zoe.characterId), [], () => 99).document;
+      expect(saved.solins).toBe(earned - 2 * cost);
+      expect(totals(saved.slots).get('item.wheat.seeds')).toBe(2);
+      expect(await auditLedger(db)).toEqual([]);
+    });
+
     it('wears only a title reached, sees it after a reload, and takes it off (lot 5.6)', async () => {
       const zoe = await newPlayer('Zoé');
       let core = await IslandCore.open(db, zoe.islandId, { ...options('room'), clock: () => T0 });

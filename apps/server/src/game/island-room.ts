@@ -49,6 +49,7 @@ import {
   parseCraftRequest,
   parseSellRequest,
   SELL_MESSAGE,
+  BUY_MESSAGE,
   parseMoveItems,
   parseMoveMessage,
   parseUseRequest,
@@ -513,6 +514,26 @@ export function islandRoomClass(deps: IslandRoomDependencies, registry: RoomRegi
           return;
         }
         const report = core.sell(auth.characterId, request);
+        if (report.outcome === 'too-fast') deps.metrics.rejectedMessages.inc();
+        client.send(RESULT_MESSAGE, {
+          id: request.id,
+          outcome: report.outcome,
+          replayed: report.replayed,
+        } satisfies ResultMessage);
+        if (report.inventoryChanged) {
+          this.#sendInventory(client, core, auth.characterId);
+          void this.#save();
+        }
+      });
+      // The merchant's counter (lot 6.4): bought with Solins, into the bag; saved at once.
+      this.onMessage(BUY_MESSAGE, (client: Client, raw: unknown) => {
+        const auth = client.auth as SeatAuth | undefined;
+        const request = parseSellRequest(raw);
+        if (!auth || !request) {
+          deps.metrics.rejectedMessages.inc();
+          return;
+        }
+        const report = core.buy(auth.characterId, request);
         if (report.outcome === 'too-fast') deps.metrics.rejectedMessages.inc();
         client.send(RESULT_MESSAGE, {
           id: request.id,
