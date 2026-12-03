@@ -269,6 +269,8 @@ create table ledger_lines (
 -- Invariant : pour chaque écriture, somme(delta) = 0 (contrôlé dans la transaction et par un audit périodique).
 ```
 
+**Mis en œuvre au lot 6.1** (migration 0008, D-24) : comptes de personnages et comptes système (`source.…`, `sink.…`), sans trésorerie d'île ; `character_id` passe à null si le personnage est supprimé, ses écritures restant. Une contrainte différée refuse toute écriture déséquilibrée. Le solde qui fait foi est celui du document du personnage (`solins`) ; `balance` le recopie à chaque point de sauvegarde, et l'audit horaire compare les deux.
+
 - Les **comptes système** matérialisent les sources (création de monnaie) et les puits (retrait). Leur solde cumulé mesure directement l'inflation.
 - Les transferts d'objets de valeur (échanges, coffres partagés) sont tracés dans un journal `item_transfers` de même principe : clé d'idempotence, acteur, objet, quantité, origine, destination.
 - **Trésorerie d'île** : le schéma la permet (`owner_kind = 'island'`), mais son existence relève d'une décision de design (registre des décisions).

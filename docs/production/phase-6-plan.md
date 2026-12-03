@@ -1,6 +1,6 @@
 # Phase 6 — Économie interne : audit et découpage
 
-> **Décisions prises le 2026-12-03 (D-24)** : la monnaie s'appelle les **Solins** ; caisse près du ponton, vente immédiate ; un solde par personnage ; recommandations E6-5 à E6-7 acceptées. Préparé le 2026-12-03, après le lot 5.9 ([validation de la phase 5](phase-5-validation.md)). Ce document distingue ce qui a été **constaté** dans le code et les assets de ce qui est **proposé**.
+> **Décisions prises le 2026-12-03 (D-24)** : la monnaie s'appelle les **Solins** ; caisse près du ponton, vente immédiate ; un solde par personnage ; recommandations E6-5 à E6-7 acceptées. **Lot 6.1 fait.** Préparé le 2026-12-03, après le lot 5.9 ([validation de la phase 5](phase-5-validation.md)). Ce document distingue ce qui a été **constaté** dans le code et les assets de ce qui est **proposé**.
 
 ## 1. Périmètre (roadmap)
 
@@ -42,7 +42,7 @@ Les lots sont dans l'ordre des dépendances. Toutes les valeurs seront des hypot
 
 | Lot | Contenu | Critères d'acceptation |
 |---|---|---|
-| 6.1 Registre en partie double | Migration : comptes (personnage, système), écritures idempotentes, lignes ; solde dans le document du personnage (version 4, migration pure) ; écritures dans la transaction du point de sauvegarde (D-24) ; audit qui compare soldes et registre | Somme nulle refusée sinon ; crash entre la vente et le point : ni or ni objet perdus ou doublés ; renvoi d'une requête appliqué une fois ; audit vert |
+| 6.1 Registre en partie double | Migration : comptes (personnage, système), écritures idempotentes, lignes ; solde dans le document du personnage (champ facultatif `solins` de la version 3 : un document d'avant n'a aucun Solin, sans migration) ; écritures dans la transaction du point de sauvegarde (D-24) ; audit qui compare soldes et registre | Somme nulle refusée sinon ; crash entre la vente et le point : ni or ni objet perdus ou doublés ; renvoi d'une requête appliqué une fois ; audit vert |
 | 6.2 Prix dans le contenu | `economy.json` : prix de vente de chaque objet vendable, prix d'achat du comptoir ; validation anti-arbitrage au build ; identifiants stables | Contenu bénéficiaire refusé au build ; tout objet a un prix ou est déclaré invendable |
 | 6.3 Caisse du marchand | Objet posé sur le ponton ; on y dépose, la valeur s'affiche avant de confirmer ; pièces qui volent jusqu'au compteur du HUD (icône du pack), sons ; refus lisibles | Vente refusée sans permission ; huit joueurs vendent à la fois sans double crédit ; retour visuel et sonore |
 | 6.4 Comptoir par courrier | Catalogue (graines, quelques matériaux et décorations) ; achat livré dans le sac ou, sac plein, refusé ; stock illimité, aucun « offre du jour » | Achat refusé sans assez d'or, sans rien débiter ; aucun objet du comptoir n'est meilleur que son équivalent fabriqué |

@@ -160,6 +160,10 @@ Acceptation : registre toujours équilibré (audit automatique) ; simulation éc
 
 **Audit et découpage** (2026-12-03) : [phase-6-plan.md](phase-6-plan.md). Décisions prises (D-24) : les Solins, une caisse près du ponton, un solde par personnage.
 
+| Lot | Contenu | Acceptation | État |
+|---|---|---|---|
+| 6.1 Registre en partie double | Migration 0008 : comptes (personnage, système), écritures avec clé d'idempotence, lignes ; une contrainte de la base refuse au commit toute écriture dont les lignes ne s'annulent pas. Les Solins vivent dans le document du personnage (`solins`), et les écritures partent avec le point de sauvegarde, dans la même transaction (D-24). Audit horaire : écritures, soldes des comptes, Solins sauvegardés et comptes des personnages, somme de tous les comptes | Somme nulle ; crash avant le point : ni Solins ni écriture ; renvoi écrit une fois ; audit vert | **Fait.** Tests : 3 des règles, 4 sur PostgreSQL (crash pendant la sauvegarde, renvoi, écriture déséquilibrée refusée par la base, solde dérivé trouvé par l'audit), 1 du cœur (crash avant le point, solde négatif refusé). Aucune source de Solins encore : elles arrivent avec la caisse (6.3) et les lettres (6.5) |
+
 ## Phase 7 — Élevage, pêche, automatisation
 
 Poules et vaches (assets présents), pêche (assets Early Access : licence à confirmer), machines de transformation, gestion hors ligne des productions.
