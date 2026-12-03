@@ -377,25 +377,28 @@ try {
   await page.screenshot({ path: `${outDir}/5c6-night.png` });
   await page.evaluate(() => (window as unknown as { __cozyHour: (hour: number) => void }).__cozyHour(12));
   await page.waitForTimeout(100);
-  // The prototype of looks (lot 5.8a): fur, collar and hat tried on one's own character (development only).
-  for (const [name, look] of [
-    ['peach-straw', { fur: 'peach', collar: 'green', hat: 'straw' }],
-    ['grey-bow', { fur: 'grey', collar: 'red', hat: 'bow' }],
-  ] as const) {
-    await page.evaluate((l) => (window as unknown as { __cozyLook: (look: unknown) => void }).__cozyLook(l), look);
-    await page.waitForTimeout(200);
-    await page.screenshot({
-      path: `${outDir}/5c7-look-${name}.png`,
-      clip: { x: 600, y: 300, width: 400, height: 300 },
-    });
-  }
-  await page.evaluate(() =>
-    (window as unknown as { __cozyLook: (look: unknown) => void }).__cozyLook({
-      fur: 'cream',
-      collar: 'purple',
-      hat: 'none',
-    }),
+  // The wardrobe (lot 5.8b): O opens it; a fur not earned can be tried, not worn; the free collar is worn,
+  // by the server, and drawn on the character.
+  await page.keyboard.press('KeyO');
+  await page.waitForTimeout(300);
+  const wardrobeButton = (name: string) =>
+    page.locator('#a11y button').filter({ hasText: name }).and(page.locator(':not([hidden])')).first();
+  await wardrobeButton('Pelage pêche').dispatchEvent('click');
+  await page.waitForTimeout(150);
+  if (!(await wardrobeButton('Porter cette tenue').isDisabled())) throw new Error('a fur not earned could be worn');
+  await page.screenshot({ path: `${outDir}/5c7-wardrobe.png` });
+  await wardrobeButton('Pelage crème').dispatchEvent('click');
+  await wardrobeButton('Collier framboise').dispatchEvent('click');
+  await wardrobeButton('Porter cette tenue').dispatchEvent('click');
+  await page.waitForFunction(
+    () => [...document.querySelectorAll('#a11y button')].some((b) => b.textContent?.includes('Tenue portée')),
+    undefined,
+    { timeout: 5000 },
   );
+  await page.screenshot({ path: `${outDir}/5c8-wardrobe-worn.png` });
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: `${outDir}/5c8-look-worn.png`, clip: { x: 600, y: 300, width: 400, height: 300 } });
 
   // Fell the oak beside the arrival: one step up, the axe (key 3), five hits on it. It falls away from the
   // player, its logs land along its trunk (lot 4.9); a step left along it, and they all fly to the bag. The
@@ -745,8 +748,8 @@ try {
   await page.focus('#a11y button[aria-label="Changer la touche : Sac"]');
   await page.keyboard.press('Enter');
   await page.waitForSelector('#a11y p[role="status"]:text("Appuie sur une touche")', { state: 'attached' });
-  await page.keyboard.press('KeyO');
-  await page.waitForSelector('#a11y p[role="status"]:text("Sac : O")', { state: 'attached' });
+  await page.keyboard.press('KeyP');
+  await page.waitForSelector('#a11y p[role="status"]:text("Sac : P")', { state: 'attached' });
   await page.keyboard.press('Escape'); // back to the first page
   await page.keyboard.press('Escape'); // settings closed: back to the game menu
   await page.waitForSelector('#a11y button:not([hidden]):text("Reprendre")');
@@ -757,13 +760,13 @@ try {
   await page.keyboard.press('KeyI'); // the old key: nothing
   await page.waitForTimeout(300);
   if ((await page.locator(bagSlot).count()) !== 0) throw new Error('the old bag key still opens the bag');
-  await page.keyboard.press('KeyO');
+  await page.keyboard.press('KeyP');
   await page.waitForSelector(bagSlot, { state: 'attached', timeout: 5000 });
-  await page.keyboard.press('KeyO');
+  await page.keyboard.press('KeyP');
   await page.waitForSelector(bagSlot, { state: 'detached', timeout: 5000 });
   const kept = await page.evaluate(() => JSON.parse(localStorage.getItem('thelessia.settings') ?? 'null') as unknown);
   const stored = kept as { volumes?: { music?: number }; bindings?: { bag?: string[] } } | null;
-  if (stored?.volumes?.music !== 0.4 || stored.bindings?.bag?.[0] !== 'KeyO')
+  if (stored?.volumes?.music !== 0.4 || stored.bindings?.bag?.[0] !== 'KeyP')
     throw new Error(`settings not kept: ${JSON.stringify(kept)}`);
   await page.keyboard.press('Escape');
   await page.focus('#a11y button:not([hidden]):text("Réglages")');
